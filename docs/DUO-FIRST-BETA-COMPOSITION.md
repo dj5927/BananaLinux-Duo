@@ -48,6 +48,29 @@ Keep its exact clean root, Image and DTB together; verify their corresponding
 source and distribution rights separately. The current Lane must have
 completed its actual target finalization before this command can pass.
 
+The later seven-SA GPU development root has a distinct sealed result
+(`GPU_SA_SEALED_RESULT`), and **does not** pass the five-SA record route.
+Only after its actual target-finalize, sealed result, and private owner-only
+composition rights are independently reviewed can it use the explicit
+`--seven-review <private-review.json> --approved-seven-review-sha256 <sha256>`
+arguments on *both* record and build. Keep this review off public Git and
+never fabricate it from a successful build status. The schema
+`duolite-seven-sa-private-owner-composition-review-v1` binds the exact
+source identity (repository, commit, tree and inventory receipt), integrated
+lock SHA, sealed-result SHA, clean root bytes/SHA, built kernel and DTB
+bytes/SHA, kernel configuration SHA, owner firmware policy SHA, current
+family/version, and explicit private removable-SD-only scope. The review
+must permit private owner SD composition and must not permit GPU/SA
+runtime, OTA activation, redistribution or claim physical boot. See
+`expected_seven_review` for the required fields (it only describes the
+schema and never creates an approval). The helper additionally repeats
+the seven-SA source/admission/archive/notice checks and static packed
+seal (all seven engines execution-admitted false, exactly 149 notices),
+then preserves the immutable GPU development-inert marker in the private
+owner root. No GPU/SA route is enabled by this composition, and the owner
+test-only marker still prevents OTA writes. A separate independent
+physical, runtime and release-policy qualification remains necessary.
+
 Lite historical owner policy identifies 17 exact firmware files,
 23,061,388 bytes. Fourteen are ROCKNIX extra-firmware vendor paths
 (WCN3990 radio, Bluetooth board firmware, GPU ZAP, DSP/amp and modem/WLAN

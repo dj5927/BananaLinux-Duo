@@ -14,6 +14,13 @@ R=B["R"];V=B["V"];need=R.require
 VERSION=(HERE.parents[1]/"buildroot/board/duolite/RELEASE").read_text().strip()
 FORMAT="duolite-current-clean-boot-witness-v1"
 SEAL_SCOPE="integrated sealed nonbootable development root only; no device/runtime/redistribution/OTA"
+SEVEN_FORMAT="duolite-current-seven-clean-boot-witness-v1"
+SEVEN_SCOPE="sealed nonbootable source-built development root only; no game, lease, driver runtime, firmware or OTA"
+SEVEN_REVIEW_FORMAT="duolite-seven-sa-private-owner-composition-review-v1"
+SEVEN_REVIEW_SCOPE="owner-local removable SD test only; no runtime admission, OTA activation or redistribution"
+SEVEN_ENGINES={"ppsspp-sa202","armsx2","bananads","easyrpg","kyuhachi","gbads","duckstation-legacy"}
+GPU_MARK="etc/banana/duolite-gpu-sa-dev-inert"
+GPU_MARK_BYTES=b"duolite-gpu-sa-development-no-runtime-v1\n"
 POLICY=HERE/"owner-alpha6-firmware-policy.json"
 DTB_FILE=Path(V.DTB).name
 def record_file(p):
@@ -59,7 +66,61 @@ def boot_headers(kernel,dtb):
     with record_file(dtb).open("rb") as f:h=f.read(8)
     need(len(h)==8 and h[:4]==b"\xd0\x0d\xfe\xed" and 40<=struct.unpack(">I",h[4:])[0]<=Path(dtb).stat().st_size,
         "not a bounded DTB")
-def record(work,seal_receipt,seal_sha,out,unsquash,pseudo_limit):
+def check_seven_seal(seal):
+    need(set(seal)=={"scope","rootfs_sha256","engines","dynamic_turnip","notice_count"} and
+         seal.get("scope")==SEVEN_SCOPE and R.hexhash(seal.get("rootfs_sha256")) and
+         seal.get("notice_count")==149 and type(seal.get("engines")) is dict and
+         set(seal["engines"])==SEVEN_ENGINES and
+         all(type(x) is dict and x.get("execution_admitted") is False for x in seal["engines"].values()),
+         "not an exact inert seven-SA sealed development result")
+    # The actual sealed verifier checks every engine's ELF + dependency
+    # closure, the installed notices and the Turnip ICD/driver closure.
+    need(type(seal.get("dynamic_turnip")) is dict and R.hexhash(seal["dynamic_turnip"].get("icd_sha256")) and
+         R.hexhash(seal["dynamic_turnip"].get("driver_sha256")),"missing exact sealed Turnip identity")
+
+def expected_seven_review(w):
+    """Exact inputs the independent private composition reviewer must bind.
+
+    This describes the required schema, never writes/approves a review.
+    Public source/license/build gates remain development-only.
+    """
+    return {"format":SEVEN_REVIEW_FORMAT,"scope":SEVEN_REVIEW_SCOPE,"family":R.FAMILY,
+            "version":w["version"],"source":w["source"],"integrated_lock_sha256":w["integrated_lock_sha256"],
+            "sealed_receipt_sha256":w["sealed_receipt_sha256"],"owner_policy_sha256":w["owner_policy_sha256"],
+            "clean":w["clean"],"boot_assets":w["boot_assets"],"kernel_config_sha256":w["kernel_config_sha256"],
+            "private_owner_sd_approved":True,"gpu_runtime_admitted":False,"physical_boot_verified":False,
+            "ota_enabled":False,"public_distribution_approved":False}
+
+def check_seven_review(w,review,review_sha):
+    # Dict equality alone would treat 1 as True and 0 as False; require
+    # real booleans for every approval/nonapproval flag.
+    need(type(review) is dict and R.hexhash(review_sha) and review_sha==w.get("seven_owner_review_sha256") and
+         review.get("private_owner_sd_approved") is True and
+         all(review.get(k) is False for k in ("gpu_runtime_admitted","physical_boot_verified","ota_enabled","public_distribution_approved")) and
+         review==expected_seven_review(w),"independently approved exact private seven-SA composition review required")
+
+def seven_source(work,src,approval):
+    # Use the running trusted composer checkout to verify staged source
+    # bytes before importing or executing any code from the build work.
+    gate=runpy.run_path(str(HERE/"gpu-sa-seven-gate.py"))
+    module=gate["M"]
+    info=module["verify_source"](work)
+    locksha=R.digest(record_file(src/gate["LOCK"]))
+    need(approval.get("source")==info and approval.get("integrated_lock_sha256")==locksha,
+         "private seven-SA review does not bind this staged source/lock")
+    need(module["git"](work/"buildroot","rev-parse","HEAD").decode().strip()==gate["g"]["BUILDROOT"] and
+         not module["git"](work/"buildroot","status","--porcelain","--untracked-files=no").strip(),
+         "actual Buildroot source pin or tracked bytes changed")
+    # Repeat immutable source/rights/graph, archive closure and exact
+    # extra private notice checks. No build, download or new admission.
+    lock,rights=gate["admission"](work)
+    gate["downloads"](work)
+    gate["additional_private_notices"](work,rights)
+    need(module["verify_source"](work)==info and R.digest(record_file(src/gate["LOCK"]))==locksha,
+         "staged source/lock changed during private verification")
+    return info,locksha
+
+def record(work,seal_receipt,seal_sha,out,unsquash,pseudo_limit,seven_review_path=None,seven_review_sha=None):
     version=exact_version()
     work=Path(work).resolve(strict=True);out=B["fresh_dir"](out)
     need(R.integer(pseudo_limit,4096,R.MAX_PSEUDO),"invalid clean pseudo budget")
@@ -67,50 +128,68 @@ def record(work,seal_receipt,seal_sha,out,unsquash,pseudo_limit):
     need(Path(shutil.which("unsquashfs") or "/nonexistent").resolve(strict=True)==Path(unsquash).resolve(strict=True),
         "sealed checker must see same reviewed unsquashfs")
     reviewed=checked(seal_receipt,seal_sha)
-    need(reviewed.get("scope")==SEAL_SCOPE and set(reviewed.get("installed",{}))=={"bananads","kyuhachi","easyrpg"}
-         and set(reviewed.get("inert",{}))=={"gbads","duckstation"},"not exact existing five-SA sealed result")
     src=work/"source"
-    module=runpy.run_path(str(src/"tools/duolite/public-rootfs-metadata-witness.py"))
-    info,lock,rights,locksha=module["integrated_bound"](work)
-    need(module["integrated_mode"](work) and (src/"buildroot/board/duolite/RELEASE").read_text().strip()==version,
-         "exact source admission/current release missing")
+    seven=reviewed.get("scope")==SEVEN_SCOPE
+    if seven:
+        check_seven_seal(reviewed)
+        need(seven_review_path is not None and seven_review_sha is not None,"seven-SA owner SD requires a separate private composition review")
+        approval=checked(seven_review_path,seven_review_sha,65536)
+        info,locksha=seven_source(work,src,approval)
+        verifier="gpu-sa-integrated-sealed.py";prefix="GPU_SA_SEALED_RESULT "
+    else:
+        need(seven_review_path is None and seven_review_sha is None,"seven-SA review cannot authorize a five-SA result")
+        need(reviewed.get("scope")==SEAL_SCOPE and set(reviewed.get("installed",{}))=={"bananads","kyuhachi","easyrpg"}
+             and set(reviewed.get("inert",{}))=={"gbads","duckstation"},"not exact existing five-SA sealed result")
+        module=runpy.run_path(str(src/"tools/duolite/public-rootfs-metadata-witness.py"))
+        info,lock,rights,locksha=module["integrated_bound"](work)
+        need(module["integrated_mode"](work),"exact source admission missing")
+        verifier="five-sa-integrated-sealed.py";prefix="SA_INTEGRATED_SEALED_ROOT "
+    need((src/"buildroot/board/duolite/RELEASE").read_text().strip()==version,"current release missing")
     # Repeat only static sealed verification against actual existing outputs,
     # source/archive/legal receipt, no builds, execution or network.
-    actual=subprocess.run([sys.executable,"-B",str(src/"tools/duolite/five-sa-integrated-sealed.py"),str(work)],
+    actual=subprocess.run([sys.executable,"-B",str(src/"tools/duolite"/verifier),str(work)],
                           capture_output=True,text=True,check=True,timeout=1800)
-    lines=[x[len("SA_INTEGRATED_SEALED_ROOT "):] for x in actual.stdout.splitlines() if x.startswith("SA_INTEGRATED_SEALED_ROOT ")]
+    lines=[x[len(prefix):] for x in actual.stdout.splitlines() if x.startswith(prefix)]
     need(len(lines)==1 and json.loads(lines[0])==reviewed,"actual repeated sealed result differs from reviewed receipt")
     root,kernel,dtb,kcfg=current_assets(work)
-    need(identity(root)=={"bytes":reviewed["rootfs_bytes"],"sha256":reviewed["rootfs_sha256"]},"wrong actual clean root")
+    clean_id=identity(root)
+    need(clean_id["sha256"]==reviewed["rootfs_sha256"] and (seven or clean_id["bytes"]==reviewed["rootfs_bytes"]),"wrong actual clean root")
     p,psha=policy()
+    witness_fields={"version":version,"source":info,"integrated_lock_sha256":locksha,"sealed_receipt_sha256":seal_sha,
+                    "owner_policy_sha256":psha,"clean":clean_id,"boot_assets":{V.KERNEL:identity(kernel),V.DTB:identity(dtb)},
+                    "kernel_config_sha256":R.digest(kcfg)}
+    if seven:
+        witness_fields.update({"seven_owner_review_sha256":seven_review_sha,"gpu_dev_inert":True})
+        check_seven_review(witness_fields,approval,seven_review_sha)
     need(shutil.disk_usage(out.parent).free>=pseudo_limit+B["MAX_MODULE_PSEUDO"]+32*1024**2,"insufficient clean review workspace")
     with tempfile.TemporaryDirectory(prefix=".current-clean-review-",dir=out.parent) as tmp:
         t=Path(tmp);R.export_pseudo(unsquash,root,t/"clean.pf",pseudo_limit)
         base=R.Pseudo(t/"clean.pf");req,_=R.verify_clean(base,p,version)
         need(base.read(B["OLD"])==B["OLD_CONTENT"] and base.entries[B["OLD"]][2:5]==(0o644,0,0),
             "owner-clean marker missing")
+        if seven:
+            need(base.read(GPU_MARK)==GPU_MARK_BYTES and base.entries[GPU_MARK][2:5]==(0o644,0,0),"GPU development inert marker missing")
         modules=B["module_inventory"](root,unsquash,t)
-        need(identity(root)=={"bytes":reviewed["rootfs_bytes"],"sha256":reviewed["rootfs_sha256"]},"clean root changed")
+        need(identity(root)==clean_id and {V.KERNEL:identity(kernel),V.DTB:identity(dtb)}==witness_fields["boot_assets"] and R.digest(kcfg)==witness_fields["kernel_config_sha256"],"clean root/boot changed")
         manifest={"format":R.FORMAT,"family":R.FAMILY,"version":version,
                   "clean_sha256":R.digest(root),"clean_bytes":root.stat().st_size,
                   "clean_pseudo_limit":pseudo_limit,"root_limit":R.MAX_SLOT,
                   "owner_sha256":p["owner_sha256"],"owner_bytes":p["owner_bytes"]}
         stage=t/"proof";stage.mkdir(mode=0o700)
         manifest_path=stage/"manifest.json";manifest_path.write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
-        proof={"format":FORMAT,"family":R.FAMILY,"version":version,"source":info,
-              "integrated_lock_sha256":locksha,"sealed_receipt_sha256":seal_sha,
-              "manifest_sha256":R.digest(manifest_path),"owner_policy_sha256":psha,
-              "clean":identity(root),"boot_assets":{V.KERNEL:identity(kernel),V.DTB:identity(dtb)},
-              "kernel_release":B["KERNEL_RELEASE"],"kernel_config_sha256":R.digest(kcfg),
+        proof={**witness_fields,"format":SEVEN_FORMAT if seven else FORMAT,"family":R.FAMILY,
+              "manifest_sha256":R.digest(manifest_path),
+              "kernel_release":B["KERNEL_RELEASE"],
               "kernel_extra_firmware_empty":True,"modules":modules,"excluded_firmware_paths":len(req),
               "private_owner_local_only":True,"physical_boot_verified":False,
               "ota_enabled":False,"public_distribution_approved":False}
         (stage/"witness.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")
         need(not os.path.lexists(out),"review output appeared");stage.rename(out)
     print("Current clean kernel/DTB/module receipt recorded. No artifact transfer or boot approval.")
-def validate(witness,manifest,manifest_sha,psha):
+def validate(witness,manifest,manifest_sha,psha,review=None,review_sha=None):
     version=exact_version()
-    need(witness.get("format")==FORMAT and witness.get("version")==manifest["version"]==version and
+    seven=witness.get("format")==SEVEN_FORMAT
+    need(witness.get("format") in (FORMAT,SEVEN_FORMAT) and witness.get("version")==manifest["version"]==version and
          witness.get("family")==manifest["family"]==R.FAMILY and witness.get("manifest_sha256")==manifest_sha and
          witness.get("owner_policy_sha256")==psha and
          witness.get("clean")=={"sha256":manifest["clean_sha256"],"bytes":manifest["clean_bytes"]} and
@@ -129,6 +208,12 @@ def validate(witness,manifest,manifest_sha,psha):
     m=witness.get("modules",{})
     need(m.get("kernel_release")==B["KERNEL_RELEASE"] and R.integer(m.get("module_count"),1,100000) and
          R.integer(m.get("entry_count"),m["module_count"],100000) and R.hexhash(m.get("sha256")),"invalid module inventory")
+    if seven:
+        need(witness.get("gpu_dev_inert") is True,"seven-SA GPU development inert witness missing")
+        check_seven_review(witness,review,review_sha)
+    else:
+        need(review is None and review_sha is None and "seven_owner_review_sha256" not in witness and "gpu_dev_inert" not in witness,
+             "seven-SA witness/review cannot be used in the five-SA lane")
 def write_gpt(out,ids,disk):
     """Generate exact independent Lite GPT, no existing boot-sector read."""
     need(len(ids)==3 and len(set(ids+[disk]))==4 and all(x.int for x in ids+[disk]),"invalid new GPT UUIDs")
@@ -190,11 +275,14 @@ def assemble(root,kernel,dtb,packed,work,mkfs):
     V.check_gzip(raw,packed)
     return {"raw_bytes":V.SIZE,"raw_sha256":R.digest(raw),"gzip":identity(packed),"boot":observed,
             "ab":ab,"new_gpt":True,"no_precreated_data_partition":True,"no_donor_boot_bytes":True}
-def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,owner,out,unsquash,mksquash,mkfs,policy_sha):
+def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,owner,out,unsquash,mksquash,mkfs,policy_sha,seven_review_path=None,seven_review_sha=None):
     exact_version();p,psha=policy()
     need(psha==policy_sha,"independent owner firmware policy approval required")
     w=checked(witness_path,witness_sha,65536);m=R.load_manifest(record_file(manifest_path),manifest_sha,VERSION)
-    validate(w,m,manifest_sha,psha) # fail before opening owner bytes
+    seven=w.get("format")==SEVEN_FORMAT
+    need((seven_review_path is not None)==(seven_review_sha is not None),"seven-SA review path and approval SHA must be paired")
+    approval=checked(seven_review_path,seven_review_sha,65536) if seven_review_path is not None else None
+    validate(w,m,manifest_sha,psha,approval,seven_review_sha) # fail before opening owner bytes
     clean,kernel,dtb=map(record_file,(clean,kernel,dtb))
     need(identity(clean)==w["clean"] and identity(kernel)==w["boot_assets"][V.KERNEL] and identity(dtb)==w["boot_assets"][V.DTB],
         "clean root/kernel/DTB not exact current build witness")
@@ -211,14 +299,21 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
         test_root=work/"current-owner-test.squashfs";marker=work/"marker";marker.mkdir()
         B["switch_marker"](reconstructed/"rootfs.owner-local.squashfs",test_root,marker,limit,m["root_limit"],unsquash,mksquash,VERSION)
         need(B["module_inventory"](test_root,unsquash,work)==w["modules"],"owner merge changed actual current modules")
+        if seven:
+            # Reconstruct and marker-switch already prove every inode except
+            # the approved firmware additions and owner-local marker is
+            # unchanged; explicitly retain the GPU runtime-denial marker.
+            need(V.run(unsquash,"-cat",test_root,GPU_MARK)==GPU_MARK_BYTES,"owner reconstruction lost GPU runtime denial")
         stage=work/"private-output";stage.mkdir(mode=0o700)
-        proof=assemble(test_root,kernel,dtb,stage/"banana-duolite-owner-local-beta3.img.gz",work,mkfs)
+        image_name="banana-duolite-owner-local-seven-beta3.img.gz" if seven else "banana-duolite-owner-local-beta3.img.gz"
+        proof=assemble(test_root,kernel,dtb,stage/image_name,work,mkfs)
         need(identity(clean)==w["clean"] and identity(kernel)==w["boot_assets"][V.KERNEL] and
              identity(dtb)==w["boot_assets"][V.DTB] and identity(owner)=={"bytes":p["owner_bytes"],"sha256":p["owner_sha256"]},"source changed during assembly")
-        proof.update({"format":"duolite-current-private-owner-sd-v1","version":VERSION,"witness_sha256":witness_sha,
+        proof.update({"format":"duolite-current-seven-private-owner-sd-v1" if seven else "duolite-current-private-owner-sd-v1","version":VERSION,"witness_sha256":witness_sha,
                       "manifest_sha256":manifest_sha,"source":w["source"],"modules":w["modules"],
                       "owner_local_test_marker":B["NEW"],"physical_boot_verified":False,"ota_enabled":False,
                       "public_distribution_approved":False})
+        if seven:proof.update({"seven_owner_review_sha256":seven_review_sha,"gpu_dev_inert":True,"gpu_runtime_admitted":False})
         (stage/"receipt.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")
         (stage/"PRIVATE-OWNER-ONLY.txt").write_text("Owner-local firmware. Never upload or distribute. Expendable external SD only. No OTA or physical boot proof.\n")
         need(not os.path.lexists(out),"owner output appeared");stage.rename(out)
@@ -232,8 +327,10 @@ if __name__=="__main__":
     for n in ("witness","manifest","clean","kernel","dtb","owner","out","unsquashfs","mksquashfs","mkfs-fat"):
         b.add_argument("--"+n,type=Path,required=True)
     for n in ("witness","manifest","owner-policy"):b.add_argument("--approved-"+n+"-sha256",required=True)
+    for arg in (r,b):
+        arg.add_argument("--seven-review",type=Path);arg.add_argument("--approved-seven-review-sha256")
     try:
         x=a.parse_args()
-        if x.command=="record":record(x.work,x.seal_receipt,x.approved_seal_sha256,x.out,x.unsquashfs,x.pseudo_limit)
-        else:build(x.witness,x.approved_witness_sha256,x.manifest,x.approved_manifest_sha256,x.clean,x.kernel,x.dtb,x.owner,x.out,x.unsquashfs,x.mksquashfs,x.mkfs_fat,x.approved_owner_policy_sha256)
+        if x.command=="record":record(x.work,x.seal_receipt,x.approved_seal_sha256,x.out,x.unsquashfs,x.pseudo_limit,x.seven_review,x.approved_seven_review_sha256)
+        else:build(x.witness,x.approved_witness_sha256,x.manifest,x.approved_manifest_sha256,x.clean,x.kernel,x.dtb,x.owner,x.out,x.unsquashfs,x.mksquashfs,x.mkfs_fat,x.approved_owner_policy_sha256,x.seven_review,x.approved_seven_review_sha256)
     except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as e:sys.exit("REFUSED: "+str(e))

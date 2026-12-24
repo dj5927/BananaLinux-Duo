@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only') && !(inputs.engine == 'superdrastic' && inputs.intent == 'package-only')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -181,7 +181,7 @@ jobs:
           fi
           clean python3 -B "$check" graph "$SA_ENGINE" "$work"
           if [[ "$SA_ENGINE" == armsx2 || "$SA_ENGINE" == superdrastic ]]; then
-            [[ "$SA_INTENT" == legal-witness-only || ( "$SA_ENGINE" == armsx2 && "$SA_INTENT" == package-only ) ]]
+            [[ "$SA_INTENT" == legal-witness-only || "$SA_INTENT" == package-only ]]
             clean python3 -B "$check" source-only-https-seed "$SA_ENGINE" "$work"
           fi
           clean make "${make_args[@]}" "$pkg-all-source"
@@ -232,7 +232,7 @@ jobs:
           clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
           clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
       - name: Offline selected SA ARM64 compile and ELF link
-        if: success() && (inputs.intent == 'package-only') && inputs.engine != 'superdrastic'
+        if: success() && (inputs.intent == 'package-only')
         shell: bash
         env:
           SA_ENGINE: ${{ inputs.engine }}
@@ -272,6 +272,9 @@ jobs:
           elif [[ "$SA_ENGINE" == armsx2 ]]; then
             offline make -s --no-print-directory "${make_args[@]}" printvars 'VARS=STAGING_DIR GNU_TARGET_NAME HOST_DIR TARGET_CROSS' > "$work/armsx2-sdk-vars.txt"
             clean python3 -B "$check" armsx2-sdk-metadata "$SA_ENGINE" "$work"
+          elif [[ "$SA_ENGINE" == superdrastic ]]; then
+            offline make -s --no-print-directory "${make_args[@]}" printvars 'VARS=STAGING_DIR GNU_TARGET_NAME HOST_DIR TARGET_CROSS' > "$work/superdrastic-sdk-vars.txt"
+            clean python3 -B "$check" superdrastic-sdk-metadata "$SA_ENGINE" "$work"
           fi
           # Package build target only; no package install, rootfs, or all.
           if ! offline make -j2 "${make_args[@]}" "$pkg-build" > "$work/build.log" 2>&1; then

@@ -37,7 +37,7 @@ ARMSX2_ARCHIVE='armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.
 ARMSX2_SHA='7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3'
 ARMSX2_ORIGIN='derived:armsx2-reviewed-filtered-source'
 SOURCE_FIRST={'armsx2','superdrastic'}
-SOURCE_ONLY={'superdrastic'}  # ARMSX2 only after exact reviewed package lock
+SOURCE_ONLY={'superdrastic'}  # explicit companion-only lock required
 SUPERDRASTIC_ARCHIVE='superdrastic-38ddea84-source-only.tar.gz'
 SUPERDRASTIC_SHA='ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9'
 SUPERDRASTIC_DIRECTORY='system/superdrastic-source'
@@ -76,14 +76,27 @@ PROVIDERS={
  'duckstation-legacy':{'libSDL2-2.0.so.0'},
  'ppsspp-sa':{'libSDL3.so.0','libSDL3_ttf.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7','libzip.so.5','libEGL.so.1','libGLESv2.so.2'},
  'armsx2':{'libSDL3.so.0','libcurl.so.4','libpcap.so.1'},
+ 'superdrastic':{'libdrm.so.2'},
 }
 FORBIDDEN_CONFIG={'BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2_PACKAGE_FFMPEG_NONFREE',
  'BR2_PACKAGE_LINUX_FIRMWARE','BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE','BR2_PACKAGE_QCOM_ADRENO_FIRMWARE',
  'BR2_PACKAGE_WIRELESS_REGDB','BR2_PACKAGE_HOST_GENIMAGE'}
+# Required in both exact package lock and rights record, never inferred.
+SUPERDRASTIC_COMPILE_ONLY = {
+    'companion_compile_only':True,'proprietary_engine_included':False,
+    'runtime_admitted':False,'target_install':False,'staging_install':False,
+    'images_install':False,'constructor_execution':False,
+}
+def superdrastic_compile_admission(engine,intent,meta):
+    if engine=='superdrastic' and intent=='package-only':
+        g.need(all(meta.get(k) is v for k,v in SUPERDRASTIC_COMPILE_ONLY.items()),
+               'SuperDraStic companion-only compile admission missing')
+    elif engine in SOURCE_ONLY and intent=='package-only':
+        g.need(False,engine+' has no compile admission')
 def scope(engine,work):
     m=json.loads((work/'lock.json').read_text())
     g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','legal-witness-only','package-only'),'wrong SA scope')
-    g.need(engine not in SOURCE_ONLY or m['intent']!='package-only',engine+' has no compile admission')
+    superdrastic_compile_admission(engine,m['intent'],m)
     return m
 def rights(engine,work,meta):
     p=g.safe_file(work/'source',RIGHTS[engine])
@@ -92,13 +105,13 @@ def rights(engine,work,meta):
     g.need(r.get('schema')=='duolite-public-rights-v1' and r.get('scope')==SCOPE and r.get('engine')==engine and
            r.get('source_review')=='reviewed' and r.get('omitted_payloads_review')=='reviewed' and r.get('source_notices'),
            'incomplete human source and rights review')
+    superdrastic_compile_admission(engine,meta['intent'],r)
     for n in r['source_notices']:g.safe_file(work/'source',n)
     g.need(isinstance(r.get('packages'),dict) and len(r['packages'])==meta['package_count'],'incomplete SA rights matrix')
     return r
 def stage(engine,intent,repo,commit,repo_name,work):
     repo=repo.resolve();work=work.resolve()
     g.need(repo_name==REPO and intent in ('source-witness-only','legal-witness-only','package-only'),'wrong public repo/intent')
-    g.need(engine not in SOURCE_ONLY or intent!='package-only',engine+' has no compile admission')
     g.need(g.git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
@@ -125,6 +138,7 @@ def stage(engine,intent,repo,commit,repo_name,work):
             g.need(type(m.get(k)) is int and m[k]>0,'missing source-plan count '+k)
     else:m={'intent':intent,'engine':engine,'repository':REPO,'commit':commit,'scope':'source-witness-only'}
     m['intent']=intent
+    superdrastic_compile_admission(engine,intent,m)
     rows={}
     for row in g.git(repo,'ls-tree','-rz','--full-tree',commit).split(b'\0'):
         if not row:continue
@@ -447,7 +461,7 @@ SUPERDRASTIC_GNU_HTTPS = {
 def source_only_https_plan(engine,work):
     m=scope(engine,work)
     g.need(engine in SOURCE_FIRST and (m['intent']=='legal-witness-only' or
-           (engine=='armsx2' and m['intent']=='package-only')),'not reviewed source-first transport')
+           (engine in ('armsx2','superdrastic') and m['intent']=='package-only')),'not reviewed source-first transport')
     graph=json.loads(g.safe_file(work,'verified-package-graph.json').read_text())
     d=json.loads(g.safe_file(work,'verified-downloads.json').read_text())
     g.need(len(graph)==m['package_count'] and len(d)==m['download_count'] and
@@ -524,25 +538,25 @@ def legal(engine,work):
     g.need(not errors,'legal-info recorded '+str(errors)+' errors; review before compilation')
     rows={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in (('package_warnings',warning),('log',log))}
     g.need(g.digest(g.canon(rows))==m['legal_warnings_sha256'],'unreviewed legal warning set')
-    if engine=='armsx2':
+    if engine in ('armsx2','superdrastic'):
         evidence=rights(engine,work,m)['public_legal_witness']
         g.need(evidence['graph_sha256']==m['download_graph_sha256'] and evidence['warnings_sha256']==m['legal_warnings_sha256'],
-               'ARMSX2 actual legal witness identity differs')
+               'source-first SA actual legal witness identity differs')
         out=work/'out/legal-info';notices=[];manifests={}
         for name in ('manifest.csv','host-manifest.csv'):
             p=g.safe_file(out,name)
             with p.open(newline='',encoding='utf-8') as f:rows_csv=list(csv.reader(f))
-            g.need(rows_csv and rows_csv[0][0].strip().upper()=='PACKAGE','missing ARMSX2 legal manifest header')
+            g.need(rows_csv and rows_csv[0][0].strip().upper()=='PACKAGE','missing source-first SA legal manifest header')
             manifests[name]={'rows':len(rows_csv)-1,'sha256':g.file_digest(p)}
         for directory in ('licenses','host-licenses'):
             for p in sorted((out/directory).rglob('*')):
-                g.need(not p.is_symlink(),'unsafe ARMSX2 legal notice')
+                g.need(not p.is_symlink(),'unsafe source-first SA legal notice')
                 if p.is_file():
                     rel=p.relative_to(out).as_posix();q=g.safe_file(out,rel)
                     notices.append({'path':rel,'sha256':g.file_digest(q),'bytes':q.stat().st_size})
         g.need(manifests==evidence['manifests'] and len(notices)==evidence['notices_count'] and
-               g.digest(g.canon(notices))==evidence['notices_sha256'],'ARMSX2 actual legal manifests/notices changed')
-        print('PASS exact ARMSX2 legal notice and manifest receipt',len(notices),evidence['notices_sha256'])
+               g.digest(g.canon(notices))==evidence['notices_sha256'],'source-first SA actual legal manifests/notices changed')
+        print('PASS exact '+engine+' legal notice and manifest receipt',len(notices),evidence['notices_sha256'])
     print('PASS exact reviewed package legal warnings',engine,len(rows['package_warnings']),len(rows['log']))
 def legal_witness(engine,work,rc):
     m=scope(engine,work);g.need(m['intent']=='legal-witness-only','not legal witness lane')
@@ -582,12 +596,12 @@ def legal_witness(engine,work,rc):
     images=work/'out/images'
     g.need(not images.exists() or not any(images.iterdir()),'unexpected image')
 def ppsspp_sdk_metadata(work,engine='ppsspp-sa'):
-    g.need(engine in ('ppsspp-sa','armsx2') and scope(engine,work)['intent']=='package-only','no SA package review')
+    g.need(engine in ('ppsspp-sa','armsx2','superdrastic') and scope(engine,work)['intent']=='package-only','no SA package review')
     host=work/'out/host';triple='aarch64-buildroot-linux-gnu';stage=host/triple/'sysroot'
     expected={'GNU_TARGET_NAME':triple,'HOST_DIR':str(host),'STAGING_DIR':str(stage),
               'TARGET_CROSS':str(host/'bin/aarch64-linux-')}
     actual={}
-    receipt='ppsspp-sdk-vars.txt' if engine=='ppsspp-sa' else 'armsx2-sdk-vars.txt'
+    receipt={'ppsspp-sa':'ppsspp-sdk-vars.txt','armsx2':'armsx2-sdk-vars.txt','superdrastic':'superdrastic-sdk-vars.txt'}[engine]
     for line in g.safe_file(work,receipt).read_text().splitlines():
         k,sep,v=line.partition('=')
         g.need(sep and k in expected and k not in actual,'unexpected PPSSPP SDK metadata field')
@@ -762,6 +776,40 @@ def armsx2_compiled_checks(work,build,p):
             'static_shaderc_sha256':g.file_digest(static),'static_shaderc_members':len(classes),
             'lsfg_objects_sha256':objects,'linked_symbols':required,'runtime_guard_present':True}
     print('ARMSX2_COMPILE_FEATURES '+g.canon(result).decode(),flush=True)
+def superdrastic_compiled_checks(work,p,deps):
+    m=scope('superdrastic',work)
+    superdrastic_compile_admission('superdrastic','package-only',m)
+    q=g.safe_file(work/'out/build','duo-superdrastic-witness-38ddea84c8326b3ef298afa0307957fb971e5e39/libsuperdrastic-witness.so')
+    g.need(p==q,'unexpected companion ELF path')
+    # Static readelf only: ET_DYN, AArch64, SDL exports, no runtime path.
+    # Never dlopen, execute, or test an upstream DRM-master constructor.
+    verifier=g.safe_file(work/'source','buildroot/package/duo-superdrastic-witness/verify-elf.py')
+    subprocess.run([sys.executable,'-B',str(verifier),str(q),'/usr/bin/readelf'],check=True)
+    headers=subprocess.check_output(['/usr/bin/readelf','-W','-l',str(q)],text=True)
+    g.need('INTERP' not in headers and 'Requesting program interpreter:' not in headers,
+           'companion must not be an executable')
+    superdrastic_install_guard(work,q)
+    print('PASS exact SuperDraStic companion-only static ELF witness; no engine, execution, target or staging install')
+def superdrastic_install_guard(work,q):
+    out=work/'out';host,triple,stage=ppsspp_sdk_metadata(work,engine='superdrastic')
+    target=(out/'target').resolve(strict=True)
+    g.need(host.is_dir() and host.resolve(strict=True)==host and host.is_relative_to(work) and
+           stage.is_dir() and stage.resolve(strict=True)==stage and stage.is_relative_to(host) and
+           target==out/'target' and target.is_dir(),'unexpected Buildroot staging/target identity')
+    # Package-only builds do not execute staging-finalize. If an alias
+    # exists it must resolve to this exact printed/pinned target sysroot.
+    alias=out/'staging'
+    if alias.exists() or alias.is_symlink():
+        g.need(alias.resolve(strict=True)==stage,'SuperDraStic staging alias differs from exact SDK')
+    blocked=re.compile(r'^(?:drastic(?:[-_.].*)?|superdrastic(?:[-_.].*)?|lib(?:superdrastic|dsflip|drastouch)(?:[-_.].*)?)$',re.I)
+    witness_sha=g.file_digest(q);witness_size=q.stat().st_size
+    for root in (stage,target):
+        for f in root.rglob('*'):
+            g.need(not blocked.fullmatch(f.name),'unexpected SuperDraStic install/runtime payload '+f.name)
+            if f.is_symlink():
+                g.need(f.resolve(strict=False)!=q,'companion symlink installed')
+            elif f.is_file() and f.stat().st_size==witness_size:
+                g.need(g.file_digest(f)!=witness_sha,'companion bytes installed under unexpected name')
 def elf(engine,work):
     g.need(scope(engine,work)['intent']=='package-only','no package review');g.verify_materialized(work)
     build=work/'out/build'
@@ -770,9 +818,10 @@ def elf(engine,work):
       'kyuhachi':'banana-kyuhachi-0.8.1-banana-0.7.53','gbads':'banana-gbads-2b7130a3b9499c699ca67a2714766ed409339a89',
       'ppsspp-sa':'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419',
       'duckstation-legacy':'banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a',
-      'armsx2':'banana-armsx2-28dba6071d25398032d830eda9ce3f675ac0e645'}[engine]
+      'armsx2':'banana-armsx2-28dba6071d25398032d830eda9ce3f675ac0e645',
+       'superdrastic':'duo-superdrastic-witness-38ddea84c8326b3ef298afa0307957fb971e5e39'}[engine]
     names={'bananads':['bananads','bananads-tests'],'easyrpg':['easyrpg-player'],'kyuhachi':['kyuhachi-x'],
-           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui'],'armsx2':['armsx2-sdl']}[engine]
+           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui'],'armsx2':['armsx2-sdl'],'superdrastic':['libsuperdrastic-witness.so']}[engine]
     if engine=='ppsspp-sa':
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
         native={'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON',
@@ -813,6 +862,7 @@ def elf(engine,work):
         if engine=='armsx2':
             armsx2_compiled_checks(work,build,p)
             ppsspp_sdk_closure(work,p,deps,engine='armsx2')
+        if engine=='superdrastic':superdrastic_compiled_checks(work,p,deps)
     target=work/'out/target'
     forbidden=['usr/bin/bananads','usr/lib/superdrastic','usr/share/drastic','etc/banana/update-enabled',
                'usr/share/banana/duolite/bananads-native-pilot','usr/share/banana/duolite/easyrpg-pilot',
@@ -851,6 +901,9 @@ if __name__=='__main__':
             elif phase=='armsx2-sdk-metadata':
                 g.need(engine=='armsx2','wrong SDK metadata engine');ppsspp_sdk_metadata(work,engine)
                 print('PASS exact ARMSX2 Buildroot SDK metadata before compile')
+            elif phase=='superdrastic-sdk-metadata':
+                g.need(engine=='superdrastic','wrong SDK metadata engine');ppsspp_sdk_metadata(work,engine)
+                print('PASS exact SuperDraStic Buildroot SDK metadata before compile')
             elif phase in ('configure','graph','downloads','legal','elf'):globals()[phase](engine,work)
             else:raise ValueError('bad public SA phase')
         else:raise ValueError('bad public SA invocation')

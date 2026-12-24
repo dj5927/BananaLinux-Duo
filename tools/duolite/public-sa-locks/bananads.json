@@ -7,14 +7,14 @@
   "package_count": 48,
   "package_only": true,
   "repository": "dj5927/BananaLinux-Duo",
-  "rights_sha256": "c801c5fc8071aaafa411fde1d029fb1e41beffa4b788a99efa1cf55fac0700b5",
+  "rights_sha256": "9aa18bcfc59d610e5a93e3db9f296c50d1a449d223eb07562f35506c16f10fdb",
   "rights_status": "reviewed",
   "schema": "duolite-public-sa-lock-v1",
   "scope": "public-source-sa-package-qualification-only",
-  "source_entry_count": 3590,
-  "source_inventory_sha256": "c98aa666a49a76c0f91409fe056e93fe552da212b31e428506b42f43d48b7d7a",
+  "source_entry_count": 3591,
+  "source_inventory_sha256": "8936808c7aa5ed513cbb67fe3219f9615cd05199bcf53f70a2ba7d8766d3c44b",
   "workflow_sha256s": {
     ".github/workflows/duolite-public-rootfs.yml": "1dce1304b553807cc990a57c7bfe30d707996a2ca6d7451c831cd67d4d9bf7af",
-    ".github/workflows/duolite-public-sa.yml": "a90fca1882109d4497febd27455f0ca7c243bc177cef26f17b41ca442994bf0b"
+    ".github/workflows/duolite-public-sa.yml": "8ae6b245a4f4ba0ba648369989d0ec92baebd9f230655d41421260b6475a7b49"
   }
 }

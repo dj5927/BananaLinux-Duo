@@ -150,6 +150,17 @@
     ]
   },
   "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "confirmed_ubuntu_dependency_metadata": {
+    "cmake_min": "3.18",
+    "cmake_path": "/usr/bin/cmake",
+    "cmake_version": "3.28.3",
+    "commit": "f5e46fbc19ae59e19e217b5af445f7059a28d025",
+    "engine": "bananads",
+    "graph_sha256": "1d9682ba3028efdcabd8f8f5cc999f4d39237d6ebe4a61e679c21c96e8ef960c",
+    "job_id": 159209115831,
+    "package_count": 48,
+    "run_id": 51516237434
+  },
   "download_graph_sha256": "1d9682ba3028efdcabd8f8f5cc999f4d39237d6ebe4a61e679c21c96e8ef960c",
   "engine": "bananads",
   "legal_warnings": {
@@ -1019,8 +1030,9 @@
       "status": "reviewed"
     }
   },
+  "previous_reviewed_public_base": "a5450e72e7247297417f8472690bff6817468b48",
   "review_scope": "Exact-source acquisition, license notice verification and temporary isolated compile/link only; no legal opinion, firmware, runtime installation, binary/source archive redistribution, ROMs, saves, user or owner data.",
-  "reviewed_public_base": "a5450e72e7247297417f8472690bff6817468b48",
+  "reviewed_public_base": "f5e46fbc19ae59e19e217b5af445f7059a28d025",
   "schema": "duolite-public-rights-v1",
   "scope": "public-source-sa-package-qualification-only",
   "source_notices": [
@@ -1029,6 +1041,7 @@
     "tools/duolite/public-source-omissions.json"
   ],
   "source_review": "reviewed",
+  "source_revision_scope": "The package source/dependency/notice closure is byte-identical to the earlier 48-package review. Public tree changed only by separately reviewed Ozone source subset, source-witness diagnostics and explicit host CMake prerequisite; no runtime admission.",
   "warning_review": {
     "WARNING: the Buildroot source code has not been saved": "Workflow clones exact official Buildroot source; built-in COPYING checked. No source bundle or binary distributed. A separate redistribution review must supply the Buildroot source as applicable.",
     "WARNING: toolchain-external-bootlin-2025.08-1: cannot save license (TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined)": "Buildroot external package metadata omits its licenses; exact publisher SDK README, licenses/source directories and corresponding-source reproduction instructions were independently witnessed. SDK used as compiler only; no redistribution."

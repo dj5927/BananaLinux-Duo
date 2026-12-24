@@ -135,8 +135,28 @@ def admission(w):
     need(lock.get('source_entry_count')==len(rows) and lock.get('source_inventory_sha256')==digest(canon(rows)) and lock.get('workflow_sha256')==identity['workflow_sha256'],'source/workflow lock changed')
     need(lock.get('engines')==rights.get('engines')==sorted(S['ENGINES']) and rights.get('seven_sa_install_candidates')==['banana-armsx2','banana-duckstation-legacy','banana-gbads','banana-kyuhachi','banana-ppsspp-sa202','bananads','duo-easyrpg-player'] and g['DIGEST'].fullmatch(lock.get('legal_witness_sha256','')),'missing exact seven-SA review')
     return lock,rights
+def additional_private_notices(w,rights,verify_extracted=True):
+    # Private GBADS installer copies exact additional archive license texts
+    # not in Buildroot's narrow LICENSE_FILES. Prior actual source notices
+    # and current .hash declarations independently bind them; recheck the
+    # actual extracted combined sources before admission, then sealed bytes.
+    src=w/'source';prior=obj(src,'docs/DUOLITE-PUBLIC-SA-RIGHTS/gbads.json')['packages']
+    helper=runpy.run_path(str(safe(src,'buildroot/board/duolite/stage-native-sa-candidate.py')))
+    expected={}
+    for pkg,short in (('banana-gbads','gbads'),('banana-gbads-mgba','gbads-mgba')):
+        r=prior[pkg]['evidence'];more=r['additional_pinned_archive_notices'];declared=r['notice_sha256']
+        hashes=helper['notice_map'](short,src/'buildroot/package')
+        need(hashes==dict(declared,**more) and not set(declared)&set(more),'private GBADS prior source notices differ')
+        for rel,h in more.items():
+            if verify_extracted:
+                build=w/'out/build'/(pkg+'-'+r['declared_version']);f=safe(build,rel)
+                need(g['file_digest'](f)==h,'actual extracted private GBADS notice differs '+rel)
+            expected['usr/share/licenses/duo-native-candidates/'+short+'/'+rel]=h
+    need(len(expected)==14 and rights.get('additional_private_installed_notice_sha256s')==expected,'private GBADS notice receipt differs')
+    return expected
 def build_check(w):
     lock,rights=admission(w);downloads(w);r=obj(w,'gpu-sa-integrated-legal.json');need(r.get('exit_code')==0 and not any(r['errors'].values()) and digest(canon(r))==lock['legal_witness_sha256'],'fresh exact reviewed legal receipt differs')
+    extra=additional_private_notices(w,rights);base=r['installed_notice_sha256s'];need(not set(base)&set(extra) and set(base)|set(extra)==set(rights['installed_notice_paths']) and len(base)==135,'complete installed notice set differs')
     put(w,'gpu-sa-integrated-admission.json',{'scope':SCOPE,'lock_sha256':g['file_digest'](safe(w/'source',LOCK)),'source_inventory_sha256':lock['source_inventory_sha256']})
 if __name__=='__main__':
     try:

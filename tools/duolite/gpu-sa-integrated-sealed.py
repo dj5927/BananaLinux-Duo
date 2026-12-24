@@ -154,8 +154,10 @@ def seal(work):
     export(driver,'vk_icdGetInstanceProcAddr')
     driver_rec={'icd':icd.relative_to(target).as_posix(),'icd_sha256':match(icd),'driver_sha256':match(driver),'closure':closure(driver,shared=True)}
     # Every explicitly installed notice must match the actual combined legal receipt.
-    expected=receipt.get('installed_notice_sha256s',{})
-    need(expected and set(expected)==set(rights.get('installed_notice_paths',[])),'missing exact notice mapping')
+    base=receipt.get('installed_notice_sha256s',{});extra=rights.get('additional_private_installed_notice_sha256s',{})
+    need(len(base)==135 and len(extra)==14 and not set(base)&set(extra),'missing exact legal/private notice mappings')
+    expected={**base,**extra}
+    need(set(expected)==set(rights.get('installed_notice_paths',[])) and len(expected)==149,'incomplete installed notice mapping')
     for rel,h in expected.items():
         need(rel.startswith(('usr/share/licenses/duolite-gpu-sa/','usr/share/licenses/duo-native-candidates/','usr/share/licenses/duolite-bananads/','usr/share/licenses/duolite-easyrpg/','usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/licenses/')) and match(regular(target/rel,target))==h,'sealed notice mismatch '+rel)
     result={'scope':'sealed nonbootable source-built development root only; no game, lease, driver runtime, firmware or OTA',

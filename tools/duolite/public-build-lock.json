@@ -18,8 +18,8 @@
   "rootfs_only": true,
   "schema": "duolite-public-build-lock-v2",
   "scope": "public-source-and-owner-clean-rootfs-build-only",
-  "source_entry_count": 3789,
-  "source_inventory_sha256": "f12c1fc662b029bcca8593f4169906234c29acdb69d9b7b1419e81bb83202425",
+  "source_entry_count": 3791,
+  "source_inventory_sha256": "f46e53c7d1d7b1ee6b2a8aae99687e5830b5d12b6da548fc433a94537d328327",
   "workflow_sha256": {
     ".github/workflows/duolite-dc-saturn-compile.yml": "d9e833590e46a7b975639d0bcdedc8894f7d56e7ddd36b73863db9f7aaa032f2",
     ".github/workflows/duolite-dc-saturn-legal.yml": "bfb04687e975f5dff9782e4bdf23930c35b0ec82d3fcf89f21f47c40399119bd",

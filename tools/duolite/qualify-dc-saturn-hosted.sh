@@ -23,14 +23,32 @@ fi
 unset GH_TOKEN LEGAL_RUN_ID
 br="$work/buildroot"
 git -c core.hooksPath=/dev/null clone --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot.git "$br"
-[[ "$(git -C "$br" rev-parse HEAD)" = 679b9ead7620bbf193620d1ebf56f53c1764d37a ]]
-[[ "$(cmake --version | head -1)" = 'cmake version 3.28.3' ]]
+actual_buildroot=$(git -C "$br" rev-parse HEAD)
+if [[ "$actual_buildroot" != 679b9ead7620bbf193620d1ebf56f53c1764d37a ]]; then
+  echo "Buildroot source pin mismatch: $actual_buildroot" >&2; exit 78
+fi
 clean=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8)
+# The runner image also supplies a newer /usr/local/bin/cmake; use the apt
+# binary from the same clean PATH as every metadata/build command below.
+if ! version=$(/usr/bin/env -i "${clean[@]}" /usr/bin/cmake --version); then
+  echo "Pinned host /usr/bin/cmake failed" >&2; exit 78
+fi
+version=${version%%$'\n'*}
+if [[ "$version" != 'cmake version 3.28.3' ]]; then
+  echo "Pinned host CMake version mismatch: $version" >&2; exit 78
+fi
+echo "PASS pinned Buildroot=$actual_buildroot /usr/bin/$version"
 uid=$(id -u); gid=$(id -g)
 offline() {
   sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i "${clean[@]}" "$@"
 }
-[[ "$(offline /usr/bin/readlink /proc/self/ns/net)" != "$(readlink /proc/self/ns/net)" ]]
+if ! outer_ns=$(/usr/bin/readlink /proc/self/ns/net) || ! inner_ns=$(offline /usr/bin/readlink /proc/self/ns/net); then
+  echo "Could not establish or inspect offline network namespace" >&2; exit 78
+fi
+if [[ ! "$outer_ns" =~ ^net:\[[0-9]+\]$ || ! "$inner_ns" =~ ^net:\[[0-9]+\]$ || "$outer_ns" = "$inner_ns" ]]; then
+  echo "Offline network namespace mismatch: host=$outer_ns isolated=$inner_ns" >&2; exit 78
+fi
+echo "PASS separate unprivileged network namespace: $inner_ns"
 # The target source/compile stage receives no connector credentials or network.
 args=(--no-print-directory -C "$br" O="$work/out" BR2_EXTERNAL="$repo/buildroot"
  BR2_DL_DIR="$work/dl" BR2_CCACHE_DIR="$work/cache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=

@@ -37,7 +37,8 @@ RETROARCH_EXTRA_DOWNLOADS += $(foreach f,$(RETROARCH_RGUI_FONTS),\
 # Exact reviewed non-audio UI subset; the full upstream media archive includes BGM and is not used.
 RETROARCH_OZONE_ASSETS_TARBALL = retroarch-ozone-selected-$(RETROARCH_ASSETS_VERSION).tar.gz
 RETROARCH_OZONE_ASSETS_SHA256 = 92bfe0a748130ac5f0e49306131acaf4ba55311c17d030ae1440e02b35613b5e
-RETROARCH_EXTRA_DOWNLOADS += file://$(BR2_EXTERNAL_BANANA_PATH)/../system/retroarch-assets/$(RETROARCH_OZONE_ASSETS_TARBALL)
+# EXTRA_DOWNLOADS carries the backend prefix itself: file+ selects Buildroot cp, not wget.
+RETROARCH_EXTRA_DOWNLOADS += file+file://$(BR2_EXTERNAL_BANANA_PATH)/../system/retroarch-assets/$(RETROARCH_OZONE_ASSETS_TARBALL)
 # Complete Hangul coverage for Korean menu labels and library filenames.
 RETROARCH_OZONE_KOREAN_FONT_VERSION = f8656d9819bfc7754f09a597410c58825a5efcfc
 RETROARCH_OZONE_KOREAN_FONT_SHA256 = 76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31

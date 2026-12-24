@@ -167,10 +167,10 @@ def origin(u):
     else:need(addr.is_global,'non-public IP origin')
 def repo_file_download(k,name,sub,urls,v,br,src):
     # The only local archive grants are exact reviewed source subsets.
-    # Kairo uses SITE_METHOD=file; Ozone is the exact pinned file:// extra download shown by Buildroot.
+    # Kairo uses SITE_METHOD=file; Ozone uses the explicit file+file:// extra-download backend (cp, never wget).
     known={
         KAIRO_PACKAGE:(KAIRO_ARCHIVE,KAIRO_DIRECTORY,KAIRO_SHA256,'file+'),
-        OZONE_PACKAGE:(OZONE_ARCHIVE,OZONE_DIRECTORY,OZONE_SHA256,'file://'),
+        OZONE_PACKAGE:(OZONE_ARCHIVE,OZONE_DIRECTORY,OZONE_SHA256,'file+file://'),
     }
     need(k in known and sub==k and len(urls)==1,'unexpected repository file archive identity')
     basename,directory,expected_hash,prefix=known[k]

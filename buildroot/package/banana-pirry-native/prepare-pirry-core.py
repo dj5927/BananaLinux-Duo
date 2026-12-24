@@ -16,7 +16,11 @@ with tarfile.open(archive) as z:
   q=PurePosixPath(m.name);assert not q.is_absolute() and '..' not in q.parts and q.parts[0]==prefix
   if len(q.parts)==1 or not m.isfile():continue
   p='/'.join(q.parts[1:]);n=q.name
-  if p!='LICENSE' and (not p.startswith(('yabause/','mini18n/')) or any(x in p for x in ('/android/','/qt/','/vulkan/','/ios/','/win/','/windows/','/nanogui_resources.'))):continue
+  # The shared VDP2 core unconditionally includes this one GPL text
+  # interface for VIDCORE_VULKAN and guards the renderer calls with
+  # HAVE_VULKAN. Keep declarations only; the Vulkan implementation, assets,
+  # loader and binaries remain excluded from this GLES build.
+  if p not in ('LICENSE','yabause/src/vulkan/VIDVulkanCInterface.h') and (not p.startswith(('yabause/','mini18n/')) or any(x in p for x in ('/android/','/qt/','/vulkan/','/ios/','/win/','/windows/','/nanogui_resources.'))):continue
   if p in ('yabause/src/nanovg/Roboto-Bold.h','yabause/src/nanovg/Roboto-Regular.h','yabause/src/nanovg/nanovg_vulkan_osdcore.cpp'):continue
   if p!='LICENSE' and q.suffix not in text_ext and not re.match(r'^(LICENSE|COPYING|COPYRIGHT|README|AUTHORS|Makefile|CMakeLists|EULA)',n,re.I):continue
   b=z.extractfile(m).read()

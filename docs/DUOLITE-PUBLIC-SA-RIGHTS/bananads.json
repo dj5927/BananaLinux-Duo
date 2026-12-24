@@ -1,0 +1,1036 @@
+{
+  "archive_evidence": {
+    "alsa-lib/alsa-lib-1.2.15.3.tar.bz2": [
+      1126411,
+      "7b079d614d582cade7ab8db2364e65271d0877a37df8757ac4ac0c8970be861e"
+    ],
+    "autoconf-archive/autoconf-archive-2023.02.20.tar.xz": [
+      678184,
+      "71d4048479ae28f1f5794619c3d72df9c01df49b1c628ef85fde37596dc31a33"
+    ],
+    "autoconf/autoconf-2.72.tar.xz": [
+      1389680,
+      "ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a"
+    ],
+    "automake/automake-1.16.5.tar.xz": [
+      1601740,
+      "f01d58cd6d9d77fbdca9eb4bbd5ead1988228fdb73d6f7a201f5f8d6b118b469"
+    ],
+    "bananads/906e9ebb27da8c6a715cd7abab4abfe8a8d29427.tar.gz": [
+      3711283,
+      "5edcd49fe593df24e47f29eb27636c8c4d3698dc21ac224697708a8fcd9ea262"
+    ],
+    "bananads/b735f96b3acf8bfaba12004c7a7d53a3e95d5355.tar.gz": [
+      2286333,
+      "c8abb26cacaead1f86e0680981b1301224c0841e9dd923db257e9c36e3ca4a38"
+    ],
+    "blake3/blake3-1.8.3.tar.gz": [
+      266132,
+      "5a11e3f834719b6c1cae7aced1e848a37013f6f10f97272e7849aa0da769f295"
+    ],
+    "ccache/ccache-4.12.3.tar.xz": [
+      511356,
+      "c8e3ef79531966ecfa05bd1666c483b473df9af00896935cc468cb5ed573c16e"
+    ],
+    "eudev/eudev-3.2.14.tar.gz": [
+      2188254,
+      "8da4319102f24abbf7fff5ce9c416af848df163b29590e666d334cc1927f006f"
+    ],
+    "expat/expat-2.8.1.tar.xz": [
+      512224,
+      "10b195ee78160a908388180a8fe3603d4e9a12f4755fbf5f3816b23a9d750da0"
+    ],
+    "gperf/gperf-3.3.tar.gz": [
+      1831294,
+      "fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8"
+    ],
+    "hiredis/hiredis-1.3.0.tar.gz": [
+      124013,
+      "25cee4500f359cf5cad3b51ed62059aadfc0939b05150c1f19c7e2829123631c"
+    ],
+    "kmod/kmod-33.tar.xz": [
+      514428,
+      "dc768b3155172091f56dc69430b5481f2d76ecd9ccb54ead8c2540dbcf5ea9bc"
+    ],
+    "libdrm/libdrm-2.4.131.tar.xz": [
+      435808,
+      "45ba9983b51c896406a3d654de81d313b953b76e6391e2797073d543c5f617d5"
+    ],
+    "libffi/libffi-3.4.8.tar.gz": [
+      1397992,
+      "bc9842a18898bfacb0ed1252c4febcc7e78fa139fd27fdc7a3e30d9d9356119b"
+    ],
+    "libopenssl/openssl-3.6.2.tar.gz": [
+      54913556,
+      "aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f"
+    ],
+    "libpthread-stubs/libpthread-stubs-0.5.tar.xz": [
+      56980,
+      "59da566decceba7c2a7970a4a03b48d9905f1262ff94410a649224e33d2442bc"
+    ],
+    "libtool/libtool-2.4.6.tar.xz": [
+      973080,
+      "7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f"
+    ],
+    "libxcrypt/libxcrypt-4.5.2.tar.xz": [
+      669820,
+      "71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071"
+    ],
+    "libzlib/zlib-1.3.2.tar.xz": [
+      1320064,
+      "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+    ],
+    "m4/m4-1.4.21.tar.xz": [
+      2080016,
+      "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66"
+    ],
+    "meson/meson-1.10.1.tar.gz": [
+      2413969,
+      "c42296f12db316a4515b9375a5df330f2e751ccdd4f608430d41d7d6210e4317"
+    ],
+    "ninja/ninja-1.13.2.tar.gz": [
+      292385,
+      "974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17"
+    ],
+    "pkgconf/pkgconf-2.3.0.tar.xz": [
+      316160,
+      "3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b"
+    ],
+    "python-flit-core/flit_core-3.12.0.tar.gz": [
+      53690,
+      "18f63100d6f94385c6ed57a72073443e1a71a4acb4339491615d0f16d6ff01b2"
+    ],
+    "python-installer/installer-0.7.0.tar.gz": [
+      474349,
+      "a26d3e3116289bb08216e0d0f7d925fcef0b0194eedfa0c944bcaaa106c4b631"
+    ],
+    "python-packaging/packaging-25.0.tar.gz": [
+      165727,
+      "d443872c98d677bf60f6a1f2f8c1cb748e8fe762d2bf9d3148b5599295b0fc4f"
+    ],
+    "python-pypa-build/build-1.3.0.tar.gz": [
+      48544,
+      "698edd0ea270bde950f53aed21f3a0135672206f3911e0176261a31e0e07b397"
+    ],
+    "python-pyproject-hooks/pyproject_hooks-1.2.0.tar.gz": [
+      19228,
+      "1e859bd5c40fae9448642dd871adf459e5e2084186e8d2c2a79a824c970da1f8"
+    ],
+    "python-setuptools/setuptools-80.9.0.tar.gz": [
+      1319958,
+      "f36b47402ecde768dbfafc46e8e4207b4360c654f1f3bb84475f0a28628fb19c"
+    ],
+    "python-wheel/wheel-0.46.3.tar.gz": [
+      60605,
+      "e3e79874b07d776c40bd6033f8ddf76a7dad46a7b8aa1b2787a83083519a1803"
+    ],
+    "python3/Python-3.14.5.tar.xz": [
+      23903332,
+      "7e32597b99e5d9a39abed35de4693fa169df3e5850d4c334337ffd6a19a36db6"
+    ],
+    "toolchain-external-bootlin/aarch64--glibc--stable-2025.08-1.tar.xz": [
+      91735136,
+      "dfb47eee874eef9e8a7fc042eee4e0a183f444b6bcde6a82fef8f009918389c9"
+    ],
+    "util-linux/util-linux-2.41.4.tar.xz": [
+      9468684,
+      "a8c213cc06048862602a42b2d299b340001f6d05c4407b549f3e03521df83688"
+    ],
+    "xxhash/xxhash-0.8.3.tar.gz": [
+      1147630,
+      "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80"
+    ],
+    "xz/xz-5.8.3.tar.bz2": [
+      2028831,
+      "33bf69c0d6c698e83a68f77e6c1f465778e418ca0b3d59860d3ab446f4ac99a6"
+    ],
+    "zstd/zstd-1.5.7.tar.gz": [
+      2434947,
+      "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+    ]
+  },
+  "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "download_graph_sha256": "1d9682ba3028efdcabd8f8f5cc999f4d39237d6ebe4a61e679c21c96e8ef960c",
+  "engine": "bananads",
+  "legal_warnings": {
+    "log": [],
+    "package_warnings": [
+      "WARNING: the Buildroot source code has not been saved",
+      "WARNING: toolchain-external-bootlin-2025.08-1: cannot save license (TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined)"
+    ]
+  },
+  "omitted_payloads_review": "reviewed",
+  "packages": {
+    "alsa-lib": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: LGPL-2.1+ (library), GPL-2.0+ (aserver).",
+      "evidence": {
+        "archives": {
+          "alsa-lib-1.2.15.3.tar.bz2": "7b079d614d582cade7ab8db2364e65271d0877a37df8757ac4ac0c8970be861e"
+        },
+        "declared_license": "LGPL-2.1+ (library), GPL-2.0+ (aserver)",
+        "declared_version": "1.2.15.3",
+        "notice_sha256": {
+          "COPYING": "32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b",
+          "aserver/COPYING": "bfe16cf823bcff261fc6a062c07ee96660e3c39678f42f39a788a68dbc234ced"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "bananads": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-3.0+.",
+      "evidence": {
+        "archives": {
+          "906e9ebb27da8c6a715cd7abab4abfe8a8d29427.tar.gz": "5edcd49fe593df24e47f29eb27636c8c4d3698dc21ac224697708a8fcd9ea262",
+          "b735f96b3acf8bfaba12004c7a7d53a3e95d5355.tar.gz": "c8abb26cacaead1f86e0680981b1301224c0841e9dd923db257e9c36e3ca4a38"
+        },
+        "declared_license": "GPL-3.0+",
+        "declared_version": "b735f96b3acf8bfaba12004c7a7d53a3e95d5355",
+        "notice_sha256": {
+          "bananads/LICENSE": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+          "melonds/LICENSE": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "eudev": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-2.0+ (programs), LGPL-2.1+ (libraries).",
+      "evidence": {
+        "archives": {
+          "eudev-3.2.14.tar.gz": "8da4319102f24abbf7fff5ce9c416af848df163b29590e666d334cc1927f006f"
+        },
+        "declared_license": "GPL-2.0+ (programs), LGPL-2.1+ (libraries)",
+        "declared_version": "3.2.14",
+        "notice_sha256": {
+          "COPYING": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "host-autoconf": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-3.0+ with exceptions.",
+      "evidence": {
+        "archives": {
+          "autoconf-2.72.tar.xz": "ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a"
+        },
+        "declared_license": "GPL-3.0+ with exceptions",
+        "declared_version": "2.72",
+        "notice_sha256": {
+          "COPYING.EXCEPTION": "1f1cde9fb68b9b3cff18c420894bec5bd4defacd700b7d13df54a887301e5350",
+          "COPYINGv3": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "host-autoconf-archive": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-3.0+ with exception.",
+      "evidence": {
+        "archives": {
+          "autoconf-archive-2023.02.20.tar.xz": "71d4048479ae28f1f5794619c3d72df9c01df49b1c628ef85fde37596dc31a33"
+        },
+        "declared_license": "GPL-3.0+ with exception",
+        "declared_version": "2023.02.20",
+        "notice_sha256": {
+          "COPYING": "e6037104443f9a7829b2aa7c5370d0789a7bda3ca65a0b904cdc0c2e285d9195",
+          "COPYING.EXCEPTION": "23ed0b84fa023bfa33433b498192cd08a3bfb1f4864a8ed791a84f3eb48b2dd2"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "host-automake": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-2.0+.",
+      "evidence": {
+        "archives": {
+          "automake-1.16.5.tar.xz": "f01d58cd6d9d77fbdca9eb4bbd5ead1988228fdb73d6f7a201f5f8d6b118b469"
+        },
+        "declared_license": "GPL-2.0+",
+        "declared_version": "1.16.5",
+        "notice_sha256": {
+          "COPYING": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "host-blake3": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Apache-2.0 or Apache-2.0 with exceptions or CC0-1.0.",
+      "evidence": {
+        "archives": {
+          "blake3-1.8.3.tar.gz": "5a11e3f834719b6c1cae7aced1e848a37013f6f10f97272e7849aa0da769f295"
+        },
+        "declared_license": "Apache-2.0 or Apache-2.0 with exceptions or CC0-1.0",
+        "declared_version": "1.8.3",
+        "notice_sha256": {
+          "LICENSE_A2": "00fcc7a934ddbc9ece2a7cc063ac788e284b703b1d705ccbba72d462aa97921e",
+          "LICENSE_A2LLVM": "a5695f57ea0c221e0e8b7d784ff774c35e88c3d3270353646a925880bb3492cc",
+          "LICENSE_CC0": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-ccache": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-3.0+, others.",
+      "evidence": {
+        "archives": {
+          "ccache-4.12.3.tar.xz": "c8e3ef79531966ecfa05bd1666c483b473df9af00896935cc468cb5ed573c16e"
+        },
+        "declared_license": "GPL-3.0+, others",
+        "declared_version": "4.12.3",
+        "notice_sha256": {
+          "GPL-3.0.txt": "80b5112739a423dfac7bed1ca8a1df3cccda3d794425441997d4462b83db4dd5",
+          "LICENSE.adoc": "afe4bea7c75355e3a1c7bf6eec6f95fab01f2e8116d8e495e5af4c3a45513ae9"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions. Review the additional third-party terms before any wider redistribution.",
+      "status": "reviewed"
+    },
+    "host-expat": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "expat-2.8.1.tar.xz": "10b195ee78160a908388180a8fe3603d4e9a12f4755fbf5f3816b23a9d750da0"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2.8.1",
+        "notice_sha256": {
+          "COPYING": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-gperf": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-3.0+.",
+      "evidence": {
+        "archives": {
+          "gperf-3.3.tar.gz": "fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8"
+        },
+        "declared_license": "GPL-3.0+",
+        "declared_version": "3.3",
+        "notice_sha256": {
+          "COPYING": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "host-hiredis": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: BSD-3-Clause.",
+      "evidence": {
+        "archives": {
+          "hiredis-1.3.0.tar.gz": "25cee4500f359cf5cad3b51ed62059aadfc0939b05150c1f19c7e2829123631c"
+        },
+        "declared_license": "BSD-3-Clause",
+        "declared_version": "1.3.0",
+        "notice_sha256": {
+          "COPYING": "dca05ce8fc87a8261783b4aed0deef8becc9350b6aa770bc714d0c1833b896eb"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-libffi": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libffi-3.4.8.tar.gz": "bc9842a18898bfacb0ed1252c4febcc7e78fa139fd27fdc7a3e30d9d9356119b"
+        },
+        "declared_license": "MIT",
+        "declared_version": "3.4.8",
+        "notice_sha256": {
+          "LICENSE": "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-libtool": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-2.0+ (libtool), LGPL-2.1+ (libltdl).",
+      "evidence": {
+        "archives": {
+          "libtool-2.4.6.tar.xz": "7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f"
+        },
+        "declared_license": "GPL-2.0+ (libtool), LGPL-2.1+ (libltdl)",
+        "declared_version": "2.4.6",
+        "notice_sha256": {
+          "COPYING": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "libltdl/COPYING.LIB": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "host-libzlib": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Zlib.",
+      "evidence": {
+        "archives": {
+          "zlib-1.3.2.tar.xz": "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+        },
+        "declared_license": "Zlib",
+        "declared_version": "1.3.2",
+        "notice_sha256": {
+          "LICENSE": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-m4": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: GPL-3.0+.",
+      "evidence": {
+        "archives": {
+          "m4-1.4.21.tar.xz": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66"
+        },
+        "declared_license": "GPL-3.0+",
+        "declared_version": "1.4.21",
+        "notice_sha256": {
+          "COPYING": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "host-meson": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "meson-1.10.1.tar.gz": "c42296f12db316a4515b9375a5df330f2e751ccdd4f608430d41d7d6210e4317"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "1.10.1",
+        "notice_sha256": {
+          "COPYING": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-ninja": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "ninja-1.13.2.tar.gz": "974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "1.13.2",
+        "notice_sha256": {
+          "COPYING": "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-pkgconf": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: pkgconf license.",
+      "evidence": {
+        "archives": {
+          "pkgconf-2.3.0.tar.xz": "3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b"
+        },
+        "declared_license": "pkgconf license",
+        "declared_version": "2.3.0",
+        "notice_sha256": {
+          "COPYING": "07ee94b50a41ee3fc4e13a9b9c60b26fc28488494c465639f7e5f07a3952ec04"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python-flit-core": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: BSD-3-Clause.",
+      "evidence": {
+        "archives": {
+          "flit_core-3.12.0.tar.gz": "18f63100d6f94385c6ed57a72073443e1a71a4acb4339491615d0f16d6ff01b2"
+        },
+        "declared_license": "BSD-3-Clause",
+        "declared_version": "3.12.0",
+        "notice_sha256": {
+          "LICENSE": "35b4f1dec512e617077fd6980dbb43ef8c2887adc5d0185edb4c04da175dd816"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python-installer": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "installer-0.7.0.tar.gz": "a26d3e3116289bb08216e0d0f7d925fcef0b0194eedfa0c944bcaaa106c4b631"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.7.0",
+        "notice_sha256": {
+          "LICENSE": "37b8b9f2569892fa54406383d431169dbb2115980d78b7efba6eeae5664c484f"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python-packaging": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Apache-2.0 or BSD-2-Clause.",
+      "evidence": {
+        "archives": {
+          "packaging-25.0.tar.gz": "d443872c98d677bf60f6a1f2f8c1cb748e8fe762d2bf9d3148b5599295b0fc4f"
+        },
+        "declared_license": "Apache-2.0 or BSD-2-Clause",
+        "declared_version": "25.0",
+        "notice_sha256": {
+          "LICENSE": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+          "LICENSE.APACHE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "LICENSE.BSD": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python-pypa-build": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "build-1.3.0.tar.gz": "698edd0ea270bde950f53aed21f3a0135672206f3911e0176261a31e0e07b397"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.3.0",
+        "notice_sha256": {
+          "LICENSE": "aaf9a29ca5907971ccf07de025375db34539a8d5eeebce20b46099805722106f"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python-pyproject-hooks": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "pyproject_hooks-1.2.0.tar.gz": "1e859bd5c40fae9448642dd871adf459e5e2084186e8d2c2a79a824c970da1f8"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.2.0",
+        "notice_sha256": {
+          "LICENSE": "1b22b049b5267d6dfc23a67bf4a84d8ec04b9fdfb1a51d360e42b4342c8b4154"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python-setuptools": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "setuptools-80.9.0.tar.gz": "f36b47402ecde768dbfafc46e8e4207b4360c654f1f3bb84475f0a28628fb19c"
+        },
+        "declared_license": "MIT",
+        "declared_version": "80.9.0",
+        "notice_sha256": {
+          "LICENSE": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python-wheel": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "wheel-0.46.3.tar.gz": "e3e79874b07d776c40bd6033f8ddf76a7dad46a7b8aa1b2787a83083519a1803"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.46.3",
+        "notice_sha256": {
+          "LICENSE.txt": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-python3": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Python-2.0, others.",
+      "evidence": {
+        "archives": {
+          "Python-3.14.5.tar.xz": "7e32597b99e5d9a39abed35de4693fa169df3e5850d4c334337ffd6a19a36db6"
+        },
+        "declared_license": "Python-2.0, others",
+        "declared_version": "3.14.5",
+        "notice_sha256": {
+          "LICENSE": "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. Preserve the Python Software Foundation and accompanying third-party notices and applicable change attribution on future distribution. Review the additional third-party terms before any wider redistribution.",
+      "status": "reviewed"
+    },
+    "host-skeleton": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": "unknown",
+        "declared_version": "",
+        "dependencies": [],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "host-xxhash": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: BSD-2-Clause (library), GPL-2.0+ (xxhsum).",
+      "evidence": {
+        "archives": {
+          "xxhash-0.8.3.tar.gz": "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80"
+        },
+        "declared_license": "BSD-2-Clause (library), GPL-2.0+ (xxhsum)",
+        "declared_version": "0.8.3",
+        "notice_sha256": {
+          "LICENSE": "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a",
+          "cli/COPYING": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "host-zlib": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-libzlib",
+          "host-skeleton"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "host-zstd": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: BSD-3-Clause or GPL-2.0.",
+      "evidence": {
+        "archives": {
+          "zstd-1.5.7.tar.gz": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+        },
+        "declared_license": "BSD-3-Clause or GPL-2.0",
+        "declared_version": "1.5.7",
+        "notice_sha256": {
+          "COPYING": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+          "LICENSE": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "kmod": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: LGPL-2.1+ (library) , GPL-2.0+ (tools).",
+      "evidence": {
+        "archives": {
+          "kmod-33.tar.xz": "dc768b3155172091f56dc69430b5481f2d76ecd9ccb54ead8c2540dbcf5ea9bc"
+        },
+        "declared_license": "LGPL-2.1+ (library) , GPL-2.0+ (tools)",
+        "declared_version": "33",
+        "notice_sha256": {
+          "COPYING": "6095e9ffa777dd22839f7801aa845b31c9ed07f3d6bf8a26dc5d2dec8ccc0ef3",
+          "libkmod/COPYING": "6095e9ffa777dd22839f7801aa845b31c9ed07f3d6bf8a26dc5d2dec8ccc0ef3"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "libdrm": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libdrm-2.4.131.tar.xz": "45ba9983b51c896406a3d654de81d313b953b76e6391e2797073d543c5f617d5"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2.4.131",
+        "notice_sha256": {
+          "data/meson.build": "d0a616a9020dc0271e36e6dd4bad174b4e2c2a42636f13785f8e18dd5f85fd83"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "libopenssl": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "openssl-3.6.2.tar.gz": "aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "3.6.2",
+        "notice_sha256": {
+          "LICENSE.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "libpthread-stubs": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libpthread-stubs-0.5.tar.xz": "59da566decceba7c2a7970a4a03b48d9905f1262ff94410a649224e33d2442bc"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.5",
+        "notice_sha256": {
+          "COPYING": "78c20706e799f2b8f445e71d3d2ade6ba23b3388fd6cbeed7d71796623febde8"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "libxcrypt": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: LGPL-2.1+.",
+      "evidence": {
+        "archives": {
+          "libxcrypt-4.5.2.tar.xz": "71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071"
+        },
+        "declared_license": "LGPL-2.1+",
+        "declared_version": "4.5.2",
+        "notice_sha256": {
+          "COPYING.LIB": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "LICENSING": "9144e66d8140feb84f0e4e344906ac425378896320032e0248567ef195cf0135"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions.",
+      "status": "reviewed"
+    },
+    "libzlib": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Zlib.",
+      "evidence": {
+        "archives": {
+          "zlib-1.3.2.tar.xz": "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+        },
+        "declared_license": "Zlib",
+        "declared_version": "1.3.2",
+        "notice_sha256": {
+          "LICENSE": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "openssl": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "libopenssl",
+          "skeleton",
+          "toolchain"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "skeleton": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton-init-sysv"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "skeleton-init-common": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": "unknown",
+        "declared_version": "",
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "skeleton-init-sysv": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": "unknown",
+        "declared_version": "",
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton-init-common"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "toolchain": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton",
+          "toolchain-external"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "toolchain-external": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton",
+          "toolchain-external-bootlin"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "toolchain-external-bootlin": {
+      "basis": "Official Bootlin AArch64 glibc stable 2025.08-1 SDK SHA-256 and publisher checksum independently match; archive README identifies exact GCC 14.3.0, binutils 2.43.1, GDB 15.2 and glibc source revision, published corresponding source, license texts and reproducible Buildroot toolchain tag. Four component source directories and 14 actual publisher notice files verified; the SDK is not distributed here.",
+      "evidence": {
+        "README_sha256": "cf8e19adc4bdc354476be7c248dddcfb2ecde34f6fc8a981c6835b75659697af",
+        "archives": {
+          "aarch64--glibc--stable-2025.08-1.tar.xz": "dfb47eee874eef9e8a7fc042eee4e0a183f444b6bcde6a82fef8f009918389c9"
+        },
+        "declared_license": "unknown",
+        "declared_version": "2025.08-1",
+        "defconfig_url": "https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/build_fragments/aarch64--glibc--stable-2025.08-1.defconfig",
+        "published_defconfig_sha256": "555c47ad0e4ac90914e866651692ad0172575670357ba9cc9c0acbb9e0c7b558",
+        "publisher_components": {
+          "binutils-2.43.1": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/binutils-2.43.1/",
+            "notice_sha256s": {
+              "COPYING.LIB": "56bdea73b6145ef6ac5259b3da390b981d840c24cb03b8e1cbc678de7ecfa18d",
+              "COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+            },
+            "published_source_names": [
+              "0001-sh-conf.patch",
+              "0002-poison-system-directories.patch",
+              "0003-objdump-memleak.patch",
+              "0004-opcodes-fix-std-gnu23-compatibility-wrt-static_asser.patch",
+              "binutils-2.43.1.tar.xz",
+              "xtensa_dc233c.tar.gz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/binutils-2.43.1/"
+          },
+          "gcc-final-14.3.0": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/gcc-final-14.3.0/",
+            "notice_sha256s": {
+              "COPYING": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c",
+              "COPYING.LIB": "a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861",
+              "COPYING.RUNTIME": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+              "COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+              "COPYING3.LIB": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+            },
+            "published_source_names": [
+              "0001-disable-split-stack-for-non-thread-builds.patch",
+              "0002-libsanitizer-also-undef-_TIME_BITS-in-sanitizer_proc.patch",
+              "0003-microblaze-add-atomic-test-and-set-support.patch",
+              "gcc-14.3.0.tar.xz",
+              "xtensa_dc233c.tar.gz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/gcc-final-14.3.0/"
+          },
+          "gdb-15.2": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/gdb-15.2/",
+            "notice_sha256s": {
+              "COPYING": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c",
+              "COPYING.LIB": "56bdea73b6145ef6ac5259b3da390b981d840c24cb03b8e1cbc678de7ecfa18d",
+              "COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+              "COPYING3.LIB": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+            },
+            "published_source_names": [
+              "0001-ppc-ptrace-Define-pt_regs-uapi_pt_regs-on-GLIBC-syst.patch",
+              "0002-sh-ptrace-Define-pt_-dsp-regs-uapi_pt_-dsp-regs-on-G.patch",
+              "0003-use-asm-sgidefs.h.patch",
+              "0004-gdbserver-fix-build-for-m68k.patch",
+              "0005-nat-fork-inferior-include-linux-ptrace.h.patch",
+              "0006-Fix-getrandom-compile-for-uclibc-v1.0.35.patch",
+              "0007-fix-musl-build-on-riscv.patch",
+              "0008-gdbserver-Makefile.in-fix-NLS-build.patch",
+              "0009-gdb-Fix-native-build-on-xtensa.patch",
+              "0010-readline-tcap.h-Update-definitions-for-C23.patch",
+              "gdb-15.2.tar.xz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/gdb-15.2/"
+          },
+          "glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830/",
+            "notice_sha256s": {
+              "COPYING": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+              "COPYING.LIB": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+              "LICENSES": "b22a69aa3f80a5201818c66cb0df0f25f9fa13cf5861b0093a058dbd12d50dce"
+            },
+            "published_source_names": [
+              "glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830.tar.gz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830/"
+          }
+        },
+        "publisher_sha256_url": "https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/tarballs/aarch64--glibc--stable-2025.08-1.sha256",
+        "reproduction_repository": "https://github.com/bootlin/buildroot-toolchains",
+        "reproduction_tag": "toolchains.bootlin.com-2025.08.1",
+        "type": "official-external-build-tool-only"
+      },
+      "obligations": "Use only as a build dependency. No SDK, runtime library, firmware, corresponding source archive or binary distribution under this lock; a separate distribution review must cover full SDK/runtime corresponding sources, notices, GPL/LGPL obligations and GCC runtime exception.",
+      "status": "reviewed"
+    },
+    "udev": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "eudev",
+          "host-ccache",
+          "host-skeleton",
+          "skeleton",
+          "toolchain"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "util-linux-libs": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: LGPL-2.1+ (libblkid, libfdisk, libmount), BSD-3-Clause (libuuid).",
+      "evidence": {
+        "archives": {
+          "util-linux-2.41.4.tar.xz": "a8c213cc06048862602a42b2d299b340001f6d05c4407b549f3e03521df83688"
+        },
+        "declared_license": "LGPL-2.1+ (libblkid, libfdisk, libmount), BSD-3-Clause (libuuid)",
+        "declared_version": "2.41.4",
+        "notice_sha256": {
+          "Documentation/licenses/COPYING.BSD-3-Clause": "9b718a9460fed5952466421235bc79eb49d4e9eacc920d7a9dd6285ab8fd6c6d",
+          "Documentation/licenses/COPYING.LGPL-2.1-or-later": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "README.licensing": "4c2db318192bda62f3f8fcf71488bb5e602ae4385eba281d711b46cc13a40bb3"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "xz": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: Public Domain, BSD-0-Clause, GPL-2.0+, GPL-3.0+, LGPL-2.1+.",
+      "evidence": {
+        "archives": {
+          "xz-5.8.3.tar.bz2": "33bf69c0d6c698e83a68f77e6c1f465778e418ca0b3d59860d3ab446f4ac99a6"
+        },
+        "declared_license": "Public Domain, BSD-0-Clause, GPL-2.0+, GPL-3.0+, LGPL-2.1+",
+        "declared_version": "5.8.3",
+        "notice_sha256": {
+          "COPYING": "616a3ad264ce29b8f1cb97e53037b139d406899ca8d1f799651e17bfa09830b8",
+          "COPYING.0BSD": "0b01625d853911cd0e2e088dcfb743261034a091bb379246cb25a14cc4c74bf1",
+          "COPYING.GPLv2": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+          "COPYING.GPLv3": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "COPYING.LGPLv2.1": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    },
+    "zlib": {
+      "basis": "The exact pinned public Buildroot 2026.02.3 source defines this internal or virtual target; resolved graph has no external archive or separate license file. Buildroot top-level COPYING was verified by the scoped legal-info run.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "libzlib",
+          "skeleton",
+          "toolchain"
+        ],
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Use as an internal build dependency only; no package or skeleton output distribution. For any future release preserve Buildroot GPL-2.0+ source and notices where required and review copied skeleton/runtime file licenses.",
+      "status": "reviewed"
+    },
+    "zstd": {
+      "basis": "Exact pinned public source archive obtained and rehashed; Buildroot 2026.02.3 legal-info manifest and all declared notice file bytes independently checked against the pinned SHA-256 declarations. License: BSD-3-Clause or GPL-2.0.",
+      "evidence": {
+        "archives": {
+          "zstd-1.5.7.tar.gz": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+        },
+        "declared_license": "BSD-3-Clause or GPL-2.0",
+        "declared_version": "1.5.7",
+        "notice_sha256": {
+          "COPYING": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+          "LICENSE": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "No binary, archive, or rootfs redistribution is authorized by this package-only lane; logs may report hashes/ABI only. A later redistribution requires applicable GPL/LGPL license notices, complete corresponding source and modifications/build scripts where required; preserve any LGPL relinking/replacement rights and applicable exceptions. A later redistribution must preserve applicable attribution, copyright, permission and license/NOTICE texts and comply with modification marking/non-misrepresentation terms.",
+      "status": "reviewed"
+    }
+  },
+  "review_scope": "Exact-source acquisition, license notice verification and temporary isolated compile/link only; no legal opinion, firmware, runtime installation, binary/source archive redistribution, ROMs, saves, user or owner data.",
+  "reviewed_public_base": "a5450e72e7247297417f8472690bff6817468b48",
+  "schema": "duolite-public-rights-v1",
+  "scope": "public-source-sa-package-qualification-only",
+  "source_notices": [
+    "LICENSE",
+    "docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md",
+    "tools/duolite/public-source-omissions.json"
+  ],
+  "source_review": "reviewed",
+  "warning_review": {
+    "WARNING: the Buildroot source code has not been saved": "Workflow clones exact official Buildroot source; built-in COPYING checked. No source bundle or binary distributed. A separate redistribution review must supply the Buildroot source as applicable.",
+    "WARNING: toolchain-external-bootlin-2025.08-1: cannot save license (TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined)": "Buildroot external package metadata omits its licenses; exact publisher SDK README, licenses/source directories and corresponding-source reproduction instructions were independently witnessed. SDK used as compiler only; no redistribution."
+  }
+}

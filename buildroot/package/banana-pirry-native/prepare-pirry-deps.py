@@ -66,7 +66,45 @@ new='''        SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/musashi
         CMAKE_GENERATOR "${CMAKE_GENERATOR}"
         CMAKE_ARGS -DCMAKE_C_COMPILER=/usr/bin/cc -DCMAKE_CXX_COMPILER=/usr/bin/c++ -DCMAKE_POLICY_VERSION_MINIMUM=3.10
         INSTALL_COMMAND ""'''
-assert s.count(old)==1;s=s.replace(old,new);p.write_text(s)
+assert s.count(old)==1;s=s.replace(old,new)
+# The pinned core's OpenGL block also owns the GLES renderer and parent-scope
+# definitions/includes. Linux retro_arena USE_EGL must not be gated by
+# FindOpenGL, which needs desktop GL/GLX absent from a GLES-only target.
+old='\tinclude(FindOpenGL)\n\tif (OPENGL_FOUND )'
+new='''	set(BANANA_PIRRY_EGL_BACKEND OFF)
+	if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND YAB_PORTS STREQUAL "retro_arena" AND USE_EGL)
+		find_path(BANANA_PIRRY_EGL_INCLUDE_DIR EGL/egl.h ONLY_CMAKE_FIND_ROOT_PATH)
+		find_path(BANANA_PIRRY_GLES_INCLUDE_DIR GLES3/gl3.h ONLY_CMAKE_FIND_ROOT_PATH)
+		find_library(BANANA_PIRRY_EGL_LIBRARY NAMES EGL ONLY_CMAKE_FIND_ROOT_PATH)
+		find_library(BANANA_PIRRY_GLES_LIBRARY NAMES GLESv2 ONLY_CMAKE_FIND_ROOT_PATH)
+		if(NOT EXISTS "${BANANA_PIRRY_EGL_INCLUDE_DIR}/EGL/egl.h" OR
+		   NOT EXISTS "${BANANA_PIRRY_GLES_INCLUDE_DIR}/GLES3/gl3.h" OR
+		   NOT EXISTS "${BANANA_PIRRY_EGL_LIBRARY}" OR
+		   NOT EXISTS "${BANANA_PIRRY_GLES_LIBRARY}")
+			message(FATAL_ERROR "Pirry native requires target EGL and GLES3 headers/libraries")
+		endif()
+		include_directories("${BANANA_PIRRY_EGL_INCLUDE_DIR}" "${BANANA_PIRRY_GLES_INCLUDE_DIR}")
+		set(BANANA_PIRRY_EGL_BACKEND ON)
+		set(BANANA_GL_BACKEND_FOUND ON)
+		message(STATUS "Pirry native target EGL/GLES renderer: ${BANANA_PIRRY_EGL_LIBRARY};${BANANA_PIRRY_GLES_LIBRARY}")
+	else()
+		include(FindOpenGL)
+		set(BANANA_GL_BACKEND_FOUND ${OPENGL_FOUND})
+	endif()
+	if (BANANA_GL_BACKEND_FOUND)'''
+assert s.count(old)==1;s=s.replace(old,new)
+old='\t\t\tset(YABAUSE_LIBRARIES ${YABAUSE_LIBRARIES} EGL GLESv2)'
+new='''			if(BANANA_PIRRY_EGL_BACKEND)
+				set(YABAUSE_LIBRARIES ${YABAUSE_LIBRARIES} "${BANANA_PIRRY_EGL_LIBRARY}" "${BANANA_PIRRY_GLES_LIBRARY}")
+			else()
+				set(YABAUSE_LIBRARIES ${YABAUSE_LIBRARIES} EGL GLESv2)
+			endif()'''
+assert s.count(old)==1;s=s.replace(old,new)
+old='\t\tinclude(FindGLUT)\n\t\tif (GLUT_FOUND)'
+new='\t\tif(NOT BANANA_PIRRY_EGL_BACKEND)\n\t\t\tinclude(FindGLUT)\n\t\tendif()\n\t\tif (NOT BANANA_PIRRY_EGL_BACKEND AND GLUT_FOUND)'
+assert s.count(old)==1;s=s.replace(old,new)
+old='\tendif(OPENGL_FOUND)'
+assert s.count(old)==1;s=s.replace(old,'\tendif(BANANA_GL_BACKEND_FOUND)');p.write_text(s)
 p=src/'yabause/src/retro_arena/main.cpp';s=p.read_text()
 needle='  /* This build is a Lite-only Adreno candidate, no Mali loader or master fallback. */'
 assert s.count(needle)==1;s=s.replace(needle,'  volatile bool banana_compile_only = true;\n  if (banana_compile_only) return 78;\n'+needle);p.write_text(s)

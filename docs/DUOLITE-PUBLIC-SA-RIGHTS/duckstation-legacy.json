@@ -1,0 +1,1982 @@
+{
+  "archive_evidence": {
+    "alsa-lib/alsa-lib-1.2.15.3.tar.bz2": [
+      1126411,
+      "7b079d614d582cade7ab8db2364e65271d0877a37df8757ac4ac0c8970be861e"
+    ],
+    "autoconf-archive/autoconf-archive-2023.02.20.tar.xz": [
+      678184,
+      "71d4048479ae28f1f5794619c3d72df9c01df49b1c628ef85fde37596dc31a33"
+    ],
+    "autoconf/autoconf-2.72.tar.xz": [
+      1389680,
+      "ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a"
+    ],
+    "automake/automake-1.16.5.tar.xz": [
+      1601740,
+      "f01d58cd6d9d77fbdca9eb4bbd5ead1988228fdb73d6f7a201f5f8d6b118b469"
+    ],
+    "banana-duckstation-legacy/banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a.tar.gz": [
+      14788523,
+      "c11858203f30038f616e6a5927686d9e00c8bbd369523609cabc89f57a8d7434"
+    ],
+    "bison/bison-3.8.2.tar.xz": [
+      2817324,
+      "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2"
+    ],
+    "blake3/blake3-1.8.3.tar.gz": [
+      266132,
+      "5a11e3f834719b6c1cae7aced1e848a37013f6f10f97272e7849aa0da769f295"
+    ],
+    "ccache/ccache-4.12.3.tar.xz": [
+      511356,
+      "c8e3ef79531966ecfa05bd1666c483b473df9af00896935cc468cb5ed573c16e"
+    ],
+    "eudev/eudev-3.2.14.tar.gz": [
+      2188254,
+      "8da4319102f24abbf7fff5ce9c416af848df163b29590e666d334cc1927f006f"
+    ],
+    "expat/expat-2.8.1.tar.xz": [
+      512224,
+      "10b195ee78160a908388180a8fe3603d4e9a12f4755fbf5f3816b23a9d750da0"
+    ],
+    "flex/flex-2.6.4.tar.gz": [
+      1419096,
+      "e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995"
+    ],
+    "gettext-tiny/gettext-0.22.4.tar.xz": [
+      10255384,
+      "29217f1816ee2e777fa9a01f9956a14139c0c23cc1b20368f06b2888e8a34116"
+    ],
+    "gettext-tiny/gettext-tiny-0.3.2.tar.gz": [
+      295387,
+      "29cc165e27e83d2bb3760118c2368eadab550830d962d758e51bd36eb860f383"
+    ],
+    "gperf/gperf-3.3.tar.gz": [
+      1831294,
+      "fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8"
+    ],
+    "hiredis/hiredis-1.3.0.tar.gz": [
+      124013,
+      "25cee4500f359cf5cad3b51ed62059aadfc0939b05150c1f19c7e2829123631c"
+    ],
+    "kmod/kmod-33.tar.xz": [
+      514428,
+      "dc768b3155172091f56dc69430b5481f2d76ecd9ccb54ead8c2540dbcf5ea9bc"
+    ],
+    "libcurl/curl-8.20.0.tar.xz": [
+      2834456,
+      "63fe2dc148ba0ceae89922ef838f7e5c946272c2e78b7c59fab4b79d3ce2b896"
+    ],
+    "libdrm/libdrm-2.4.131.tar.xz": [
+      435808,
+      "45ba9983b51c896406a3d654de81d313b953b76e6391e2797073d543c5f617d5"
+    ],
+    "libffi/libffi-3.4.8.tar.gz": [
+      1397992,
+      "bc9842a18898bfacb0ed1252c4febcc7e78fa139fd27fdc7a3e30d9d9356119b"
+    ],
+    "libopenssl/openssl-3.6.2.tar.gz": [
+      54913556,
+      "aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f"
+    ],
+    "libpthread-stubs/libpthread-stubs-0.5.tar.xz": [
+      56980,
+      "59da566decceba7c2a7970a4a03b48d9905f1262ff94410a649224e33d2442bc"
+    ],
+    "libssh2/libssh2-1.11.1.tar.xz": [
+      721700,
+      "9954cb54c4f548198a7cbebad248bdc87dd64bd26185708a294b2b50771e3769"
+    ],
+    "libtool/libtool-2.4.6.tar.xz": [
+      973080,
+      "7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f"
+    ],
+    "libxcb/libxcb-1.17.0.tar.xz": [
+      455208,
+      "599ebf9996710fea71622e6e184f3a8ad5b43d0e5fa8c4e407123c88a59a6d55"
+    ],
+    "libxcrypt/libxcrypt-4.5.2.tar.xz": [
+      669820,
+      "71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071"
+    ],
+    "libxml2/libxml2-2.15.3.tar.xz": [
+      3152452,
+      "78262a6e7ac170d6528ebfe2efccdf220191a5af6a6cd61ea4a9a9a5042c7a07"
+    ],
+    "libxslt/libxslt-1.1.45.tar.xz": [
+      1519992,
+      "9acfe68419c4d06a45c550321b3212762d92f41465062ca4ea19e632ee5d216e"
+    ],
+    "libyaml/yaml-0.2.5.tar.gz": [
+      609454,
+      "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4"
+    ],
+    "libzlib/zlib-1.3.2.tar.xz": [
+      1320064,
+      "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+    ],
+    "m4/m4-1.4.21.tar.xz": [
+      2080016,
+      "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66"
+    ],
+    "mesa3d-adreno/mesa-26.3.1.tar.xz": [
+      91661844,
+      "4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961"
+    ],
+    "meson/meson-1.10.1.tar.gz": [
+      2413969,
+      "c42296f12db316a4515b9375a5df330f2e751ccdd4f608430d41d7d6210e4317"
+    ],
+    "ninja/ninja-1.13.2.tar.gz": [
+      292385,
+      "974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17"
+    ],
+    "pkgconf/pkgconf-2.3.0.tar.xz": [
+      316160,
+      "3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b"
+    ],
+    "python-cython/cython-3.1.3.tar.gz": [
+      3186689,
+      "10ee785e42328924b78f75a74f66a813cb956b4a9bc91c44816d089d5934c089"
+    ],
+    "python-flit-core/flit_core-3.12.0.tar.gz": [
+      53690,
+      "18f63100d6f94385c6ed57a72073443e1a71a4acb4339491615d0f16d6ff01b2"
+    ],
+    "python-glslang/python-glslang-16.1.0.tar.gz": [
+      4244796,
+      "32c605822ed63a0cdc2d24f318c3d912fa14e58573aff1d8eac0cf69f1a6b6d2"
+    ],
+    "python-installer/installer-0.7.0.tar.gz": [
+      474349,
+      "a26d3e3116289bb08216e0d0f7d925fcef0b0194eedfa0c944bcaaa106c4b631"
+    ],
+    "python-mako/mako-1.3.10.tar.gz": [
+      392474,
+      "99579a6f39583fa7e5630a28c3c1f440e4e97a414b80372649c0ce338da2ea28"
+    ],
+    "python-markupsafe/markupsafe-3.0.3.tar.gz": [
+      80313,
+      "722695808f4b6457b320fdc131280796bdceb04ab50fe1795cd540799ebe1698"
+    ],
+    "python-packaging/packaging-25.0.tar.gz": [
+      165727,
+      "d443872c98d677bf60f6a1f2f8c1cb748e8fe762d2bf9d3148b5599295b0fc4f"
+    ],
+    "python-pypa-build/build-1.3.0.tar.gz": [
+      48544,
+      "698edd0ea270bde950f53aed21f3a0135672206f3911e0176261a31e0e07b397"
+    ],
+    "python-pyproject-hooks/pyproject_hooks-1.2.0.tar.gz": [
+      19228,
+      "1e859bd5c40fae9448642dd871adf459e5e2084186e8d2c2a79a824c970da1f8"
+    ],
+    "python-pyyaml/pyyaml-6.0.3.tar.gz": [
+      130960,
+      "d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f"
+    ],
+    "python-setuptools/setuptools-80.9.0.tar.gz": [
+      1319958,
+      "f36b47402ecde768dbfafc46e8e4207b4360c654f1f3bb84475f0a28628fb19c"
+    ],
+    "python-wheel/wheel-0.46.3.tar.gz": [
+      60605,
+      "e3e79874b07d776c40bd6033f8ddf76a7dad46a7b8aa1b2787a83083519a1803"
+    ],
+    "python3/Python-3.14.5.tar.xz": [
+      23903332,
+      "7e32597b99e5d9a39abed35de4693fa169df3e5850d4c334337ffd6a19a36db6"
+    ],
+    "sdl2/SDL2-2.32.10.tar.gz": [
+      7630262,
+      "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
+    ],
+    "spirv-headers/spirv-headers-1.4.335.0.tar.gz": [
+      558628,
+      "1c47ca6342ebe86f57b46b8dbeb266fa655a1ca8e10d07e45370ff2d9c36312e"
+    ],
+    "spirv-tools/spirv-tools-1.4.335.0.tar.gz": [
+      3424516,
+      "8b3d5637061b52675e506ffa1100740031e38bdd96b8177978acfd898a705da2"
+    ],
+    "toolchain-external-bootlin/aarch64--glibc--stable-2025.08-1.tar.xz": [
+      91735136,
+      "dfb47eee874eef9e8a7fc042eee4e0a183f444b6bcde6a82fef8f009918389c9"
+    ],
+    "util-linux/util-linux-2.41.4.tar.xz": [
+      9468684,
+      "a8c213cc06048862602a42b2d299b340001f6d05c4407b549f3e03521df83688"
+    ],
+    "vulkan-headers/vulkan-headers-1.4.317.tar.gz": [
+      2587409,
+      "78665959d10b09061d8c3e21db8bf3e8b699e2d3d532fce850a32312dba7228b"
+    ],
+    "xcb-proto/xcb-proto-1.17.0.tar.xz": [
+      151748,
+      "2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c"
+    ],
+    "xlib_libX11/libX11-1.8.12.tar.xz": [
+      1895256,
+      "fa026f9bb0124f4d6c808f9aef4057aad65e7b35d8ff43951cef0abe06bb9a9a"
+    ],
+    "xlib_libXau/libXau-1.0.12.tar.xz": [
+      282624,
+      "74d0e4dfa3d39ad8939e99bda37f5967aba528211076828464d2777d477fc0fb"
+    ],
+    "xlib_libXdamage/libXdamage-1.1.6.tar.xz": [
+      257532,
+      "52733c1f5262fca35f64e7d5060c6fcd81a880ba8e1e65c9621cf0727afb5d11"
+    ],
+    "xlib_libXdmcp/libXdmcp-1.1.5.tar.xz": [
+      297596,
+      "d8a5222828c3adab70adf69a5583f1d32eb5ece04304f7f8392b6a353aa2228c"
+    ],
+    "xlib_libXext/libXext-1.3.6.tar.xz": [
+      341092,
+      "edb59fa23994e405fdc5b400afdf5820ae6160b94f35e3dc3da4457a16e89753"
+    ],
+    "xlib_libXfixes/libXfixes-6.0.2.tar.xz": [
+      270896,
+      "39f115d72d9c5f8111e4684164d3d68cc1fd21f9b27ff2401b08fddfc0f409ba"
+    ],
+    "xlib_libXrandr/libXrandr-1.5.4.tar.xz": [
+      282928,
+      "1ad5b065375f4a85915aa60611cc6407c060492a214d7f9daf214be752c3b4d3"
+    ],
+    "xlib_libXrender/libXrender-0.9.12.tar.xz": [
+      310432,
+      "b832128da48b39c8d608224481743403ad1691bf4e554e4be9c174df171d1b97"
+    ],
+    "xlib_libXxf86vm/libXxf86vm-1.1.6.tar.xz": [
+      271712,
+      "96af414c73ce1d5449ad04be7f9f27fa8330f844b6dda843ef22e3e1befb3ee3"
+    ],
+    "xlib_libxshmfence/libxshmfence-1.3.3.tar.xz": [
+      264860,
+      "d4a4df096aba96fea02c029ee3a44e11a47eb7f7213c1a729be83e85ec3fde10"
+    ],
+    "xlib_xtrans/xtrans-1.6.0.tar.xz": [
+      177156,
+      "faafea166bf2451a173d9d593352940ec6404145c5d1da5c213423ce4d359e92"
+    ],
+    "xorgproto/xorgproto-2025.1.tar.xz": [
+      766932,
+      "56898c716c0578df8a2d828c9c3e5c528277705c0484381a81960fe1a67668e8"
+    ],
+    "xutil_util-macros/util-macros-1.20.2.tar.xz": [
+      83592,
+      "9ac269eba24f672d7d7b3574e4be5f333d13f04a7712303b1821b2a51ac82e8e"
+    ],
+    "xxhash/xxhash-0.8.3.tar.gz": [
+      1147630,
+      "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80"
+    ],
+    "xz/xz-5.8.3.tar.bz2": [
+      2028831,
+      "33bf69c0d6c698e83a68f77e6c1f465778e418ca0b3d59860d3ab446f4ac99a6"
+    ],
+    "zstd/zstd-1.5.7.tar.gz": [
+      2434947,
+      "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+    ]
+  },
+  "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "confirmed_ubuntu_dependency_metadata": {
+    "graph_sha256": "10b215dee209727c022e7d4cc3d65beb5d71ba7c41e1d9a5cfe6bdf9860b8593",
+    "job": 159242452555,
+    "run": 51526513143
+  },
+  "download_graph_sha256": "10b215dee209727c022e7d4cc3d65beb5d71ba7c41e1d9a5cfe6bdf9860b8593",
+  "engine": "duckstation-legacy",
+  "legal_warnings": {
+    "log": [],
+    "package_warnings": [
+      "WARNING: the Buildroot source code has not been saved",
+      "WARNING: toolchain-external-bootlin-2025.08-1: cannot save license (TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined)"
+    ]
+  },
+  "omitted_payloads_review": "reviewed",
+  "packages": {
+    "alsa-lib": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: LGPL-2.1+ (library), GPL-2.0+ (aserver).",
+      "evidence": {
+        "archives": {
+          "alsa-lib-1.2.15.3.tar.bz2": "7b079d614d582cade7ab8db2364e65271d0877a37df8757ac4ac0c8970be861e"
+        },
+        "declared_license": "LGPL-2.1+ (library), GPL-2.0+ (aserver)",
+        "declared_version": "1.2.15.3",
+        "notice_sha256": {
+          "COPYING": "32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b",
+          "aserver/COPYING": "bfe16cf823bcff261fc6a062c07ee96660e3c39678f42f39a788a68dbc234ced"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "banana-duckstation-legacy": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-3.0 (selected dual-license option), MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, LGPL-2.1, Zlib, public domain; exact bundled notice review remains required. Exact official legacy GPL-compatible commit bfa792ddbff11c102521124f235ccb310cac6e6a; selected GPL-3.0 option, forty actual source notices separately pinned and verified. Current noncommercial/non-derivative AppImage is not used.",
+      "evidence": {
+        "archives": {
+          "banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a.tar.gz": "c11858203f30038f616e6a5927686d9e00c8bbd369523609cabc89f57a8d7434"
+        },
+        "declared_license": "GPL-3.0 (selected dual-license option), MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, LGPL-2.1, Zlib, public domain; exact bundled notice review remains required",
+        "declared_version": "bfa792ddbff11c102521124f235ccb310cac6e6a",
+        "notice_sha256": {
+          "LICENSE": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+          "data/resources/fonts/LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "dep/biscuit/LICENSE.md": "fab5d630b6474d7729a9cd8bff584e3c5d685259815228a12477015852a42596",
+          "dep/cpuinfo/LICENSE": "8e7e60636c3aa0cb03571a1a841ce5697f9551ff92b3c426c2561613d15ade70",
+          "dep/cpuinfo/deps/clog/LICENSE": "68a14c3e79add023eecd83d611e73f05b8bf1d16852efeb7eb4033a96736da9e",
+          "dep/cubeb/LICENSE": "44c6b5ae5ec3fe2fbc608b00e6f4896f4d2d5c7e525fcbaa3eaa3cf2f3d5a983",
+          "dep/discord-rpc/LICENSE": "12054cc15e274c9a10966fd7d8740c12dbd679dec2468e370818d899f9a3a634",
+          "dep/fast_float/LICENSE-APACHE": "097a889aa954d04e088b790b10a4014d6189561d0a6013935a73ce3d4ddaaf06",
+          "dep/fast_float/LICENSE-MIT": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6",
+          "dep/fmt/LICENSE.rst": "825c9324e70f8c839c8ba910543dd4a7daee243b86ef960594c11381a19980b8",
+          "dep/glad/include/glad.h": "1c681961aedef6b4439799262d7751a71563ae515cea510d9ece535b950f9835",
+          "dep/glad/include/glad_egl.h": "688d096031aa85252aebc71be769436f2939d948b3c7965c62d58114b55f4ef5",
+          "dep/glad/include/khrplatform.h": "890c04e4cc75739666aa8ff989a0a37b7f11d9e0ec60bc362b40f91835d11b5c",
+          "dep/glslang/LICENSE.txt": "d3cbc77d99642114bc925cce51eda84b48ae4879947ac89941a2e2aa4150db76",
+          "dep/googletest/LICENSE": "9702de7e4117a8e2b20dafab11ffda58c198aede066406496bef670d40a22138",
+          "dep/gsl/LICENSE": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+          "dep/imgui/LICENSE.txt": "a20fc5424a3ade98104f40fc93bd531a6fb211a902f3b73dd0253795fbe68721",
+          "dep/libchdr/LICENSE.txt": "e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+          "dep/lzma/LICENSE": "06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+          "dep/minizip/include/unzip.h": "d8dc58fc0121b6a4b98f3028205bb253f956b1ddf791e9ced3cf44892502a01f",
+          "dep/minizip/include/zip.h": "96163fc140e4bf08752e014d20a1eac3f5adcdc408366f6d79c1895f2599cf08",
+          "dep/rainterface/LICENSE": "df7f297511e5bc8739cd475bdda3f37924c7e3d1228d2e6c644935d0a81168a5",
+          "dep/rapidjson/license.txt": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+          "dep/rcheevos/LICENSE": "bf820c034966a3b6be050bb85f94ec841a0b972bd5d477e362337d0574b5c219",
+          "dep/reshadefx/LICENSE.md": "237ded5b8344f820113efab1e65e91e1f159d9202c5b4856606a0590d3ffdab0",
+          "dep/simpleini/LICENCE.txt": "3057620fe9950c4b02a3c8068b3773c658661999e8aa1524ac9eb9039c75efbf",
+          "dep/soundtouch/COPYING.TXT": "84c6d82dc7de80f5b73f231edfd3ddc5b53513908117452bfa37ea36bb4b7e0a",
+          "dep/spirv-cross/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "dep/stb/include/stb_image.h": "281c4f378083e1f195cd06fb98f1ec7eb9749353eb19c915f17c2af46abbafee",
+          "dep/stb/include/stb_image_resize.h": "eba2ad45bafc1477bf927b599506c7848a3adb591eed323b7f860a8db3c4e3a0",
+          "dep/stb/include/stb_image_write.h": "184fd4793702e013fbb3de856316ce9dac31b99ee76de9ffcd72c2ca85dc50c5",
+          "dep/vixl/LICENCE": "11752b98d1c8e77c774fe092219e7faa0865bb77bdb741b71b123b26fc896ea5",
+          "dep/vulkan/include/vulkan/vk_mem_alloc.h": "2a1129e2bc82583ab77ae3322efad2ddf6436d7efdd1d59076a4815ccbe5f1b2",
+          "dep/vulkan/include/vulkan/vulkan_core.h": "ea9e294cfef7dab9da343d7ede39cb9fdc44ec2d3176e6bd72f498cd72e6c942",
+          "dep/xbyak/COPYRIGHT": "f8ddc1b38c2ba3d472abe83d66bd5bad6206e9fe50ac33ea3872069056beb8e2",
+          "dep/xxhash/LICENSE": "ca3ca9945fb4e5de49e1f1d975b5f12c3ca87961fbba8f33185b8f516e70cbd9",
+          "dep/zlib/include/zlib.h": "4ddc82b4af931ab55f44d977bde81bfbc4151b5dcdccc03142831a301b5ec3c8",
+          "dep/zstd/LICENSE": "2c1a7fa704df8f3a606f6fc010b8b5aaebf403f3aeec339a12048f1ba7331a0b",
+          "dep/zydis/LICENSE": "1218751ea297d1559d768da22dfb95248d6b7c6fdcf3aedecd53a818694b6bf9",
+          "dep/zydis/dependencies/zycore/LICENSE": "bad974d260b4697edfdf3a126c33d451a512947b5265f6014fb66173f42ccab3"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release. No vendor payload reuse, bundled assets, game images, BIOS, firmware, installation, runtime activation or OTA redistribution. Review bundled font and asset terms separately.",
+      "status": "reviewed"
+    },
+    "eudev": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-2.0+ (programs), LGPL-2.1+ (libraries).",
+      "evidence": {
+        "archives": {
+          "eudev-3.2.14.tar.gz": "8da4319102f24abbf7fff5ce9c416af848df163b29590e666d334cc1927f006f"
+        },
+        "declared_license": "GPL-2.0+ (programs), LGPL-2.1+ (libraries)",
+        "declared_version": "3.2.14",
+        "notice_sha256": {
+          "COPYING": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "expat": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "expat-2.8.1.tar.xz": "10b195ee78160a908388180a8fe3603d4e9a12f4755fbf5f3816b23a9d750da0"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2.8.1",
+        "notice_sha256": {
+          "COPYING": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-autoconf": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-3.0+ with exceptions.",
+      "evidence": {
+        "archives": {
+          "autoconf-2.72.tar.xz": "ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a"
+        },
+        "declared_license": "GPL-3.0+ with exceptions",
+        "declared_version": "2.72",
+        "notice_sha256": {
+          "COPYING.EXCEPTION": "1f1cde9fb68b9b3cff18c420894bec5bd4defacd700b7d13df54a887301e5350",
+          "COPYINGv3": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-autoconf-archive": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-3.0+ with exception.",
+      "evidence": {
+        "archives": {
+          "autoconf-archive-2023.02.20.tar.xz": "71d4048479ae28f1f5794619c3d72df9c01df49b1c628ef85fde37596dc31a33"
+        },
+        "declared_license": "GPL-3.0+ with exception",
+        "declared_version": "2023.02.20",
+        "notice_sha256": {
+          "COPYING": "e6037104443f9a7829b2aa7c5370d0789a7bda3ca65a0b904cdc0c2e285d9195",
+          "COPYING.EXCEPTION": "23ed0b84fa023bfa33433b498192cd08a3bfb1f4864a8ed791a84f3eb48b2dd2"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-automake": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-2.0+.",
+      "evidence": {
+        "archives": {
+          "automake-1.16.5.tar.xz": "f01d58cd6d9d77fbdca9eb4bbd5ead1988228fdb73d6f7a201f5f8d6b118b469"
+        },
+        "declared_license": "GPL-2.0+",
+        "declared_version": "1.16.5",
+        "notice_sha256": {
+          "COPYING": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-bison": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-3.0+.",
+      "evidence": {
+        "archives": {
+          "bison-3.8.2.tar.xz": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2"
+        },
+        "declared_license": "GPL-3.0+",
+        "declared_version": "3.8.2",
+        "notice_sha256": {
+          "COPYING": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-blake3": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0 or Apache-2.0 with exceptions or CC0-1.0.",
+      "evidence": {
+        "archives": {
+          "blake3-1.8.3.tar.gz": "5a11e3f834719b6c1cae7aced1e848a37013f6f10f97272e7849aa0da769f295"
+        },
+        "declared_license": "Apache-2.0 or Apache-2.0 with exceptions or CC0-1.0",
+        "declared_version": "1.8.3",
+        "notice_sha256": {
+          "LICENSE_A2": "00fcc7a934ddbc9ece2a7cc063ac788e284b703b1d705ccbba72d462aa97921e",
+          "LICENSE_A2LLVM": "a5695f57ea0c221e0e8b7d784ff774c35e88c3d3270353646a925880bb3492cc",
+          "LICENSE_CC0": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-ccache": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-3.0+, others.",
+      "evidence": {
+        "archives": {
+          "ccache-4.12.3.tar.xz": "c8e3ef79531966ecfa05bd1666c483b473df9af00896935cc468cb5ed573c16e"
+        },
+        "declared_license": "GPL-3.0+, others",
+        "declared_version": "4.12.3",
+        "notice_sha256": {
+          "GPL-3.0.txt": "80b5112739a423dfac7bed1ca8a1df3cccda3d794425441997d4462b83db4dd5",
+          "LICENSE.adoc": "afe4bea7c75355e3a1c7bf6eec6f95fab01f2e8116d8e495e5af4c3a45513ae9"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-expat": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "expat-2.8.1.tar.xz": "10b195ee78160a908388180a8fe3603d4e9a12f4755fbf5f3816b23a9d750da0"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2.8.1",
+        "notice_sha256": {
+          "COPYING": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-flex": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: FLEX.",
+      "evidence": {
+        "archives": {
+          "flex-2.6.4.tar.gz": "e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995"
+        },
+        "declared_license": "FLEX",
+        "declared_version": "2.6.4",
+        "notice_sha256": {
+          "COPYING": "97fd685958d93be7f8dab939bb8161dbd6afb0718c63bfc337c24321aea44273"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-gettext": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-gettext-tiny",
+          "host-skeleton"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "host-gettext-tiny": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT, GPL-3.0+ (extra gettext).",
+      "evidence": {
+        "archives": {
+          "gettext-0.22.4.tar.xz": "29217f1816ee2e777fa9a01f9956a14139c0c23cc1b20368f06b2888e8a34116",
+          "gettext-tiny-0.3.2.tar.gz": "29cc165e27e83d2bb3760118c2368eadab550830d962d758e51bd36eb860f383"
+        },
+        "declared_license": "MIT, GPL-3.0+ (extra gettext)",
+        "declared_version": "0.3.2",
+        "notice_sha256": {
+          "LICENSE": "4c938aa3d8fa3c184bba5e87a8a2febc89560627c9d0567536879e3eca1a7b4f",
+          "extra/COPYING": "e79e9c8a0c85d735ff98185918ec94ed7d175efc377012787aebcf3b80f0d90b"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-gperf": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-3.0+.",
+      "evidence": {
+        "archives": {
+          "gperf-3.3.tar.gz": "fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8"
+        },
+        "declared_license": "GPL-3.0+",
+        "declared_version": "3.3",
+        "notice_sha256": {
+          "COPYING": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-hiredis": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD-3-Clause.",
+      "evidence": {
+        "archives": {
+          "hiredis-1.3.0.tar.gz": "25cee4500f359cf5cad3b51ed62059aadfc0939b05150c1f19c7e2829123631c"
+        },
+        "declared_license": "BSD-3-Clause",
+        "declared_version": "1.3.0",
+        "notice_sha256": {
+          "COPYING": "dca05ce8fc87a8261783b4aed0deef8becc9350b6aa770bc714d0c1833b896eb"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-libffi": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libffi-3.4.8.tar.gz": "bc9842a18898bfacb0ed1252c4febcc7e78fa139fd27fdc7a3e30d9d9356119b"
+        },
+        "declared_license": "MIT",
+        "declared_version": "3.4.8",
+        "notice_sha256": {
+          "LICENSE": "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-libtool": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-2.0+ (libtool), LGPL-2.1+ (libltdl).",
+      "evidence": {
+        "archives": {
+          "libtool-2.4.6.tar.xz": "7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f"
+        },
+        "declared_license": "GPL-2.0+ (libtool), LGPL-2.1+ (libltdl)",
+        "declared_version": "2.4.6",
+        "notice_sha256": {
+          "COPYING": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "libltdl/COPYING.LIB": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-libxml2": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libxml2-2.15.3.tar.xz": "78262a6e7ac170d6528ebfe2efccdf220191a5af6a6cd61ea4a9a9a5042c7a07"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2.15.3",
+        "notice_sha256": {
+          "Copyright": "5d4873884a890122a4b9b20ad56ac6f7da1d796a5bfcf04a427970ac96217626"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-libxslt": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libxslt-1.1.45.tar.xz": "9acfe68419c4d06a45c550321b3212762d92f41465062ca4ea19e632ee5d216e"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.1.45",
+        "notice_sha256": {
+          "Copyright": "7e48e290b6bfccc2ec1b297023a1d77f2fd87417f71fbb9f50aabef40a851819"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-libyaml": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "yaml-0.2.5.tar.gz": "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.2.5",
+        "notice_sha256": {
+          "License": "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-libzlib": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Zlib.",
+      "evidence": {
+        "archives": {
+          "zlib-1.3.2.tar.xz": "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+        },
+        "declared_license": "Zlib",
+        "declared_version": "1.3.2",
+        "notice_sha256": {
+          "LICENSE": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-m4": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: GPL-3.0+.",
+      "evidence": {
+        "archives": {
+          "m4-1.4.21.tar.xz": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66"
+        },
+        "declared_license": "GPL-3.0+",
+        "declared_version": "1.4.21",
+        "notice_sha256": {
+          "COPYING": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-meson": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "meson-1.10.1.tar.gz": "c42296f12db316a4515b9375a5df330f2e751ccdd4f608430d41d7d6210e4317"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "1.10.1",
+        "notice_sha256": {
+          "COPYING": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-ninja": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "ninja-1.13.2.tar.gz": "974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "1.13.2",
+        "notice_sha256": {
+          "COPYING": "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-pkgconf": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: pkgconf license.",
+      "evidence": {
+        "archives": {
+          "pkgconf-2.3.0.tar.xz": "3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b"
+        },
+        "declared_license": "pkgconf license",
+        "declared_version": "2.3.0",
+        "notice_sha256": {
+          "COPYING": "07ee94b50a41ee3fc4e13a9b9c60b26fc28488494c465639f7e5f07a3952ec04"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-cython": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "cython-3.1.3.tar.gz": "10ee785e42328924b78f75a74f66a813cb956b4a9bc91c44816d089d5934c089"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "3.1.3",
+        "notice_sha256": {
+          "COPYING.txt": "e1eb1c49a8508e8173dac30157e4a6439a44ad8846194746c424fbc3fc2b95d7",
+          "LICENSE.txt": "9568a2b155e66ac3e0ba1fd80b52b827b9460e6cf6f233125e7cbca8e206ddc3"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-flit-core": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD-3-Clause.",
+      "evidence": {
+        "archives": {
+          "flit_core-3.12.0.tar.gz": "18f63100d6f94385c6ed57a72073443e1a71a4acb4339491615d0f16d6ff01b2"
+        },
+        "declared_license": "BSD-3-Clause",
+        "declared_version": "3.12.0",
+        "notice_sha256": {
+          "LICENSE": "35b4f1dec512e617077fd6980dbb43ef8c2887adc5d0185edb4c04da175dd816"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-glslang": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD-3-Clause.",
+      "evidence": {
+        "archives": {
+          "python-glslang-16.1.0.tar.gz": "32c605822ed63a0cdc2d24f318c3d912fa14e58573aff1d8eac0cf69f1a6b6d2"
+        },
+        "declared_license": "BSD-3-Clause",
+        "declared_version": "16.1.0",
+        "notice_sha256": {
+          "LICENSE.txt": "17e70c676e1521ff3e4686f04a2053d93a7e28a33be8de7ec37ab0ff72feb677"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-installer": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "installer-0.7.0.tar.gz": "a26d3e3116289bb08216e0d0f7d925fcef0b0194eedfa0c944bcaaa106c4b631"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.7.0",
+        "notice_sha256": {
+          "LICENSE": "37b8b9f2569892fa54406383d431169dbb2115980d78b7efba6eeae5664c484f"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-mako": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "mako-1.3.10.tar.gz": "99579a6f39583fa7e5630a28c3c1f440e4e97a414b80372649c0ce338da2ea28"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.3.10",
+        "notice_sha256": {
+          "LICENSE": "68d7064e53e3ffa8e9f420a9e604bd2e2059d9c330492fa6ebd4eb3d48111689"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-markupsafe": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD-3-Clause.",
+      "evidence": {
+        "archives": {
+          "markupsafe-3.0.3.tar.gz": "722695808f4b6457b320fdc131280796bdceb04ab50fe1795cd540799ebe1698"
+        },
+        "declared_license": "BSD-3-Clause",
+        "declared_version": "3.0.3",
+        "notice_sha256": {
+          "LICENSE.txt": "489a8e1108509ed98a37bb983e11e0f7e1d31f0bd8f99a79c8448e7ff37d07ea"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-packaging": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0 or BSD-2-Clause.",
+      "evidence": {
+        "archives": {
+          "packaging-25.0.tar.gz": "d443872c98d677bf60f6a1f2f8c1cb748e8fe762d2bf9d3148b5599295b0fc4f"
+        },
+        "declared_license": "Apache-2.0 or BSD-2-Clause",
+        "declared_version": "25.0",
+        "notice_sha256": {
+          "LICENSE": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48",
+          "LICENSE.APACHE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "LICENSE.BSD": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-pypa-build": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "build-1.3.0.tar.gz": "698edd0ea270bde950f53aed21f3a0135672206f3911e0176261a31e0e07b397"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.3.0",
+        "notice_sha256": {
+          "LICENSE": "aaf9a29ca5907971ccf07de025375db34539a8d5eeebce20b46099805722106f"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-pyproject-hooks": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "pyproject_hooks-1.2.0.tar.gz": "1e859bd5c40fae9448642dd871adf459e5e2084186e8d2c2a79a824c970da1f8"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.2.0",
+        "notice_sha256": {
+          "LICENSE": "1b22b049b5267d6dfc23a67bf4a84d8ec04b9fdfb1a51d360e42b4342c8b4154"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-pyyaml": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "pyyaml-6.0.3.tar.gz": "d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f"
+        },
+        "declared_license": "MIT",
+        "declared_version": "6.0.3",
+        "notice_sha256": {
+          "LICENSE": "8d3928f9dc4490fd635707cb88eb26bd764102a7282954307d3e5167a577e8a4"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-setuptools": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "setuptools-80.9.0.tar.gz": "f36b47402ecde768dbfafc46e8e4207b4360c654f1f3bb84475f0a28628fb19c"
+        },
+        "declared_license": "MIT",
+        "declared_version": "80.9.0",
+        "notice_sha256": {
+          "LICENSE": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python-wheel": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "wheel-0.46.3.tar.gz": "e3e79874b07d776c40bd6033f8ddf76a7dad46a7b8aa1b2787a83083519a1803"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.46.3",
+        "notice_sha256": {
+          "LICENSE.txt": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-python3": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Python-2.0, others.",
+      "evidence": {
+        "archives": {
+          "Python-3.14.5.tar.xz": "7e32597b99e5d9a39abed35de4693fa169df3e5850d4c334337ffd6a19a36db6"
+        },
+        "declared_license": "Python-2.0, others",
+        "declared_version": "3.14.5",
+        "notice_sha256": {
+          "LICENSE": "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-skeleton": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": "unknown",
+        "declared_version": "",
+        "dependencies": [],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "host-spirv-headers": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "spirv-headers-1.4.335.0.tar.gz": "1c47ca6342ebe86f57b46b8dbeb266fa655a1ca8e10d07e45370ff2d9c36312e"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.4.335.0",
+        "notice_sha256": {
+          "LICENSE": "ea43b1de38a6f90c488800d66dec1ed671e68cda530266bc96951fb5b6307613"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-spirv-tools": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "spirv-tools-1.4.335.0.tar.gz": "8b3d5637061b52675e506ffa1100740031e38bdd96b8177978acfd898a705da2"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "1.4.335.0",
+        "notice_sha256": {
+          "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-xcb-proto": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "xcb-proto-1.17.0.tar.xz": "2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.17.0",
+        "notice_sha256": {
+          "COPYING": "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-xorgproto": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "xorgproto-2025.1.tar.xz": "56898c716c0578df8a2d828c9c3e5c528277705c0484381a81960fe1a67668e8"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2025.1",
+        "notice_sha256": {
+          "COPYING-applewmproto": "aacd931f191b610902aee1e526090c2858aabc07969441fa2537ffd3e7049555",
+          "COPYING-bigreqsproto": "dabc025f93129a0eb2d17f37c719dbe5ecbcb5bc8f7bc7f4ce89fe04576cc0c2",
+          "COPYING-compositeproto": "3e980a770506b448897638632974bbcbdf2da3b99191dd0a03d3770097a46738",
+          "COPYING-damageproto": "f67a18cb46c4c203c5122b4a901cfcc3178b2a62f83f31ca5fef5bdca3966094",
+          "COPYING-dmxproto": "819e8dcd3dd2a44850c350331aa492230f86bccb0983dd739dec5ba36d7d2b8e",
+          "COPYING-dri2proto": "0c306691492c4d7a8cda1ec3847668b797887dddcd7e986b4c166ae27619af7d",
+          "COPYING-dri3proto": "64a579d1a0b3347301d87c94698a58ea7933d0ae6ca7e8fdd702fde2ea376301",
+          "COPYING-evieproto": "9936421f7516f7a17ae560b6989636b493e55c01128b543c7e72441568c3cba4",
+          "COPYING-fixesproto": "fb361c7c4322e4919ae193c5a20055d5190c23aa50480fd0a41f4d439cae2bc6",
+          "COPYING-fontcacheproto": "1ab381e978bff63d68be2e4f235d51935f3f16f3ba3bebf83afa99a70c0484a2",
+          "COPYING-fontsproto": "f4af05774b02ae149357cc26f7bf5ef1116c2e09373c2492081a3a1892c58417",
+          "COPYING-glproto": "823deb4673d3f26aa8c90e704888299648f00be3262f9363eaeecedcd65b936d",
+          "COPYING-inputproto": "5e083a2ace0215a6084c877c023a6079952ba803d692488203ba4269196debe3",
+          "COPYING-kbproto": "883f26ebeffb29f955c1e2becdee284bce16c7139b1410f6f7331d3bd59bfc78",
+          "COPYING-lg3dproto": "2467132d97b75edba05d908604124be2f46ee113954f848c99bcd938055e8e4b",
+          "COPYING-pmproto": "8442b5f22f2fb13017a4302a906e7dedc899267b41f613558970941120170128",
+          "COPYING-presentproto": "64a579d1a0b3347301d87c94698a58ea7933d0ae6ca7e8fdd702fde2ea376301",
+          "COPYING-printproto": "46f599055002bbf3e6ce244bde8d9ebe5ec24ae7906836db186773a9791d0b75",
+          "COPYING-randrproto": "41c13dcd09147ed2440286f2fb8151df8ebee06deee4ed78ddf094601c216d3d",
+          "COPYING-recordproto": "e37891ac36e827611d6e7ae51ddb14a9cc9ba56f6cc87c55b6ce3b6d76cd2bf4",
+          "COPYING-renderproto": "e0ca4f1d27a95ef7552ccdfce7e95ddf1e8b10ac713a05b49e8bd82713d7914b",
+          "COPYING-resourceproto": "403e7be948674530ad40669b1e3a31adeddb656502f3b0ef810d5d3cc35d0b52",
+          "COPYING-scrnsaverproto": "fcbd3c628bf4d28ee3e6032054bf44bbe58f3b1a944dad856a8d3eb6b37ea412",
+          "COPYING-trapproto": "2c1807ecb78dddba1a9cd612a11bfdbc013b77144880ec3c268241495cb022dd",
+          "COPYING-videoproto": "f8f49bbad61967ebc890fb79fff5bfb7cfc1c341aa8f8dee13eb3fb534040b47",
+          "COPYING-windowswmproto": "eb183a00c61bb47992f096b6993ed7ec17518bea9c285fe87efff7f622cc6c12",
+          "COPYING-x11proto": "da835951edc6e3b8d168d6afe7447c65d0b9a99937293cf3f288bba8244a9f86",
+          "COPYING-xcmiscproto": "5531d18cfcc944dab39991f63f182cbbce3fe493ba0c7cf08a25c0d01ee84482",
+          "COPYING-xextproto": "bcdbd7abc060725d3a16c6f5b2d673ab38691f6f7d55c62709140555f8944b9c",
+          "COPYING-xf86bigfontproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86dgaproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86driproto": "4a05d06752388d9db71ee1006f371d4fb2c316a821fc2fc272db90b3ef978334",
+          "COPYING-xf86miscproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86rushproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86vidmodeproto": "942bb46a3503a708948491699171b00b9e0dfb47818d9268b160bccc5f51a4b9",
+          "COPYING-xineramaproto": "b2d8cda803e900915ce10f0ba735ff2c033b39c7cc5a8a436667ca583d4066fa",
+          "COPYING-xwaylandproto": "309bd89bc2b30c6e3d3eb78f5377fa576475499e0ba936a9c3cba50ba5d6375c"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-xxhash": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD-2-Clause (library), GPL-2.0+ (xxhsum).",
+      "evidence": {
+        "archives": {
+          "xxhash-0.8.3.tar.gz": "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80"
+        },
+        "declared_license": "BSD-2-Clause (library), GPL-2.0+ (xxhsum)",
+        "declared_version": "0.8.3",
+        "notice_sha256": {
+          "LICENSE": "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a",
+          "cli/COPYING": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "host-zlib": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-libzlib",
+          "host-skeleton"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "host-zstd": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD-3-Clause or GPL-2.0.",
+      "evidence": {
+        "archives": {
+          "zstd-1.5.7.tar.gz": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+        },
+        "declared_license": "BSD-3-Clause or GPL-2.0",
+        "declared_version": "1.5.7",
+        "notice_sha256": {
+          "COPYING": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+          "LICENSE": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "kmod": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: LGPL-2.1+ (library) , GPL-2.0+ (tools).",
+      "evidence": {
+        "archives": {
+          "kmod-33.tar.xz": "dc768b3155172091f56dc69430b5481f2d76ecd9ccb54ead8c2540dbcf5ea9bc"
+        },
+        "declared_license": "LGPL-2.1+ (library) , GPL-2.0+ (tools)",
+        "declared_version": "33",
+        "notice_sha256": {
+          "COPYING": "6095e9ffa777dd22839f7801aa845b31c9ed07f3d6bf8a26dc5d2dec8ccc0ef3",
+          "libkmod/COPYING": "6095e9ffa777dd22839f7801aa845b31c9ed07f3d6bf8a26dc5d2dec8ccc0ef3"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libcurl": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: curl.",
+      "evidence": {
+        "archives": {
+          "curl-8.20.0.tar.xz": "63fe2dc148ba0ceae89922ef838f7e5c946272c2e78b7c59fab4b79d3ce2b896"
+        },
+        "declared_license": "curl",
+        "declared_version": "8.20.0",
+        "notice_sha256": {
+          "COPYING": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libdrm": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libdrm-2.4.131.tar.xz": "45ba9983b51c896406a3d654de81d313b953b76e6391e2797073d543c5f617d5"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2.4.131",
+        "notice_sha256": {
+          "data/meson.build": "d0a616a9020dc0271e36e6dd4bad174b4e2c2a42636f13785f8e18dd5f85fd83"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libegl": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "mesa3d-adreno",
+          "skeleton",
+          "toolchain"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "libgbm": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "mesa3d-adreno",
+          "skeleton",
+          "toolchain"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "libgles": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "mesa3d-adreno",
+          "skeleton",
+          "toolchain"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "libopenssl": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0.",
+      "evidence": {
+        "archives": {
+          "openssl-3.6.2.tar.gz": "aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f"
+        },
+        "declared_license": "Apache-2.0",
+        "declared_version": "3.6.2",
+        "notice_sha256": {
+          "LICENSE.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libpthread-stubs": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libpthread-stubs-0.5.tar.xz": "59da566decceba7c2a7970a4a03b48d9905f1262ff94410a649224e33d2442bc"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.5",
+        "notice_sha256": {
+          "COPYING": "78c20706e799f2b8f445e71d3d2ade6ba23b3388fd6cbeed7d71796623febde8"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libssh2": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD.",
+      "evidence": {
+        "archives": {
+          "libssh2-1.11.1.tar.xz": "9954cb54c4f548198a7cbebad248bdc87dd64bd26185708a294b2b50771e3769"
+        },
+        "declared_license": "BSD",
+        "declared_version": "1.11.1",
+        "notice_sha256": {
+          "COPYING": "f7f9633cf9ff2f1333f3d7ce46973a8716a4d2a2815ad56f30d437d5fea7bafe"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libxcb": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libxcb-1.17.0.tar.xz": "599ebf9996710fea71622e6e184f3a8ad5b43d0e5fa8c4e407123c88a59a6d55"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.17.0",
+        "notice_sha256": {
+          "COPYING": "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libxcrypt": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: LGPL-2.1+.",
+      "evidence": {
+        "archives": {
+          "libxcrypt-4.5.2.tar.xz": "71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071"
+        },
+        "declared_license": "LGPL-2.1+",
+        "declared_version": "4.5.2",
+        "notice_sha256": {
+          "COPYING.LIB": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "LICENSING": "9144e66d8140feb84f0e4e344906ac425378896320032e0248567ef195cf0135"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "libzlib": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Zlib.",
+      "evidence": {
+        "archives": {
+          "zlib-1.3.2.tar.xz": "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+        },
+        "declared_license": "Zlib",
+        "declared_version": "1.3.2",
+        "notice_sha256": {
+          "LICENSE": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "mesa3d-adreno": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT, SGI, Khronos.",
+      "evidence": {
+        "archives": {
+          "mesa-26.3.1.tar.xz": "4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961"
+        },
+        "declared_license": "MIT, SGI, Khronos",
+        "declared_version": "26.3.1",
+        "notice_sha256": {
+          "docs/license.rst": "0d1a0472ecc81830e75c20d59b0ea02841e3db21255e0ebad97ab682c54d6615",
+          "licenses/MIT": "323c587d0ccf10e376f8bf9a7f31fb4ca6078105194b42e0b1e0ee2bc9bde71f",
+          "licenses/SGI-B-2.0": "686bf035a1fd22076416fd3b90370ac67771e884bf57f55693d51f8ce7c710a7"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "openssl": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "libopenssl",
+          "skeleton",
+          "toolchain"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "sdl2": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Zlib.",
+      "evidence": {
+        "archives": {
+          "SDL2-2.32.10.tar.gz": "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
+        },
+        "declared_license": "Zlib",
+        "declared_version": "2.32.10",
+        "notice_sha256": {
+          "LICENSE.txt": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "skeleton": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton-init-sysv"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "skeleton-init-common": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": "unknown",
+        "declared_version": "",
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "skeleton-init-sysv": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": "unknown",
+        "declared_version": "",
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton-init-common"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "toolchain": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton",
+          "toolchain-external"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "toolchain-external": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "skeleton",
+          "toolchain-external-bootlin"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "toolchain-external-bootlin": {
+      "basis": "Official Bootlin AArch64 glibc stable 2025.08-1 SDK SHA-256 and publisher checksum independently match; archive README identifies exact GCC 14.3.0, binutils 2.43.1, GDB 15.2 and glibc source revision, published corresponding source, license texts and reproducible Buildroot toolchain tag. Four component source directories and 14 actual publisher notice files verified; the SDK is not distributed here.",
+      "evidence": {
+        "README_sha256": "cf8e19adc4bdc354476be7c248dddcfb2ecde34f6fc8a981c6835b75659697af",
+        "archives": {
+          "aarch64--glibc--stable-2025.08-1.tar.xz": "dfb47eee874eef9e8a7fc042eee4e0a183f444b6bcde6a82fef8f009918389c9"
+        },
+        "declared_license": "unknown",
+        "declared_version": "2025.08-1",
+        "defconfig_url": "https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/build_fragments/aarch64--glibc--stable-2025.08-1.defconfig",
+        "public_legal_witness_run": 51527544750,
+        "published_defconfig_sha256": "555c47ad0e4ac90914e866651692ad0172575670357ba9cc9c0acbb9e0c7b558",
+        "publisher_components": {
+          "binutils-2.43.1": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/binutils-2.43.1/",
+            "notice_sha256s": {
+              "COPYING.LIB": "56bdea73b6145ef6ac5259b3da390b981d840c24cb03b8e1cbc678de7ecfa18d",
+              "COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+            },
+            "published_source_names": [
+              "0001-sh-conf.patch",
+              "0002-poison-system-directories.patch",
+              "0003-objdump-memleak.patch",
+              "0004-opcodes-fix-std-gnu23-compatibility-wrt-static_asser.patch",
+              "binutils-2.43.1.tar.xz",
+              "xtensa_dc233c.tar.gz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/binutils-2.43.1/"
+          },
+          "gcc-final-14.3.0": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/gcc-final-14.3.0/",
+            "notice_sha256s": {
+              "COPYING": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c",
+              "COPYING.LIB": "a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861",
+              "COPYING.RUNTIME": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+              "COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+              "COPYING3.LIB": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+            },
+            "published_source_names": [
+              "0001-disable-split-stack-for-non-thread-builds.patch",
+              "0002-libsanitizer-also-undef-_TIME_BITS-in-sanitizer_proc.patch",
+              "0003-microblaze-add-atomic-test-and-set-support.patch",
+              "gcc-14.3.0.tar.xz",
+              "xtensa_dc233c.tar.gz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/gcc-final-14.3.0/"
+          },
+          "gdb-15.2": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/gdb-15.2/",
+            "notice_sha256s": {
+              "COPYING": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c",
+              "COPYING.LIB": "56bdea73b6145ef6ac5259b3da390b981d840c24cb03b8e1cbc678de7ecfa18d",
+              "COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+              "COPYING3.LIB": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+            },
+            "published_source_names": [
+              "0001-ppc-ptrace-Define-pt_regs-uapi_pt_regs-on-GLIBC-syst.patch",
+              "0002-sh-ptrace-Define-pt_-dsp-regs-uapi_pt_-dsp-regs-on-G.patch",
+              "0003-use-asm-sgidefs.h.patch",
+              "0004-gdbserver-fix-build-for-m68k.patch",
+              "0005-nat-fork-inferior-include-linux-ptrace.h.patch",
+              "0006-Fix-getrandom-compile-for-uclibc-v1.0.35.patch",
+              "0007-fix-musl-build-on-riscv.patch",
+              "0008-gdbserver-Makefile.in-fix-NLS-build.patch",
+              "0009-gdb-Fix-native-build-on-xtensa.patch",
+              "0010-readline-tcap.h-Update-definitions-for-C23.patch",
+              "gdb-15.2.tar.xz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/gdb-15.2/"
+          },
+          "glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830": {
+            "license_origin": "https://toolchains.bootlin.com/downloads/releases/licenses/glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830/",
+            "notice_sha256s": {
+              "COPYING": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+              "COPYING.LIB": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+              "LICENSES": "b22a69aa3f80a5201818c66cb0df0f25f9fa13cf5861b0093a058dbd12d50dce"
+            },
+            "published_source_names": [
+              "glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830.tar.gz"
+            ],
+            "source_origin": "https://toolchains.bootlin.com/downloads/releases/sources/glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830/"
+          }
+        },
+        "publisher_sha256_url": "https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/tarballs/aarch64--glibc--stable-2025.08-1.sha256",
+        "reproduction_repository": "https://github.com/bootlin/buildroot-toolchains",
+        "reproduction_tag": "toolchains.bootlin.com-2025.08.1",
+        "type": "official-external-build-tool-only"
+      },
+      "obligations": "Use only as a build dependency. No SDK, runtime library, firmware, corresponding source archive or binary distribution under this lock; a separate distribution review must cover full SDK/runtime corresponding sources, notices, GPL/LGPL obligations and GCC runtime exception.",
+      "status": "reviewed"
+    },
+    "udev": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "eudev",
+          "host-ccache",
+          "host-skeleton",
+          "skeleton",
+          "toolchain"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "util-linux-libs": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: LGPL-2.1+ (libblkid, libfdisk, libmount), BSD-3-Clause (libuuid).",
+      "evidence": {
+        "archives": {
+          "util-linux-2.41.4.tar.xz": "a8c213cc06048862602a42b2d299b340001f6d05c4407b549f3e03521df83688"
+        },
+        "declared_license": "LGPL-2.1+ (libblkid, libfdisk, libmount), BSD-3-Clause (libuuid)",
+        "declared_version": "2.41.4",
+        "notice_sha256": {
+          "Documentation/licenses/COPYING.BSD-3-Clause": "9b718a9460fed5952466421235bc79eb49d4e9eacc920d7a9dd6285ab8fd6c6d",
+          "Documentation/licenses/COPYING.LGPL-2.1-or-later": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "README.licensing": "4c2db318192bda62f3f8fcf71488bb5e602ae4385eba281d711b46cc13a40bb3"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "vulkan-headers": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Apache-2.0, MIT.",
+      "evidence": {
+        "archives": {
+          "vulkan-headers-1.4.317.tar.gz": "78665959d10b09061d8c3e21db8bf3e8b699e2d3d532fce850a32312dba7228b"
+        },
+        "declared_license": "Apache-2.0, MIT",
+        "declared_version": "1.4.317",
+        "notice_sha256": {
+          "LICENSE.md": "ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xcb-proto": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "xcb-proto-1.17.0.tar.xz": "2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.17.0",
+        "notice_sha256": {
+          "COPYING": "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libX11": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libX11-1.8.12.tar.xz": "fa026f9bb0124f4d6c808f9aef4057aad65e7b35d8ff43951cef0abe06bb9a9a"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.8.12",
+        "notice_sha256": {
+          "COPYING": "2e7012a140f000735a7172674a2d314398d79622444fba65d108b029b29ab283"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXau": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXau-1.0.12.tar.xz": "74d0e4dfa3d39ad8939e99bda37f5967aba528211076828464d2777d477fc0fb"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.0.12",
+        "notice_sha256": {
+          "COPYING": "56abe29bb1d9806a9e04fa9f80fed2c0f18027594df3f098148d814aef6bddfa"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXdamage": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXdamage-1.1.6.tar.xz": "52733c1f5262fca35f64e7d5060c6fcd81a880ba8e1e65c9621cf0727afb5d11"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.1.6",
+        "notice_sha256": {
+          "COPYING": "33effe928634be12e668465c3935c5570ff2787b970b15d9243d69df42302c57"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXdmcp": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXdmcp-1.1.5.tar.xz": "d8a5222828c3adab70adf69a5583f1d32eb5ece04304f7f8392b6a353aa2228c"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.1.5",
+        "notice_sha256": {
+          "COPYING": "8a3c3f35b0dbcb60a4e242b9e4394a352a65bb27deb2938ea1e2e62a626e16e9"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXext": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXext-1.3.6.tar.xz": "edb59fa23994e405fdc5b400afdf5820ae6160b94f35e3dc3da4457a16e89753"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.3.6",
+        "notice_sha256": {
+          "COPYING": "fd62910be4b13829d94e76c1447cf840953f0e225c4dc6c79349c84dd0557f22"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXfixes": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXfixes-6.0.2.tar.xz": "39f115d72d9c5f8111e4684164d3d68cc1fd21f9b27ff2401b08fddfc0f409ba"
+        },
+        "declared_license": "MIT",
+        "declared_version": "6.0.2",
+        "notice_sha256": {
+          "COPYING": "a07d8a5a6972638a745a03983207a1052881c24eea29021fdca7794bea8d7774"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXrandr": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXrandr-1.5.4.tar.xz": "1ad5b065375f4a85915aa60611cc6407c060492a214d7f9daf214be752c3b4d3"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.5.4",
+        "notice_sha256": {
+          "COPYING": "73777e5be1cef2827d843e4b186803f050c66db472cf8076d88e2b5f71696e67"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXrender": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXrender-0.9.12.tar.xz": "b832128da48b39c8d608224481743403ad1691bf4e554e4be9c174df171d1b97"
+        },
+        "declared_license": "MIT",
+        "declared_version": "0.9.12",
+        "notice_sha256": {
+          "COPYING": "bbe1db89c48816c48248796adac91defd8fbde1141b145f01511781ab87f29a1"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libXxf86vm": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libXxf86vm-1.1.6.tar.xz": "96af414c73ce1d5449ad04be7f9f27fa8330f844b6dda843ef22e3e1befb3ee3"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.1.6",
+        "notice_sha256": {
+          "COPYING": "f3da8eaed19e27e4f67e6f076d4ebdb8d649e15a8ad33a415fb65a23de1b6689"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_libxshmfence": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "libxshmfence-1.3.3.tar.xz": "d4a4df096aba96fea02c029ee3a44e11a47eb7f7213c1a729be83e85ec3fde10"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.3.3",
+        "notice_sha256": {
+          "COPYING": "64a579d1a0b3347301d87c94698a58ea7933d0ae6ca7e8fdd702fde2ea376301"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xlib_xtrans": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "xtrans-1.6.0.tar.xz": "faafea166bf2451a173d9d593352940ec6404145c5d1da5c213423ce4d359e92"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.6.0",
+        "notice_sha256": {
+          "COPYING": "3fe68a84ab89e82947e560316ab70cf2d02a8b978ae5cf4fbdfd53fc5b917308"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xorgproto": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "xorgproto-2025.1.tar.xz": "56898c716c0578df8a2d828c9c3e5c528277705c0484381a81960fe1a67668e8"
+        },
+        "declared_license": "MIT",
+        "declared_version": "2025.1",
+        "notice_sha256": {
+          "COPYING-applewmproto": "aacd931f191b610902aee1e526090c2858aabc07969441fa2537ffd3e7049555",
+          "COPYING-bigreqsproto": "dabc025f93129a0eb2d17f37c719dbe5ecbcb5bc8f7bc7f4ce89fe04576cc0c2",
+          "COPYING-compositeproto": "3e980a770506b448897638632974bbcbdf2da3b99191dd0a03d3770097a46738",
+          "COPYING-damageproto": "f67a18cb46c4c203c5122b4a901cfcc3178b2a62f83f31ca5fef5bdca3966094",
+          "COPYING-dmxproto": "819e8dcd3dd2a44850c350331aa492230f86bccb0983dd739dec5ba36d7d2b8e",
+          "COPYING-dri2proto": "0c306691492c4d7a8cda1ec3847668b797887dddcd7e986b4c166ae27619af7d",
+          "COPYING-dri3proto": "64a579d1a0b3347301d87c94698a58ea7933d0ae6ca7e8fdd702fde2ea376301",
+          "COPYING-evieproto": "9936421f7516f7a17ae560b6989636b493e55c01128b543c7e72441568c3cba4",
+          "COPYING-fixesproto": "fb361c7c4322e4919ae193c5a20055d5190c23aa50480fd0a41f4d439cae2bc6",
+          "COPYING-fontcacheproto": "1ab381e978bff63d68be2e4f235d51935f3f16f3ba3bebf83afa99a70c0484a2",
+          "COPYING-fontsproto": "f4af05774b02ae149357cc26f7bf5ef1116c2e09373c2492081a3a1892c58417",
+          "COPYING-glproto": "823deb4673d3f26aa8c90e704888299648f00be3262f9363eaeecedcd65b936d",
+          "COPYING-inputproto": "5e083a2ace0215a6084c877c023a6079952ba803d692488203ba4269196debe3",
+          "COPYING-kbproto": "883f26ebeffb29f955c1e2becdee284bce16c7139b1410f6f7331d3bd59bfc78",
+          "COPYING-lg3dproto": "2467132d97b75edba05d908604124be2f46ee113954f848c99bcd938055e8e4b",
+          "COPYING-pmproto": "8442b5f22f2fb13017a4302a906e7dedc899267b41f613558970941120170128",
+          "COPYING-presentproto": "64a579d1a0b3347301d87c94698a58ea7933d0ae6ca7e8fdd702fde2ea376301",
+          "COPYING-printproto": "46f599055002bbf3e6ce244bde8d9ebe5ec24ae7906836db186773a9791d0b75",
+          "COPYING-randrproto": "41c13dcd09147ed2440286f2fb8151df8ebee06deee4ed78ddf094601c216d3d",
+          "COPYING-recordproto": "e37891ac36e827611d6e7ae51ddb14a9cc9ba56f6cc87c55b6ce3b6d76cd2bf4",
+          "COPYING-renderproto": "e0ca4f1d27a95ef7552ccdfce7e95ddf1e8b10ac713a05b49e8bd82713d7914b",
+          "COPYING-resourceproto": "403e7be948674530ad40669b1e3a31adeddb656502f3b0ef810d5d3cc35d0b52",
+          "COPYING-scrnsaverproto": "fcbd3c628bf4d28ee3e6032054bf44bbe58f3b1a944dad856a8d3eb6b37ea412",
+          "COPYING-trapproto": "2c1807ecb78dddba1a9cd612a11bfdbc013b77144880ec3c268241495cb022dd",
+          "COPYING-videoproto": "f8f49bbad61967ebc890fb79fff5bfb7cfc1c341aa8f8dee13eb3fb534040b47",
+          "COPYING-windowswmproto": "eb183a00c61bb47992f096b6993ed7ec17518bea9c285fe87efff7f622cc6c12",
+          "COPYING-x11proto": "da835951edc6e3b8d168d6afe7447c65d0b9a99937293cf3f288bba8244a9f86",
+          "COPYING-xcmiscproto": "5531d18cfcc944dab39991f63f182cbbce3fe493ba0c7cf08a25c0d01ee84482",
+          "COPYING-xextproto": "bcdbd7abc060725d3a16c6f5b2d673ab38691f6f7d55c62709140555f8944b9c",
+          "COPYING-xf86bigfontproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86dgaproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86driproto": "4a05d06752388d9db71ee1006f371d4fb2c316a821fc2fc272db90b3ef978334",
+          "COPYING-xf86miscproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86rushproto": "3591964e01a9cdfc9cc4149a847a431a3f3d98328cc9e5864c7a7831b29c4058",
+          "COPYING-xf86vidmodeproto": "942bb46a3503a708948491699171b00b9e0dfb47818d9268b160bccc5f51a4b9",
+          "COPYING-xineramaproto": "b2d8cda803e900915ce10f0ba735ff2c033b39c7cc5a8a436667ca583d4066fa",
+          "COPYING-xwaylandproto": "309bd89bc2b30c6e3d3eb78f5377fa576475499e0ba936a9c3cba50ba5d6375c"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xutil_util-macros": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: MIT.",
+      "evidence": {
+        "archives": {
+          "util-macros-1.20.2.tar.xz": "9ac269eba24f672d7d7b3574e4be5f333d13f04a7712303b1821b2a51ac82e8e"
+        },
+        "declared_license": "MIT",
+        "declared_version": "1.20.2",
+        "notice_sha256": {
+          "COPYING": "7db0516389152a90c20ea910e8839d10204ebc25ccbc71fc7f5809dfb98e80ac"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "xz": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: Public Domain, BSD-0-Clause, GPL-2.0+, GPL-3.0+, LGPL-2.1+.",
+      "evidence": {
+        "archives": {
+          "xz-5.8.3.tar.bz2": "33bf69c0d6c698e83a68f77e6c1f465778e418ca0b3d59860d3ab446f4ac99a6"
+        },
+        "declared_license": "Public Domain, BSD-0-Clause, GPL-2.0+, GPL-3.0+, LGPL-2.1+",
+        "declared_version": "5.8.3",
+        "notice_sha256": {
+          "COPYING": "616a3ad264ce29b8f1cb97e53037b139d406899ca8d1f799651e17bfa09830b8",
+          "COPYING.0BSD": "0b01625d853911cd0e2e088dcfb743261034a091bb379246cb25a14cc4c74bf1",
+          "COPYING.GPLv2": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+          "COPYING.GPLv3": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "COPYING.LGPLv2.1": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    },
+    "zlib": {
+      "basis": "Exact pinned public Buildroot 2026.02.3 internal/virtual target; no external archive or separate license file in actual resolved graph, Buildroot COPYING checked.",
+      "evidence": {
+        "declared_license": null,
+        "declared_version": null,
+        "dependencies": [
+          "host-ccache",
+          "host-skeleton",
+          "libzlib",
+          "skeleton",
+          "toolchain"
+        ],
+        "public_legal_witness_run": 51527544750,
+        "type": "Buildroot-internal-or-virtual"
+      },
+      "obligations": "Temporary build dependency only. A future distribution must preserve applicable Buildroot and copied runtime/skeleton source and notices; this lock does not authorize output redistribution.",
+      "status": "reviewed"
+    },
+    "zstd": {
+      "basis": "Exact pinned source archives rehashed in public legal-witness run 51527544750; actual post-patch Buildroot manifest and declared notice SHA256 independently matched. License: BSD-3-Clause or GPL-2.0.",
+      "evidence": {
+        "archives": {
+          "zstd-1.5.7.tar.gz": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+        },
+        "declared_license": "BSD-3-Clause or GPL-2.0",
+        "declared_version": "1.5.7",
+        "notice_sha256": {
+          "COPYING": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+          "LICENSE": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+        },
+        "type": "official-pinned-source"
+      },
+      "obligations": "Temporary isolated ARM64 source compile/link only, no binary, rootfs, source archive, SDK, ROM, game or asset redistribution. Preserve applicable notice, copyleft/source and relinking obligations; review third-party and asset terms separately before any release.",
+      "status": "reviewed"
+    }
+  },
+  "public_legal_witness": {
+    "buildroot_copying_sha256": "9755181e27175cb3510b4da8629caa406fb355a19aa8e7d55f06bf8ab33323c4",
+    "commit": "b94439bbf12fea612d0df6b654839311697df992",
+    "declared_notice_matches": 208,
+    "job": 159245803484,
+    "result": {
+      "engine": "duckstation-legacy",
+      "errors": {
+        "log": [],
+        "package_warnings": []
+      },
+      "exit_code": 0,
+      "graph_sha256": "10b215dee209727c022e7d4cc3d65beb5d71ba7c41e1d9a5cfe6bdf9860b8593",
+      "manifests": {
+        "host-manifest.csv": {
+          "rows": 41,
+          "sha256": "fd8a435b0a48084cd40c3aff37ae4bfc0157d60185d5a062e7c45d3e16c2d7c0"
+        },
+        "manifest.csv": {
+          "rows": 34,
+          "sha256": "df33e17ac8cddc6af785665215fd5e276abab73c6d771b79384f2f0510be3d82"
+        }
+      },
+      "notices_count": 209,
+      "notices_sha256": "9b5e259dbf826c1648714805427a25e9e430386cc4b955e88e1daaf72cac0b3c",
+      "scope": "source-only legal observation; no rights or build approval",
+      "warnings": {
+        "log": [],
+        "package_warnings": [
+          "WARNING: the Buildroot source code has not been saved",
+          "WARNING: toolchain-external-bootlin-2025.08-1: cannot save license (TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined)"
+        ]
+      },
+      "warnings_sha256": "d1d7361ff4f84cd78464bd8101540592616f7f7e9b9184547930a9631afa2118"
+    },
+    "run": 51527544750
+  },
+  "review_scope": "Exact temporary public package compile/link only, no runtime, game, binary or redistribution permission",
+  "reviewed_public_base": "b94439bbf12fea612d0df6b654839311697df992",
+  "schema": "duolite-public-rights-v1",
+  "scope": "public-source-sa-package-qualification-only",
+  "source_notices": [
+    "LICENSE",
+    "docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md",
+    "tools/duolite/public-source-omissions.json"
+  ],
+  "source_review": "reviewed",
+  "source_revision_scope": "Exact official GPL legacy DuckStation native SDL2 standalone source compile only; no installation, firmware or OTA",
+  "warning_review": {
+    "WARNING: the Buildroot source code has not been saved": "Workflow clones exact official Buildroot source; built-in COPYING checked. No source bundle or binary distributed. A separate redistribution review must supply the Buildroot source as applicable.",
+    "WARNING: toolchain-external-bootlin-2025.08-1: cannot save license (TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined)": "Buildroot external package metadata omits its licenses; exact publisher SDK README, licenses/source directories and corresponding-source reproduction instructions were independently witnessed. SDK used as compiler only; no redistribution."
+  }
+}

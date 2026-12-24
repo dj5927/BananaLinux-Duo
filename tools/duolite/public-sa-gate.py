@@ -177,13 +177,29 @@ def witness_graph(engine,work):
         result.append({'package':k,'subdir':sub,'sources':pins,'licenses':licenses})
     (work/'witness-graph.json').write_bytes(g.canon(result))
     print('PASS exact source-witness package graph',engine,len(result))
-def tar_notices(archive,wanted):
-    seen=set()
+def tar_notices(archive,wanted,raw_dot_root=False):
+    seen=set();raw_seen=set()
     with tarfile.open(archive,'r|*') as t:
         for m in t:
-            parts=PurePosixPath(m.name).parts
-            if len(parts)<2:continue
-            rel='/'.join(parts[1:])
+            if raw_dot_root:
+                # Exact Kyuhachi corresponding-source tar uses a literal './'
+                # root. GNU tar --strip-components=1 consumes it; PurePosixPath
+                # would erase it too early and strip the actual source folder.
+                if m.name in ('.','./'):
+                    g.need(m.isdir() and '.' not in raw_seen,'unsafe duplicate tar root')
+                    raw_seen.add('.');continue
+                g.need(m.name.startswith('./'),'unexpected corresponding-source tar root')
+                rel=m.name[2:].rstrip('/') if m.isdir() else m.name[2:]
+                g.need(rel and not rel.startswith('/') and chr(92) not in rel and
+                       not any(ord(c)<32 or ord(c)==127 for c in rel) and
+                       not any(x in ('','.','..') for x in rel.split('/')) and
+                       rel not in raw_seen and (m.isfile() or m.isdir()),
+                       'unsafe corresponding-source tar member '+rel)
+                raw_seen.add(rel)
+            else:
+                parts=PurePosixPath(m.name).parts
+                if len(parts)<2:continue
+                rel='/'.join(parts[1:])
             if rel not in wanted:continue
             g.need(m.isfile() and rel not in seen and m.size<2*1024*1024,'unsafe license tar entry')
             with t.extractfile(m) as h:g.need(hashlib.file_digest(h,'sha256').hexdigest()==wanted[rel],'license bytes changed '+rel)
@@ -200,7 +216,7 @@ def witness_downloads(engine,work):
                 if name.startswith('906e9e'):
                     licenses={'LICENSE':licenses['melonds/LICENSE']}
                 else:licenses={p:h for p,h in licenses.items() if not p.startswith('melonds/')}
-            tar_notices(path,licenses)
+            tar_notices(path,licenses,raw_dot_root=row['package']=='banana-kyuhachi')
             print(json.dumps({'engine':engine,'source':name,'sha256':h,'bytes':path.stat().st_size,
                               'license_sha256s':licenses,'scope':'public source and notice witness only'},sort_keys=True))
     if engine=='ppsspp-sa':

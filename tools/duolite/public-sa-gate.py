@@ -410,8 +410,75 @@ def graph(engine,work):
     (work/'verified-downloads.json').write_bytes(g.canon(downloads))
     (work/'verified-package-graph.json').write_bytes(g.canon(plan))
     print('PASS exact complete SA source graph'+(' and rights matrix' if r is not None else ' only; no rights review'),engine,len(plan),len(downloads))
+# The only historical HTTP archives in the reviewed source-only legal graphs.
+# Qt's hosted archive witness proved the first three exact HTTPS bytes. Google's
+# own WebP download page links the fourth direct storage URL; independently
+# fetched archive and COPYING match the declared Buildroot hashes. No recipe
+# URI changes, mirror fallback, or redistribution permission.
+SOURCE_ONLY_HTTPS = {
+ 'libyaml/yaml-0.2.5.tar.gz':('http+http://pyyaml.org/download/libyaml','https://pyyaml.org/download/libyaml/yaml-0.2.5.tar.gz',609454,'c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4'),
+ 'libpthread-stubs/libpthread-stubs-0.5.tar.xz':('http+http://xcb.freedesktop.org/dist','https://xcb.freedesktop.org/dist/libpthread-stubs-0.5.tar.xz',56980,'59da566decceba7c2a7970a4a03b48d9905f1262ff94410a649224e33d2442bc'),
+ 'xlib_libxshmfence/libxshmfence-1.3.3.tar.xz':('http+http://xorg.freedesktop.org/releases/individual/lib','https://xorg.freedesktop.org/releases/individual/lib/libxshmfence-1.3.3.tar.xz',264860,'d4a4df096aba96fea02c029ee3a44e11a47eb7f7213c1a729be83e85ec3fde10'),
+ 'webp/libwebp-1.6.0.tar.gz':('http+http://downloads.webmproject.org/releases/webp','https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz',4296070,'e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564'),
+}
+def source_only_https_plan(engine,work):
+    m=scope(engine,work)
+    g.need(engine in SOURCE_ONLY and m['intent']=='legal-witness-only','not reviewed source-only legal transport')
+    graph=json.loads(g.safe_file(work,'verified-package-graph.json').read_text())
+    d=json.loads(g.safe_file(work,'verified-downloads.json').read_text())
+    g.need(len(graph)==m['package_count'] and len(d)==m['download_count'] and
+           g.digest(g.canon(graph))==m['download_graph_sha256'],'source-only transport graph differs from reviewed plan')
+    keys=set(SOURCE_ONLY_HTTPS) if engine=='armsx2' else {'libpthread-stubs/libpthread-stubs-0.5.tar.xz'}
+    expected={k:SOURCE_ONLY_HTTPS[k] for k in keys}
+    seen={}
+    for v in graph.values():
+        for x in v['downloads']:
+            if any(u.startswith(('http+http://','http://')) for u in x['uris']):
+                key=v['dl_dir']+'/'+x['source']
+                g.need(len(x['uris'])==1 and key in expected,'unreviewed historical HTTP source '+key)
+                row=(x['uris'][0],x['sha256'])
+                g.need(key not in seen or seen[key]==row,'conflicting historical HTTP source '+key)
+                seen[key]=row
+    g.need(seen=={k:(v[0],v[3]) for k,v in expected.items()} and
+           all(d.get(k)==v[3] for k,v in expected.items()),'HTTP source set differs from reviewed transport')
+    return expected,m['download_graph_sha256']
+def source_only_https_seed(engine,work):
+    g.verify_materialized(work)
+    expected,digest=source_only_https_plan(engine,work)
+    dl=work/'dl'
+    g.need(dl.is_dir() and dl.resolve(strict=True)==dl and not dl.is_symlink() and not any(dl.iterdir()),'HTTPS transport must start with cold exact download directory')
+    audit=work/'source-https-transport.json'
+    g.need(not os.path.lexists(audit),'stale HTTPS transport receipt')
+    rows=[]
+    for key,(declared,url,size,sha) in sorted(expected.items()):
+        g.need(g.path_ok(key) and key.count('/')==1,'unsafe HTTPS archive path')
+        p=dl/key;p.parent.mkdir(mode=0o700);part=p.parent/'.verified-https.part'
+        g.need(not os.path.lexists(p) and not os.path.lexists(part),'unexpected HTTPS destination')
+        # All four were independently observed direct HTTP 200 over HTTPS.
+        # Do not follow redirects at all, even to another official host.
+        raw=subprocess.run(['curl','--fail','--silent','--show-error','--proto','=https','--proto-redir','=https',
+            '--connect-timeout','10','--max-time','120','--max-filesize',str(size),'--retry','2',
+            '--output',str(part),'--write-out','%{http_code}\n%{url_effective}\n%{size_download}\n%{redirect_url}\n',url],
+            check=True,text=True,stdout=subprocess.PIPE,timeout=380).stdout
+        g.need(raw==f'200\n{url}\n{size}\n\n','HTTPS source endpoint/size/status changed '+key)
+        f=g.safe_file(p.parent,part.name)
+        g.need(f.stat().st_size==size and g.file_digest(f)==sha,'HTTPS source archive bytes changed '+key)
+        os.link(f,p);f.unlink()
+        rows.append({'key':key,'declared_uri':declared,'https_url':url,'effective_url':url,'sha256':sha,'bytes':size,'http_status':200})
+        print('SA_SOURCE_HTTPS_TRANSPORT '+g.canon(rows[-1]).decode())
+    with audit.open('xb') as f:f.write(g.canon({'scope':'official HTTPS transport only; source-only legal observation','engine':engine,'graph_sha256':digest,'transports':rows}))
+def source_only_https_verify(engine,work):
+    expected,digest=source_only_https_plan(engine,work)
+    audit=json.loads(g.safe_file(work,'source-https-transport.json').read_text())
+    rows=[{'key':key,'declared_uri':declared,'https_url':url,'effective_url':url,'sha256':sha,'bytes':size,'http_status':200}
+          for key,(declared,url,size,sha) in sorted(expected.items())]
+    g.need(audit=={'scope':'official HTTPS transport only; source-only legal observation','engine':engine,'graph_sha256':digest,'transports':rows},'source HTTPS transport audit differs from exact approved archive set')
+    for row in rows:
+        p=g.safe_file(work/'dl',row['key'])
+        g.need(p.stat().st_size==row['bytes'] and g.file_digest(p)==row['sha256'],'transported source bytes changed '+row['key'])
 def downloads(engine,work):
     g.need(scope(engine,work)['intent'] in ('package-only','legal-witness-only'),'not a reviewed source lane');g.downloads(work)
+    if engine in SOURCE_ONLY:source_only_https_verify(engine,work)
 def legal(engine,work):
     m=scope(engine,work);g.need(m['intent']=='package-only','no package review')
     for name in ('manifest.csv','host-manifest.csv'):
@@ -463,13 +530,40 @@ def legal_witness(engine,work,rc):
     g.need(int(rc)==0 and len(manifests)==2 and all(x['rows']>0 for x in manifests.values()) and notices and not any(errors.values()),'incomplete legal witness or unresolved ERROR; no rights approval')
     images=work/'out/images'
     g.need(not images.exists() or not any(images.iterdir()),'unexpected image')
+def ppsspp_sdk_metadata(work):
+    g.need(scope('ppsspp-sa',work)['intent']=='package-only','no PPSSPP package review')
+    host=work/'out/host';triple='aarch64-buildroot-linux-gnu';stage=host/triple/'sysroot'
+    expected={'GNU_TARGET_NAME':triple,'HOST_DIR':str(host),'STAGING_DIR':str(stage),
+              'TARGET_CROSS':str(host/'bin/aarch64-linux-')}
+    actual={}
+    for line in g.safe_file(work,'ppsspp-sdk-vars.txt').read_text().splitlines():
+        k,sep,v=line.partition('=')
+        g.need(sep and k in expected and k not in actual,'unexpected PPSSPP SDK metadata field')
+        actual[k]=v
+    g.need(actual==expected,'PPSSPP SDK metadata differs from pinned Buildroot path')
+    return host,triple,stage
+
 def ppsspp_sdk_closure(work,binary,direct):
     """Resolve the linked ARM64 dependency set only within this build's SDK."""
     import stat
-    host=(work/'out/host').resolve(strict=True)
-    stage=(work/'out/staging').resolve(strict=True)
-    g.need(host.is_relative_to(work) and stage!=host and stage.is_relative_to(host) and stage.is_dir(),
+    # Pinned Buildroot package-only builds deliberately do not run
+    # staging-finalize, so out/staging may legitimately be missing. Use
+    # exact live Make metadata and canonical target sysroot instead.
+    host,triple,stage=ppsspp_sdk_metadata(work)
+    g.need(host.is_dir() and host.resolve(strict=True)==host and host.is_relative_to(work),
+           'unexpected PPSSPP host SDK')
+    g.need(stage.is_dir() and stage.resolve(strict=True)==stage and stage.is_relative_to(host),
            'unexpected PPSSPP staging SDK')
+    alias=work/'out/staging'
+    if alias.exists() or alias.is_symlink():
+        g.need(alias.resolve(strict=True)==stage,'PPSSPP staging link disagrees with exact SDK')
+    cc=host/'bin/aarch64-linux-gcc'
+    g.need(cc.is_file() and cc.resolve(strict=True).is_relative_to(host) and os.access(cc,os.X_OK),
+           'unexpected PPSSPP cross compiler')
+    # The actual package link already used the external cross wrapper.
+    # Do not add a new compiler invocation to this read-only verifier.
+    print('PPSSPP_SDK_PATH '+g.canon({'triple':triple,'stage_relative':stage.relative_to(work).as_posix(),
+          'staging_alias_present':alias.exists() or alias.is_symlink()}).decode(),flush=True)
     libdirs=('lib','usr/lib','lib64','usr/lib64')
     def staged_path(rel):
         # Resolve target-root absolute symlinks as a chroot would, never host /lib.
@@ -565,10 +659,12 @@ def elf(engine,work):
            'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui']}[engine]
     if engine=='ppsspp-sa':
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
-        for k,v in {'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON',
-                    'USING_FBDEV':'ON','USING_EGL':'OFF','USING_X11_VULKAN':'OFF',
-                    'PPSSPP_NO_X11':'ON','CMAKE_DISABLE_FIND_PACKAGE_X11':'TRUE'}.items():
-            g.need(re.search(r'^'+k+r':[^=]*='+v+r'$',cache,re.M),'standalone CMake flag mismatch '+k)
+        native={'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON',
+                'USING_FBDEV':'ON','USING_EGL':'OFF','USING_X11_VULKAN':'OFF',
+                'PPSSPP_NO_X11':'ON','CMAKE_DISABLE_FIND_PACKAGE_X11':'TRUE'}
+        for k,v in native.items():
+            g.need(re.findall(r'^'+re.escape(k)+r':[^=]*=(.*)$',cache,re.M)==[v],'standalone CMake flag mismatch '+k)
+        print('PPSSPP_NATIVE_CACHE '+g.canon(native).decode(),flush=True)
     if engine=='duckstation-legacy':
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
         expected={'BUILD_QT_FRONTEND':'OFF','BUILD_NOGUI_FRONTEND':'ON','ENABLE_CUBEB':'OFF','ENABLE_DISCORD_PRESENCE':'OFF','ENABLE_CHEEVOS':'OFF','ENABLE_OPENGL':'ON','ENABLE_VULKAN':'OFF','USE_X11':'OFF','USE_WAYLAND':'OFF','USE_EGL':'ON','USE_DRMKMS':'ON','USE_FBDEV':'OFF','USE_EVDEV':'OFF','USE_DBUS':'OFF','USE_SDL2':'ON'}
@@ -589,9 +685,12 @@ def elf(engine,work):
         if engine=='ppsspp-sa':
             forbidden=sorted(x for x in deps if re.fullmatch(r'lib(?:X[A-Za-z0-9_-]*|xcb(?:-[A-Za-z0-9_-]+)?|wayland-(?:client|egl))\.so(?:\.[0-9]+)*',x))
             g.need(not forbidden,'unexpected direct desktop display dependency '+str(forbidden))
-            ppsspp_sdk_closure(work,p,deps)
+        # Independent compiled ELF receipt survives a later separate SDK
+        # closure failure; the final package PASS remains after all guards.
         print(json.dumps({'engine':engine,'elf':name,'bytes':p.stat().st_size,'sha256':g.file_digest(p),'machine':'AArch64',
-                          'needed':sorted(deps),'scope':'source-compile-link-only'},sort_keys=True))
+                          'needed':sorted(deps),'scope':'source-compile-link-only'},sort_keys=True),flush=True)
+        if engine=='ppsspp-sa':
+            ppsspp_sdk_closure(work,p,deps)
     target=work/'out/target'
     forbidden=['usr/bin/bananads','usr/lib/superdrastic','usr/share/drastic','etc/banana/update-enabled',
                'usr/share/banana/duolite/bananads-native-pilot','usr/share/banana/duolite/easyrpg-pilot',
@@ -616,6 +715,10 @@ if __name__=='__main__':
             elif phase=='closure-witness':closure_witness(engine,work)
             elif phase=='witness-downloads':witness_downloads(engine,work)
             elif phase=='armsx2-cache-check':armsx2_cache_check(engine,work)
+            elif phase=='source-only-https-seed':source_only_https_seed(engine,work)
+            elif phase=='ppsspp-sdk-metadata':
+                g.need(engine=='ppsspp-sa','wrong SDK metadata engine');ppsspp_sdk_metadata(work)
+                print('PASS exact PPSSPP Buildroot SDK metadata before compile')
             elif phase in ('configure','graph','downloads','legal','elf'):globals()[phase](engine,work)
             else:raise ValueError('bad public SA phase')
         else:raise ValueError('bad public SA invocation')

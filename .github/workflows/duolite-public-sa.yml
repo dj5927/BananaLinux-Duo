@@ -179,6 +179,10 @@ jobs:
             exit 0
           fi
           clean python3 -B "$check" graph "$SA_ENGINE" "$work"
+          if [[ "$SA_ENGINE" == armsx2 || "$SA_ENGINE" == superdrastic ]]; then
+            [[ "$SA_INTENT" == legal-witness-only ]]
+            clean python3 -B "$check" source-only-https-seed "$SA_ENGINE" "$work"
+          fi
           clean make "${make_args[@]}" "$pkg-all-source"
           clean python3 -B "$check" witness-downloads "$SA_ENGINE" "$work"
           clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
@@ -263,6 +267,10 @@ jobs:
           clean python3 -B "$check" legal "$SA_ENGINE" "$work"
           oldns=$(readlink /proc/self/ns/net)
           offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
+          if [[ "$SA_ENGINE" == ppsspp-sa ]]; then
+            offline make -s --no-print-directory "${make_args[@]}" printvars 'VARS=STAGING_DIR GNU_TARGET_NAME HOST_DIR TARGET_CROSS' > "$work/ppsspp-sdk-vars.txt"
+            clean python3 -B "$check" ppsspp-sdk-metadata "$SA_ENGINE" "$work"
+          fi
           # Package build target only; no package install, rootfs, or all.
           if ! offline make -j2 "${make_args[@]}" "$pkg-build" > "$work/build.log" 2>&1; then
             grep -Ei -B 3 -A 14 '(fatal error:|error:|CMake Error|Error [0-9]|No space|hash mismatch)' "$work/build.log" | tail -n 120 | sed "s#$work#<work>#g" || true

@@ -41,6 +41,7 @@ jobs:
           [[ ! -e "$work" && ! -L "$work" ]]
           mkdir -m 700 "$work"
           mkdir -m 700 "$work/home" "$work/tmp" "$work/dl" "$work/cache" "$work/ccache"
+          install -m 600 /dev/null "$work/wgetrc"
           env -i PATH=/usr/bin:/bin HOME="$work/home" LC_ALL=C.UTF-8 \
             GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
             GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https \
@@ -65,7 +66,7 @@ jobs:
           if [[ "$SA_INTENT" == package-only ]]; then (( free >= 12*1024*1024 )); else (( free >= 3*1024*1024 )); fi
           clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
             GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
-            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC=/dev/null
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
             XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
           clean() { env -i "${clean_env[@]}" "$@"; }
           uid=$(id -u); gid=$(id -g)

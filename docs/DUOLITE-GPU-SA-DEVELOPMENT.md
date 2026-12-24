@@ -64,6 +64,37 @@ ICD/driver identity. Any RPATH/RUNPATH or host/build provider is
 refused. No raw binaries or images uploaded. Receipt evidence is not
 runtime/device proof.
 
+### Exact seven-SA target ELF finalization
+
+Actual finalized packed/target bytes showed one residual empty
+`DT_RUNPATH` on 17 default-path dependency libraries after the pinned
+Buildroot target RPATH sanitization. Their actual built libtool/CMake
+ELFs had build/sysroot RPATHs (or a CMake placeholder); staging and
+target sanitization left the empty dynamic tag. The exact seven-SA
+owner-clean post-build hook uses a fixed positive list of the observed
+library paths and SONAMEs, validates the AArch64 regular ELF identity,
+and removes only a single empty RUNPATH from a checked temporary copy
+with the pinned patchelf. It checks unchanged NEEDED, SONAME, dynamic
+symbols, symbol-version information and file metadata before replacing
+the new build's target file. A nonempty, multiple or unexpected RPATH
+is refused, and a file with no tag is unchanged. This is not a wildcard
+RPATH strip or a change to the strict packed-root seal.
+
+The Lite profile starts real eudev in init. The source-built eudev and
+libudev-zero target files previously provided the same libudev.so.1
+SONAME with different bytes; actual finalized consumers include versioned
+LIBUDEV_183/196 imports that the zero implementation does not provide.
+The exact combined seven-SA owner-clean lane retains the reviewed
+libudev-zero source build and staging (the source/legal graph is not
+replaced), but suppresses its conflicting **target** install. Other
+models and devtmpfs-only/other development lanes are unchanged. A
+separate post-build static check requires the actual eudev sole default
+provider, preserved daemon/udevadm/init script, and every known actual
+consumer's required versioned/default udev symbols. The independent
+sealed root still must qualify its actual packed ELF closures, notice
+bytes, and no-runtime/OTA marker. Source changes always require a new
+exact source-lock review and fresh graph/legal/build admission.
+
 ## Storage and model policy
 
 Provision ROM folders psp and ps2 under the data root only with the

@@ -99,6 +99,10 @@ ln -sfn ../run/resolv.conf "$T/etc/resolv.conf"
 sed -i 's/^ssh *=.*/ssh = off/' "$T/etc/banana/settings.conf"
 if [ "$owner_clean" = 1 ]; then
     python3 "$HERE/owner-clean-stage.py" prepare "$T" "$BASE_DIR" "$BR2_CONFIG"
+    # Buildroot has already sanitized target RPATH; only the exact seven-SA
+    # lane completes its 17 observed residual empty DT_RUNPATH tags and
+    # checks the sole real eudev provider. Other owner-clean lanes are no-op.
+    python3 "$HERE/gpu-sa-development/finalize-elf-providers.py" "$T" "$BASE_DIR" "$BR2_CONFIG" "$HOST_DIR/bin/patchelf"
     python3 "$HERE/check-board-root.py" "$T" --owner-clean
 else
     python3 "$HERE/check-board-root.py" "$T"

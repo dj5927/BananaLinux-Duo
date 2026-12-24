@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Public-only exact-source witness, or separately locked standalone package compile."""
+import hashlib,importlib.util,json,os,re,subprocess,sys,tarfile
+from pathlib import Path,PurePosixPath
+HERE=Path(__file__).resolve().parent
+s=importlib.util.spec_from_file_location('public_build_read_helpers',HERE/'public-build-gate.py')
+g=importlib.util.module_from_spec(s);s.loader.exec_module(g)
+REPO='dj5927/BananaLinux-Duo'
+SCOPE='public-source-sa-package-qualification-only'
+WORKFLOW='.github/workflows/duolite-public-sa.yml'
+B={
+ 'bananads':('bananads',{'BR2_PACKAGE_BANANADS':'y','BR2_BANANA_DUOLITE_BANANADS_NATIVE_PILOT':'y','BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY':'y'}),
+ 'easyrpg':('duo-easyrpg-player',{'BR2_PACKAGE_DUO_EASYRPG_PLAYER':'y'}),
+ 'kyuhachi':('banana-kyuhachi',{'BR2_PACKAGE_BANANA_KYUHACHI':'y'}),
+ 'gbads':('banana-gbads',{'BR2_PACKAGE_BANANA_GBADS':'y'}),
+ 'ppsspp-sa':('banana-ppsspp-sa202',{'BR2_PACKAGE_BANANA_PPSSPP_SA202':'y'}),
+}
+LOCKS={k:'tools/duolite/public-sa-locks/'+k+'.json' for k in B}
+RIGHTS={k:'docs/DUOLITE-PUBLIC-SA-RIGHTS/'+k+'.json' for k in B}
+PKGS={
+ 'bananads':['bananads'],'easyrpg':['duo-easyrpg-player','duo-easyrpg-liblcf'],
+ 'kyuhachi':['banana-kyuhachi'],'gbads':['banana-gbads','banana-gbads-mgba'],
+ 'ppsspp-sa':['banana-ppsspp-sa202','banana-sdl3','banana-sdl3-ttf'],
+}
+# Archive bytes independently witnessed previously from exact public source.
+# Map package to exact download file -> (SHA256, normalized public URI).
+# None of these pins claim that all contained assets are redistributable.
+PINS={
+ 'bananads':{
+  'b735f96b3acf8bfaba12004c7a7d53a3e95d5355.tar.gz':('c8abb26cacaead1f86e0680981b1301224c0841e9dd923db257e9c36e3ca4a38','https://github.com/Bananalinux/SuperDrastic/archive'),
+  '906e9ebb27da8c6a715cd7abab4abfe8a8d29427.tar.gz':('5edcd49fe593df24e47f29eb27636c8c4d3698dc21ac224697708a8fcd9ea262','https://github.com/melonDS-emu/melonDS/archive')},
+ 'duo-easyrpg-player':{'duo-easyrpg-player-409a0bff37f0049f93286ee2019d851301eb7506.tar.gz':('376a4130786c89af7a4deef52260686aec78af353c5b97c98850fdb937b4ff3b','https://github.com/EasyRPG/Player/archive/409a0bff37f0049f93286ee2019d851301eb7506')},
+ 'duo-easyrpg-liblcf':{'duo-easyrpg-liblcf-016847fb32496c167eba6b2494e7f7867c87b339.tar.gz':('4b4a29594e6f9763eeb098283ef6568f715558170f3ed3f2d0e64c13f7071551','https://github.com/EasyRPG/liblcf/archive/016847fb32496c167eba6b2494e7f7867c87b339')},
+ 'banana-kyuhachi':{'Kyuhachi-X-0.8.1-BananaOS-0.7.53-corresponding-source.tar.gz':('2af253f845b2a1c38f466a3f0588658c1a3cb33b624b58111256fcbd9aa0697a','https://github.com/dj5927/BananaLinux/releases/download/v0.7.53')},
+ 'banana-gbads':{'banana-gbads-2b7130a3b9499c699ca67a2714766ed409339a89.tar.gz':('bee16a6c3dc394b8a3bdc0e1e35267dcf934fb9331d45f4bcdb975dbff791262','https://github.com/kyannon/gba-ds/archive/2b7130a3b9499c699ca67a2714766ed409339a89')},
+ 'banana-gbads-mgba':{'banana-gbads-mgba-143adf5aa2a60c6036810b0cd72445e13d74b0e6.tar.gz':('32d73531d0fe743cfb27c0e11fb4869d495f6fd6a0162353fb73e29c26af64a7','https://github.com/mgba-emu/mgba/archive/143adf5aa2a60c6036810b0cd72445e13d74b0e6')},
+ 'banana-ppsspp-sa202':{'libretro-ppsspp202-facf1f401c5fe1cf56c66463352c80ec1f2f7419-git4.tar.gz':('0f260850714f46721c0fa12322622b56698c774e1db7ec0dc4a5ecbbe307e5a7','https://github.com/hrydgard/ppsspp.git')},
+ 'banana-sdl3':{'SDL3-3.4.10.tar.gz':('12b34280415ec8418c864408b93d008a20a6530687ee613d60bfbd20411f2785','https://www.libsdl.org/release')},
+ 'banana-sdl3-ttf':{'SDL3_ttf-3.2.2.tar.gz':('63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d','https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2')},
+}
+PROVIDERS={
+ 'bananads':{'libdrm.so.2','libasound.so.2'},'easyrpg':{'libSDL2-2.0.so.0'},
+ 'kyuhachi':{'libSDL2-2.0.so.0'},'gbads':{'libSDL2-2.0.so.0'},
+ 'ppsspp-sa':{'libSDL3.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7'},
+}
+FORBIDDEN_CONFIG={'BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2_PACKAGE_FFMPEG_NONFREE',
+ 'BR2_PACKAGE_LINUX_FIRMWARE','BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE','BR2_PACKAGE_QCOM_ADRENO_FIRMWARE',
+ 'BR2_PACKAGE_WIRELESS_REGDB','BR2_PACKAGE_HOST_GENIMAGE'}
+def scope(engine,work):
+    m=json.loads((work/'lock.json').read_text())
+    g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','package-only'),'wrong SA scope')
+    return m
+def rights(engine,work,meta):
+    p=g.safe_file(work/'source',RIGHTS[engine])
+    g.need(g.file_digest(p)==meta['rights_sha256'],'SA rights bytes changed')
+    r=json.loads(p.read_text())
+    g.need(r.get('schema')=='duolite-public-rights-v1' and r.get('scope')==SCOPE and r.get('engine')==engine and
+           r.get('source_review')=='reviewed' and r.get('omitted_payloads_review')=='reviewed' and r.get('source_notices'),
+           'incomplete human source and rights review')
+    for n in r['source_notices']:g.safe_file(work/'source',n)
+    g.need(isinstance(r.get('packages'),dict) and len(r['packages'])==meta['package_count'],'incomplete SA rights matrix')
+    return r
+def stage(engine,intent,repo,commit,repo_name,work):
+    repo=repo.resolve();work=work.resolve()
+    g.need(repo_name==REPO and intent in ('source-witness-only','package-only'),'wrong public repo/intent')
+    g.need(g.git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
+    c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
+                      r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
+    g.need(c.returncode==1,'unsafe local credential config')
+    allowed={g.WORKFLOW,WORKFLOW};control={g.LOCK,*LOCKS.values()}
+    if intent=='package-only':
+        try:m=json.loads(g.git(repo,'show',commit+':'+LOCKS[engine]))
+        except subprocess.CalledProcessError:raise ValueError('reviewed per-engine SA package lock missing')
+        g.need(m.get('schema')=='duolite-public-sa-lock-v1' and m.get('scope')==SCOPE and m.get('engine')==engine and
+               m.get('repository')==REPO and m.get('buildroot_commit')==g.BUILDROOT and m.get('package_only') is True and
+               m.get('rights_status')=='reviewed','wrong/incomplete SA package lock')
+        for k in ('source_inventory_sha256','download_graph_sha256','rights_sha256','legal_warnings_sha256'):
+            g.need(isinstance(m.get(k),str) and g.DIGEST.fullmatch(m[k]),'missing SA digest '+k)
+        for k in ('source_entry_count','package_count','download_count'):
+            g.need(type(m.get(k)) is int and m[k]>0,'missing SA count '+k)
+    else:m={'intent':intent,'engine':engine,'repository':REPO,'commit':commit,'scope':'source-witness-only'}
+    m['intent']=intent
+    rows={}
+    for row in g.git(repo,'ls-tree','-rz','--full-tree',commit).split(b'\0'):
+        if not row:continue
+        header,p=row.split(b'\t',1);mode,kind,oid=header.decode().split();name=p.decode()
+        g.need(g.path_ok(name) and name not in rows and kind=='blob' and mode in ('100644','100755','120000'),'unexpected Git entry')
+        g.need(not name.startswith('ota/') and name!='ota' and
+               (not name.startswith('.github/workflows/') or name in allowed) and
+               (not name.startswith('tools/duolite/public-sa-locks/') or name in control),'unexpected workflow/feed/control path')
+        rows[name]=(mode,oid)
+    g.need(WORKFLOW in rows,'SA workflow missing')
+    src=work/'source';src.mkdir(mode=0o700)
+    manifest=[];workflow_hashes={}
+    proc=subprocess.Popen(['git','-C',str(repo),'cat-file','--batch'],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+    try:
+        for name,(mode,oid) in sorted(rows.items()):
+            proc.stdin.write((oid+'\n').encode());proc.stdin.flush()
+            got,kind,n=proc.stdout.readline().decode().split();g.need(got==oid and kind=='blob','bad Git blob')
+            data=proc.stdout.read(int(n));g.need(proc.stdout.read(1)==b'\n','short blob')
+            g.need(hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==oid,'wrong Git blob bytes')
+            if name in control:continue
+            if name in allowed:
+                g.need(mode=='100644','unsafe workflow mode');workflow_hashes[name]=g.digest(data);continue
+            manifest.append([name,mode,g.digest(data)])
+            target=src/name;target.parent.mkdir(parents=True,exist_ok=True)
+            g.need(not target.exists() and not target.is_symlink(),'duplicate materialized file')
+            if mode=='120000':
+                value=data.decode();g.need(g.link_ok(name,value),'unsafe source link');target.symlink_to(value)
+            else:
+                with target.open('xb') as f:f.write(data)
+                target.chmod(int(mode,8)&0o777)
+    finally:
+        proc.stdin.close();proc.stdout.close();g.need(proc.wait()==0,'Git blob source read failed')
+    count=len(manifest);h=g.digest(g.canon(manifest))
+    if intent=='package-only':
+        g.need(count==m['source_entry_count'] and h==m['source_inventory_sha256'] and
+               workflow_hashes==m.get('workflow_sha256s'),'reviewed SA source/workflow inventory changed')
+        rights(engine,work,m)
+    else:m.update(source_entry_count=count,source_inventory_sha256=h,workflow_sha256s=workflow_hashes)
+    (work/'source-inventory.json').write_bytes(g.canon(manifest));(work/'lock.json').write_bytes(g.canon(m))
+    print('Exact public source witness identity',engine,count,h,'intent',intent)
+def profile(work):
+    s=importlib.util.spec_from_file_location('public_profile',work/'source/tools/duolite/prepare-public-owner-clean-config.py')
+    p=importlib.util.module_from_spec(s);s.loader.exec_module(p);return p
+def overrides(engine):
+    return {**B[engine][1],'BR2_JLEVEL':'2','BR2_DOWNLOAD_FORCE_CHECK_HASHES':'y'}
+def override(text,values):
+    return '\n'.join([x for x in text.splitlines() if not any(x.startswith(k+'=') or x=='# '+k+' is not set' for k in values)]
+                     +[k+'='+v for k,v in values.items()])+'\n'
+def configure(engine,work):
+    scope(engine,work);g.verify_materialized(work)
+    p=profile(work);cfg=work/'out/.config';p.verify(work/'source',cfg)
+    prev=cfg.read_text();g.need(all(k+'=y' not in prev.splitlines() for _,opts in B.values() for k in opts),'base SA unexpectedly enabled')
+    (work/'baseline-config').write_text(prev);cfg.write_text(override(prev,overrides(engine)))
+def config_check(engine,work):
+    scope(engine,work);g.verify_materialized(work)
+    p=profile(work);src=work/'source';cfg=(work/'out/.config').read_text()
+    p.owner_generator(src).verify(cfg,override(p.audit_export(src),overrides(engine)))
+    lines=set(cfg.splitlines());opts=overrides(engine)
+    g.need(all(k+'='+v in lines for k,v in opts.items()),'SA configuration flags dropped')
+    g.need(not any(k+'=y' in lines for k in FORBIDDEN_CONFIG),'forbidden firmware/libretro/codec config')
+    g.need(not any(k+'=y' in lines for lane,(_,choices) in B.items() if lane!=engine for k in choices),'another SA selected')
+    g.need(p.configured_cores(cfg)==p.configured_cores((work/'baseline-config').read_text()),'portable core profile changed')
+    print('PASS resolved strict scoped SA configuration',engine)
+def raw_graph(engine,work):
+    config_check(engine,work)
+    g.need(g.git(work/'buildroot','rev-parse','HEAD').decode().strip()==g.BUILDROOT,'wrong Buildroot identity')
+    a=json.loads((work/'show-info.json').read_text())
+    return a
+def uri(u):
+    # Buildroot 2026.02.3 emits wget+https for explicit SITE_METHOD=wget;
+    # normalize that specific transport, retaining all public URI checks.
+    normalized=u.split('+',1)[1] if u.startswith(('git+','http+','https+','wget+')) else u
+    g.origin(normalized)
+    return normalized.rstrip('/')
+def witness_graph(engine,work):
+    a=raw_graph(engine,work);result=[]
+    for k in PKGS[engine]:
+        v=a[k];pins=PINS[k];d=v['downloads'];sources={x['source'] for x in d}
+        g.need(sources==set(pins) and len(d)==len(sources),'source package archive set changed '+k)
+        sub=v['dl_dir'];g.need(g.TOKEN.fullmatch(sub) and sub not in ('.','..'),'bad download directory')
+        for x in d:
+            name=x['source'];h,u=pins[name]
+            g.need(len(x['uris'])==1 and uri(x['uris'][0])==u,'source URI changed '+name)
+            g.need(g.hash_declarations(v,name,work/'buildroot',work/'source')==h,'source SHA declaration changed '+name)
+        licenses={}
+        for hpath in v['hashes']:
+            p=Path(hpath);p=(work/'buildroot'/p if not p.is_absolute() else p).resolve(strict=True)
+            g.need(p.is_relative_to(work/'buildroot') or p.is_relative_to(work/'source'),'hash file outside source')
+            for line in p.read_text().splitlines():
+                m=re.match(r'^sha256\s+([0-9a-f]{64})\s+(\S+)\s*$',line)
+                if m and m[2] not in sources:
+                    g.need(g.path_ok(m[2]) and licenses.get(m[2],m[1])==m[1],'unqualified notice path or digest')
+                    licenses[m[2]]=m[1]
+        g.need(licenses and set(v['license_files'])<=set(licenses),'missing exact license SHA '+k)
+        result.append({'package':k,'subdir':sub,'sources':pins,'licenses':licenses})
+    (work/'witness-graph.json').write_bytes(g.canon(result))
+    print('PASS exact source-witness package graph',engine,len(result))
+def tar_notices(archive,wanted):
+    seen=set()
+    with tarfile.open(archive,'r|*') as t:
+        for m in t:
+            parts=PurePosixPath(m.name).parts
+            if len(parts)<2:continue
+            rel='/'.join(parts[1:])
+            if rel not in wanted:continue
+            g.need(m.isfile() and rel not in seen and m.size<2*1024*1024,'unsafe license tar entry')
+            with t.extractfile(m) as h:g.need(hashlib.file_digest(h,'sha256').hexdigest()==wanted[rel],'license bytes changed '+rel)
+            seen.add(rel)
+    g.need(seen==set(wanted),'pinned license missing from archive: '+str(sorted(set(wanted)-seen)))
+def witness_downloads(engine,work):
+    scope(engine,work);g.verify_materialized(work)
+    for row in json.loads((work/'witness-graph.json').read_text()):
+        for name,(h,_url) in row['sources'].items():
+            path=g.safe_file(work/'dl',row['subdir']+'/'+name)
+            g.need(g.file_digest(path)==h,'actual source SHA mismatch '+name)
+            licenses=row['licenses']
+            if row['package']=='bananads':
+                if name.startswith('906e9e'):
+                    licenses={'LICENSE':licenses['melonds/LICENSE']}
+                else:licenses={p:h for p,h in licenses.items() if not p.startswith('melonds/')}
+            tar_notices(path,licenses)
+            print(json.dumps({'engine':engine,'source':name,'sha256':h,'bytes':path.stat().st_size,
+                              'license_sha256s':licenses,'scope':'public source and notice witness only'},sort_keys=True))
+    if engine=='ppsspp-sa':
+        ev=work/'upstream-source-proof';ev.mkdir(exist_ok=True)
+        v=work/'dl/libretro-ppsspp202'
+        (ev/'sources-vars.txt').write_text('LIBRETRO_PPSSPP202_DL_DIR='+str(v)+'\nLIBRETRO_PPSSPP202_SOURCE=libretro-ppsspp202-facf1f401c5fe1cf56c66463352c80ec1f2f7419-git4.tar.gz\n')
+        subprocess.run([sys.executable,'-B',str(work/'source/buildroot/board/duolite/verify-ppsspp202-package.py'),'source',str(ev),str(work/'out')],check=True)
+        print('PASS exact official recursive PPSSPP source/tree and gitlinks (no RetroArch build)')
+def graph(engine,work):
+    m=scope(engine,work);g.need(m['intent']=='package-only','no package review')
+    a=raw_graph(engine,work)
+    r=rights(engine,work,m);pkg=B[engine][0];closure={pkg,*((work/'closure.txt').read_text().split())}
+    g.need(closure<=set(a) and set(r['packages'])==closure,'unresolved dependency or rights closure')
+    reached=set();todo=[pkg]
+    while todo:
+        k=todo.pop()
+        if k in reached:continue
+        g.need(k in a,'unresolved dependency '+k);reached.add(k);todo+=a[k].get('dependencies',[])
+    g.need(reached==closure,'recursive package graph differs')
+    plan={};downloads={}
+    for k in sorted(closure):
+        g.need(not re.fullmatch(r'(linux|linux-firmware.*|qcom-adreno-firmware|rocknix-extra-firmware|wireless-regdb|host-genimage|rootfs-.*|banana-ui|retroarch|libretro-.*|bananafront|drastic|superdrastic)',k),'unsafe unrelated package '+k)
+        g.need(not (k in {v[0] for v in B.values()} and k!=pkg),'unrelated SA package')
+        q=r['packages'][k]
+        g.need(q.get('status')=='reviewed' and isinstance(q.get('basis'),str) and q['basis'].strip() and
+               isinstance(q.get('obligations'),str) and q['obligations'].strip(),'missing package rights '+k)
+        v=a[k];d=[]
+        for x in v.get('downloads',[]):
+            name=x['source'];sub=v['dl_dir'];g.need(g.TOKEN.fullmatch(name) and g.TOKEN.fullmatch(sub) and name not in ('.','..') and sub not in ('.','..'),'bad archive path')
+            urls=x['uris']
+            for u in urls:uri(u)
+            h=g.hash_declarations(v,name,work/'buildroot',work/'source')
+            key=sub+'/'+name;g.need(key not in downloads or downloads[key]==h,'conflicting archive')
+            downloads[key]=h;d.append({'source':name,'uris':urls,'sha256':h})
+        plan[k]={'version':v.get('version'),'licenses':v.get('licenses'),'license_files':v.get('license_files',[]),
+                 'redistributable':v.get('redistributable'),'dl_dir':v.get('dl_dir'),'dependencies':sorted(v.get('dependencies',[])),'downloads':d}
+    g.need(len(plan)==m['package_count'] and len(downloads)==m['download_count'] and
+           g.digest(g.canon(plan))==m['download_graph_sha256'],'SA closure changed: review before compile')
+    (work/'verified-downloads.json').write_bytes(g.canon(downloads))
+    print('PASS exact complete SA source graph and rights matrix',engine,len(plan),len(downloads))
+def downloads(engine,work):
+    g.need(scope(engine,work)['intent']=='package-only','not a reviewed package lane');g.downloads(work)
+def legal(engine,work):
+    m=scope(engine,work);g.need(m['intent']=='package-only','no package review')
+    for name in ('manifest.csv','host-manifest.csv'):
+        g.need(g.safe_file(work,'out/legal-info/'+name).stat().st_size>0,'missing license manifest')
+    p=work/'out/legal-info/.warnings'
+    warning=p.read_text() if p.exists() else ''
+    log=g.safe_file(work,'legal-info.log').read_text()
+    rows={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in (('package_warnings',warning),('log',log))}
+    g.need(g.digest(g.canon(rows))==m['legal_warnings_sha256'],'unreviewed legal warning set')
+    print('PASS exact reviewed package legal warnings',engine,len(rows['package_warnings']),len(rows['log']))
+def elf(engine,work):
+    g.need(scope(engine,work)['intent']=='package-only','no package review');g.verify_materialized(work)
+    build=work/'out/build'
+    prefix={
+      'bananads':'bananads-b735f96b3acf8bfaba12004c7a7d53a3e95d5355','easyrpg':'duo-easyrpg-player-409a0bff37f0049f93286ee2019d851301eb7506',
+      'kyuhachi':'banana-kyuhachi-0.8.1-banana-0.7.53','gbads':'banana-gbads-2b7130a3b9499c699ca67a2714766ed409339a89',
+      'ppsspp-sa':'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419'}[engine]
+    names={'bananads':['bananads','bananads-tests'],'easyrpg':['easyrpg-player'],'kyuhachi':['kyuhachi-x'],
+           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL']}[engine]
+    if engine=='ppsspp-sa':
+        cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
+        for k,v in {'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON'}.items():
+            g.need(re.search(r'^'+k+r':[^=]*='+v+r'$',cache,re.M),'standalone CMake flag mismatch '+k)
+    for i,name in enumerate(names):
+        candidates=[]
+        for p in (build/prefix).rglob(name):
+            if not p.is_file() or p.is_symlink() or not p.resolve().is_relative_to(build):continue
+            with p.open('rb') as h:
+                if h.read(4)==b'\x7fELF':candidates.append(p)
+        g.need(len(candidates)==1,'missing/ambiguous compiled ELF '+name);p=candidates[0]
+        text=subprocess.check_output(['readelf','-W','-h','-d',str(p)],text=True)
+        g.need(re.search(r'Class:\s+ELF64',text) and re.search(r'Machine:\s+AArch64',text) and
+               re.search(r'Type:\s+(EXEC|DYN)',text) and not re.search(r'\((?:RPATH|RUNPATH)\)',text),'unqualified ELF ABI '+name)
+        deps=set(re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',text))
+        g.need(i>0 or PROVIDERS[engine]<=deps,'expected native dependency absent '+name)
+        print(json.dumps({'engine':engine,'elf':name,'bytes':p.stat().st_size,'sha256':g.file_digest(p),'machine':'AArch64',
+                          'needed':sorted(deps),'scope':'source-compile-link-only'},sort_keys=True))
+    target=work/'out/target'
+    forbidden=['usr/bin/bananads','usr/lib/superdrastic','usr/share/drastic','etc/banana/update-enabled',
+               'usr/share/banana/duolite/bananads-native-pilot','usr/share/banana/duolite/easyrpg-pilot',
+               'usr/lib/banana/duolite-easyrpg/easyrpg/easyrpg-player','usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/trial-ready',
+               'usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x','usr/lib/libretro/ppsspp_libretro.so']
+    g.need(not any(os.path.lexists(target/p) for p in forbidden),'unexpected SA install/runtime marker')
+    for p in ('lib/firmware','usr/lib/firmware'):
+        d=target/p;g.need(not d.is_symlink() and (not d.exists() or not any(d.rglob('*'))),'firmware created')
+    images=work/'out/images';g.need(not images.exists() or not any(images.iterdir()),'unexpected image')
+    print('PASS selected ARM64 SA package source/link only',engine)
+if __name__=='__main__':
+    try:
+        phase,engine=sys.argv[1:3];g.need(engine in B,'unknown standalone engine')
+        if phase=='stage' and len(sys.argv)==8:stage(engine,sys.argv[3],Path(sys.argv[4]),sys.argv[5],sys.argv[6],Path(sys.argv[7]))
+        elif len(sys.argv)==4:
+            work=Path(sys.argv[3]).resolve(strict=True)
+            if phase=='package':scope(engine,work);print(B[engine][0])
+            elif phase=='source-packages':scope(engine,work);print('\n'.join(PKGS[engine]))
+            elif phase=='config-check':config_check(engine,work)
+            elif phase=='witness-graph':witness_graph(engine,work)
+            elif phase=='witness-downloads':witness_downloads(engine,work)
+            elif phase in ('configure','graph','downloads','legal','elf'):globals()[phase](engine,work)
+            else:raise ValueError('bad public SA phase')
+        else:raise ValueError('bad public SA invocation')
+    except (OSError,ValueError,TypeError,KeyError,subprocess.CalledProcessError) as e:
+        sys.exit('REFUSED: '+str(e))

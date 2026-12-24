@@ -1,0 +1,6 @@
+# Exact official tar archives verified independently in prior source qualification.
+sha256  c8abb26cacaead1f86e0680981b1301224c0841e9dd923db257e9c36e3ca4a38  b735f96b3acf8bfaba12004c7a7d53a3e95d5355.tar.gz
+sha256  5edcd49fe593df24e47f29eb27636c8c4d3698dc21ac224697708a8fcd9ea262  906e9ebb27da8c6a715cd7abab4abfe8a8d29427.tar.gz
+# Official exact license blobs in both pinned upstream trees.
+sha256  8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  bananads/LICENSE
+sha256  8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  melonds/LICENSE

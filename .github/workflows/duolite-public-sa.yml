@@ -1,0 +1,133 @@
+name: Duo Lite public SA package-only qualification
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Exact source-only standalone package to compile
+        required: true
+        type: choice
+        options: [bananads, easyrpg, kyuhachi, gbads, ppsspp-sa]
+      intent:
+        description: No firmware, game or installation
+        required: true
+        type: choice
+        options: [source-witness-only, package-only]
+permissions:
+  contents: read
+concurrency:
+  group: public-sa-${{ inputs.engine }}
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'package-only')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Require exact public per-engine source and rights lock
+        shell: bash
+        env:
+          SA_ENGINE: ${{ inputs.engine }}
+          SA_INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-sa"
+          [[ ! -e "$work" && ! -L "$work" ]]
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp" "$work/dl" "$work/cache" "$work/ccache"
+          env -i PATH=/usr/bin:/bin HOME="$work/home" LC_ALL=C.UTF-8 \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https \
+            python3 -B tools/duolite/public-sa-gate.py stage "$SA_ENGINE" "$SA_INTENT" "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$work"
+      - name: Install standard Ubuntu build prerequisites
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils util-linux nasm
+      - name: Cold fetch, package-only license audit and offline ARM64 link
+        shell: bash
+        env:
+          SA_ENGINE: ${{ inputs.engine }}
+          SA_INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-sa"
+          src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 ]]
+          free=$(df -Pk "$work" | awk 'NR==2{print $4}')
+          if [[ "$SA_INTENT" == package-only ]]; then (( free >= 12*1024*1024 )); else (( free >= 3*1024*1024 )); fi
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC=/dev/null
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          check="$src/tools/duolite/public-sa-gate.py"
+          clean git clone --quiet --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot.git "$br"
+          [[ $(clean git -C "$br" rev-parse HEAD) == 679b9ead7620bbf193620d1ebf56f53c1764d37a ]]
+          clean python3 -B "$src/tools/duolite/prepare-public-owner-clean-config.py" --out "$out"
+          clean make -s "${make_args[@]}" BR2_DEFCONFIG="$out/owner-clean.defconfig" defconfig
+          clean python3 -B "$check" configure "$SA_ENGINE" "$work"
+          clean make -s "${make_args[@]}" olddefconfig
+          clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
+          pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
+          if [[ "$SA_INTENT" == source-witness-only ]]; then
+            mapfile -t pkgs < <(clean python3 -B "$check" source-packages "$SA_ENGINE" "$work")
+            [[ ${#pkgs[@]} -gt 0 ]]
+            for p in "${pkgs[@]}"; do
+              clean make -s "${make_args[@]}" "$p-show-info" > "$work/info-$p.json"
+            done
+            clean python3 -B - "$work" <<'PY'
+          import json,pathlib,sys
+          w=pathlib.Path(sys.argv[1]);a={}
+          for p in sorted(w.glob("info-*.json")):
+              b=json.loads(p.read_text())
+              assert len(b)==1 and not (set(a)&set(b))
+              a.update(b)
+          assert a
+          (w/"show-info.json").write_text(json.dumps(a))
+          PY
+          else
+            clean make -s "${make_args[@]}" "$pkg-show-recursive-depends" > "$work/closure.txt"
+            clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
+          fi
+          clean python3 -B "$check" witness-graph "$SA_ENGINE" "$work"
+          [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
+          if [[ "$SA_INTENT" == source-witness-only ]]; then
+            mapfile -t pkgs < <(clean python3 -B "$check" source-packages "$SA_ENGINE" "$work")
+            [[ ${#pkgs[@]} -gt 0 ]]
+            for p in "${pkgs[@]}"; do clean make "${make_args[@]}" "$p-source"; done
+            clean python3 -B "$check" witness-downloads "$SA_ENGINE" "$work"
+            echo 'Exact public upstream source and notice witness only. No package compile or installation.'
+            exit 0
+          fi
+          clean python3 -B "$check" graph "$SA_ENGINE" "$work"
+          clean make "${make_args[@]}" "$pkg-all-source"
+          clean python3 -B "$check" witness-downloads "$SA_ENGINE" "$work"
+          clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
+          oldns=$(readlink /proc/self/ns/net)
+          offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
+          offline make "${make_args[@]}" legal-info-prepare "$pkg-all-legal-info" > "$work/legal-info.log" 2>&1
+          clean python3 -B "$check" legal "$SA_ENGINE" "$work"
+          clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
+          clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
+          # Package build target only; no package install, rootfs, or all.
+          if ! offline make -j2 "${make_args[@]}" "$pkg-build" > "$work/build.log" 2>&1; then
+            grep -Ei '(fatal error:|error:|CMake Error|Error [0-9]|No space|hash mismatch)' "$work/build.log" | tail -n 30 | sed "s#$work#<work>#g" || true
+            exit 1
+          fi
+          clean python3 -B "$check" elf "$SA_ENGINE" "$work"
+          echo 'SA source compile/link only. No runtime, boot, game, release, or installation.'

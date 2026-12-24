@@ -19,7 +19,7 @@ BANANADS_SOURCE = $(BANANADS_VERSION).tar.gz
 endif
 BANANADS_SUBDIR = bananads
 BANANADS_LICENSE = GPL-3.0+
-BANANADS_LICENSE_FILES = bananads/LICENSE
+BANANADS_LICENSE_FILES = bananads/LICENSE melonds/LICENSE
 # a build folder of its own (bananads/buildroot-build): melonDS's teakra refuses to configure in its source folder
 BANANADS_SUPPORTS_IN_SOURCE_BUILD = NO
 # libdrm (the panels), ALSA (sound and the microphone), zlib (melonDS)

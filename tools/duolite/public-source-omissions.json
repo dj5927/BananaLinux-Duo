@@ -1,0 +1,377 @@
+{
+  "description": "Initial source-only candidate, no public image, qualification, OTA, or redistribution approval.",
+  "omitted": [
+    {
+      "path": ".github/workflows/duolite-bananads-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-easyrpg-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-fbneo-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-flycast2021-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-gbads-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-kyuhachi-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-owner-clean-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-pirry-native-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-ppsspp202-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/duolite-qualification.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": ".github/workflows/sm7750-userspace-private.yml",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": "Makefile",
+      "reason": "Private and other-device ordinary image targets excluded; public wrapper uses pinned Buildroot make directly"
+    },
+    {
+      "path": "buildroot/board/rgds/rkbin/rk3568_bl31_v1.45.elf",
+      "reason": "Proprietary prebuilt RGDS BL31; not required by Duo owner-clean profile"
+    },
+    {
+      "path": "buildroot/configs/banana_duolite_defconfig",
+      "reason": "Private ordinary image profile is NOT an entry point of the public source snapshot"
+    },
+    {
+      "path": "buildroot/configs/banana_rgds_defconfig",
+      "reason": "No unrelated devices' ordinary image targets in initial public Lite source profile"
+    },
+    {
+      "path": "buildroot/configs/banana_rgds_plus_defconfig",
+      "reason": "No unrelated devices' ordinary image targets in initial public Lite source profile"
+    },
+    {
+      "path": "buildroot/configs/banana_universal_defconfig",
+      "reason": "No unrelated devices' ordinary image targets in initial public Lite source profile"
+    },
+    {
+      "path": "buildroot/package/banana-nanods/banana-nanods-4.tar.gz",
+      "reason": "Contains gameplay state/input fixtures and generated PGO/data; package inactive in Lite"
+    },
+    {
+      "path": "buildroot/package/libretro-cheats-nds/libretro-cheats-nds-12c21cf.tar.xz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "docs/DUOLITE-ALPHA2-QUALIFICATION.md",
+      "reason": "Replace with sanitized public build summary; private image/run evidence stays private"
+    },
+    {
+      "path": "docs/DUOLITE-ALPHA3-INPUT-QUALIFICATION.md",
+      "reason": "Replace with sanitized public build summary; private image/run evidence stays private"
+    },
+    {
+      "path": "docs/DUOLITE-BETA3-SOURCE-QUALIFICATION.md",
+      "reason": "Replace with sanitized public build summary; private image/run evidence stays private"
+    },
+    {
+      "path": "docs/DUOLITE-FIRST-PRIVATE-IMAGE-RECEIPT.json",
+      "reason": "Replace with sanitized public build summary; private image/run evidence stays private"
+    },
+    {
+      "path": "docs/DUOLITE-FIRST-PRIVATE-IMAGE.md",
+      "reason": "Replace with sanitized public build summary; private image/run evidence stays private"
+    },
+    {
+      "path": "docs/releases/v0.5.3.6.94-verification.json",
+      "reason": "Replace with sanitized public build summary; private image/run evidence stays private"
+    },
+    {
+      "path": "ota/512/README.md",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": "ota/512/releases.json",
+      "reason": "Private release/workflow/feed excluded from public source-only profile"
+    },
+    {
+      "path": "store/apps/activity/banana-activity",
+      "reason": "Prebuilt application; banana-ui.mk already rebuilds from source"
+    },
+    {
+      "path": "system/native3ds/font-assets-v53.tar.gz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "system/native3ds/font-assets-v54.tar.gz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "system/native3ds/font-assets-v55.tar.gz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "system/native3ds/font-assets-v56.tar.gz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "system/native3ds/menu-assets.tar.gz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "system/native3ds/menu-skin-v51.tar.gz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass-dark.json",
+      "reason": "Hide unfinished optional Glass variant: source photo provenance unresolved; use default Rnds or proven alternatives"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass-light.json",
+      "reason": "Hide unfinished optional Glass variant: source photo provenance unresolved; use default Rnds or proven alternatives"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-bottom-frost.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-bottom.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-home-bottom.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-home-top.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-library-bottom.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-library-top.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-top-frost.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/dark-top.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-bottom-frost.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-bottom.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-home-bottom.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-home-top.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-library-bottom.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-library-top.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-top-frost.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "system/rootfs/usr/share/banana/themes/glass/light-top.jpg",
+      "reason": "Glass source photo origin not explicit in primary commit; optional theme can be withheld or use verified source-native regular-color fallback"
+    },
+    {
+      "path": "tools/duolite/owner-alpha6-boot-policy.json",
+      "reason": "Private original image proof metadata; use existing owner-held private verified pair only; public part not a bootable image"
+    },
+    {
+      "path": "tools/duolite/owner-clean-ci.py",
+      "reason": "Private repository/live visibility CI gate retained only in private development; public uses separate local wrapper"
+    },
+    {
+      "path": "tools/pocket-native/banana-menu-0.6.1-source-overlay.tar.xz",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "tools/test-roms/ds2dtest.nds",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "tools/test-roms/gbastress-quick.gba",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "tools/test-roms/gbastress-realistic.gba",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "tools/test-roms/irqtest-vrc3.nes",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "tools/test-roms/stress-nes.nes",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "tools/theme-studio/wasm/banana-engine.js",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/assets/rnds/icons/pokedaisy.png",
+      "reason": "Store logo exact public upstream but asset-specific redistribution grant not shown; no current Lite systems.cfg reference, omit initially"
+    },
+    {
+      "path": "ui/tests/archives/bcj2.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/bigdict.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/bigdict.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/cyrillic.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/cyrillic.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/encrypted-headers.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/encrypted-headers.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/encrypted-rar4.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/encrypted.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/encrypted.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/lzma.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/lzma2.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume-old.r00",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume-old.r01",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume-old.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume.7z.001",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume.7z.002",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume.7z.003",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume.part1.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume.part2.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/multivolume.part3.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/nonsolid.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/ppmd.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/rar4.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/rar5.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/singledir.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/solid.7z",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "ui/tests/archives/solid.rar",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "web/preview/rgds_plus.min.glb",
+      "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    }
+  ],
+  "public_seed_sha256": "ba2550f5b398c841160b727a8500527e5295066ee74eec8ead662cb48ce77c1c",
+  "reviewed_kairo98_repack": {
+    "omitted_optional_asset_count": 24,
+    "path": "system/kairo98/kairo98-banana-native-1.6.3-1.tar.gz",
+    "sha256": "021ec5c90847c8cd5732bb048728b17f5043176932de7232d4e27da6d0050843",
+    "source_sha256": "68ba33a88c67186584413c1afccb757a952226bbcdcc1bec8981429bc0cad656"
+  },
+  "schema": "duolite-public-source-omissions-v1"
+}

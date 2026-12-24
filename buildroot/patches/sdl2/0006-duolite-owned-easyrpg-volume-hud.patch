@@ -1,0 +1,86 @@
+diff --git a/src/video/dummy/SDL_bananapanels.c b/src/video/dummy/SDL_bananapanels.c
+index 35fc6fc..8e583ed 100644
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -34,2 +34,5 @@
+ #include <drm/drm_mode.h>
++#ifdef SDL_BANANA_DUOLITE
++#include "duolite-game-hud.h"
++#endif
+
+@@ -45,2 +48,7 @@ static int bp_fd = -1, bp_on, bp_side, bp_pending, bp_W, bp_H, bp_single, bp_rot
+ static BP_Panel bp_p[2];   /* 0 the top panel, 1 the bottom one */
++#ifdef SDL_BANANA_DUOLITE
++static struct banana_hud bp_volume;
++static SDL_bool bp_volume_enabled;
++static const char *const bp_volume_path = "/run/banana/osd";
++#endif
+
+@@ -113,2 +121,6 @@ static void bp_free(void)
+     int s, k;
++#ifdef SDL_BANANA_DUOLITE
++    bp_volume_enabled = SDL_FALSE;
++    SDL_zero(bp_volume);
++#endif
+     if (bp_fd < 0) return;
+@@ -234,2 +246,18 @@ int BP_Init(int *w, int *h)
+     *w = bp_W; *h = bp_H;
++#ifdef SDL_BANANA_DUOLITE
++    {
++        const char *system = SDL_getenv("BANANA_SYSTEM");
++        const char *session = SDL_getenv("BANANA_DUO_EASYRPG_SESSION");
++        struct timespec now;
++        /* Only the source-audited EasyRPG launch lane uses this owner.
++         * The lease shape and native mode were already checked above. */
++        if (bp_single && bp_rotation == 270 && system && !SDL_strcmp(system, "easyrpg") &&
++            session && !SDL_strcmp(session, "duolite-easyrpg-owner-v1") &&
++            !clock_gettime(CLOCK_MONOTONIC, &now)) {
++            banana_hud_poll(&bp_volume, bp_volume_path, banana_hud_ms(now));
++            bp_volume.until = 0; /* don't replay the launcher volume event */
++            bp_volume_enabled = SDL_TRUE;
++        }
++    }
++#endif
+     bp_on = 1;
+@@ -275,2 +301,35 @@ int BP_read_bgra = 0;
+
++#ifdef SDL_BANANA_DUOLITE
++struct bp_volume_target { BP_Panel *panel; int back; };
++static void bp_volume_rect(void *opaque, int x, int y, int w, int h, uint32_t rgb)
++{
++    const struct bp_volume_target *dst = opaque;
++    BP_Panel *pn = dst->panel;
++    int i, j;
++    if (x < 0 || y < 0 || w <= 0 || h <= 0 ||
++        x > (int)pn->h - w || y > (int)pn->w - h)
++        return;
++    /* Logical (x,y) -> native (y,height-1-x), precisely the movie/game
++     * frame transform below. Never write the client surface or front FB. */
++    for (i = 0; i < w; ++i) {
++        Uint32 *row = (Uint32 *)(pn->buf[dst->back].map +
++            (size_t)(pn->h - 1 - x - i) * pn->buf[dst->back].pitch) + y;
++        for (j = 0; j < h; ++j)
++            row[j] = rgb;
++    }
++}
++
++static void bp_draw_volume(BP_Panel *pn, int back)
++{
++    struct timespec now;
++    struct bp_volume_target dst = {pn, back};
++    if (!bp_volume_enabled || pn != &bp_p[0] || back == pn->front ||
++        !pn->buf[back].map || clock_gettime(CLOCK_MONOTONIC, &now))
++        return;
++    banana_hud_poll(&bp_volume, bp_volume_path, banana_hud_ms(now));
++    if (bp_volume.until)
++        banana_hud_volume(bp_volume_rect, &dst, (int)pn->h, bp_volume.percent);
++}
++#endif
++
+ /* Single landscape panel, preserving a game's aspect ratio and native scanout. */
+@@ -301,2 +360,5 @@ static void bp_single_pixels(BP_Panel *pn, int back, const void *pixels, int pit
+     }
++#ifdef SDL_BANANA_DUOLITE
++    bp_draw_volume(pn, back);
++#endif
+ }

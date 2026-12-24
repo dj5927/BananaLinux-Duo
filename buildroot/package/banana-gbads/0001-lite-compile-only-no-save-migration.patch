@@ -1,0 +1,42 @@
+From: BananaOS source qualification
+Subject: [PATCH] Prevent unqualified Duo Lite runtime and automatic save migration
+
+--- a/src/paths.c
++++ b/src/paths.c
+@@ -123,6 +123,15 @@
+ 	snprintf(o->cheats, sizeof(o->cheats), "%s/%s.cheats", cfg->stateDir, o->base);
+ 	snprintf(o->patches, sizeof(o->patches), "%s/%s.patches", cfg->stateDir, o->base);
+ 	snprintf(o->settings, sizeof(o->settings), "%s/%s.cfg", cfg->stateDir, o->base);
++
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++	/* The Lite canonical save owner must approve the exact ROM and raw
++	 * file before a future launcher opens it. Never import, overwrite,
++	 * rename, or share states here. Existing RG DS builds are unchanged. */
++	o->raDir[0] = 0;
++	o->raCompress = true;
++	return;
++#endif
+ 
+ 	/* GBA DS's own save from where it kept them before (save_from: on
+ 	 * BananaOS, /data/saves/<game>.sav, now the GBA list's own
+--- a/src/main.c
++++ b/src/main.c
+@@ -77,6 +77,18 @@
+ #endif
+ 
+ int main(int argc, char** argv) {
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++	/* Not a runtime target. The stock backend opens both panels and its
++	 * compositor lease is not Banana's inherited lease. Do not allow a
++	 * copied qualification executable to acquire hardware or open saves. */
++	if (argc == 2 && !strcmp(argv[1], "--version")) {
++		printf("GBA DS %s\n", GBADS_VERSION);
++		return 0;
++	}
++	fputs("GBA DS: Duo Lite compile qualification only\n", stderr);
++	return 2;
++#endif
++
+ 	trace_init(); /* the clock for every "[+ms]" line (trace.h) */
+ #ifdef __wasi__
+ 	/* the web player's capture worker: GBADS_CAPTURE_SERVE=CODE, the ROM last,

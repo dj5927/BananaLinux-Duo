@@ -1,0 +1,107 @@
+#!/bin/sh
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# Match the common rcS; Korean filenames require a UTF-8 C library locale.
+export LANG=C.UTF-8 LC_CTYPE=C.UTF-8
+# A clean owner component is deliberately not a bootable release. Stop
+# before probing devices or initializing any writable data partition.
+if [ -e /etc/banana/owner-root-incomplete ] || [ -L /etc/banana/owner-root-incomplete ]; then
+    echo 'Duo Lite owner-clean component: reconstruction/boot qualification required' > /dev/console 2>/dev/null || :
+    while :; do sleep 60; done
+fi
+. /etc/banana/hardware.env
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+mkdir -p /dev/pts /dev/shm /run/banana /run/banana/sd2 /run/banana/tqftpserv
+touch /run/resolv.conf
+exec >>/run/banana/startup.log 2>&1
+mark() { echo "$(cut -d' ' -f1 /proc/uptime) $*"; }
+mark 'rcS reached'
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
+ln -sfn /proc/self/fd /dev/fd
+ln -sfn /proc/self/fd/0 /dev/stdin
+ln -sfn /proc/self/fd/1 /dev/stdout
+ln -sfn /proc/self/fd/2 /dev/stderr
+hostname banana
+syslogd -O /run/banana/messages -s 256 -b 1
+ip link set lo up
+mark 'starting udev'
+# All device firmware is on the mounted root. Missing optional ath10k cal/API
+# files must fail immediately so its next candidate can load, rather than
+# waiting 60s per file for a userspace firmware service we do not run.
+echo 1 > /proc/sys/kernel/firmware_config/ignore_sysfs_fallback
+udevd --daemon
+udevadm trigger --action=add
+udevadm settle --timeout=10
+mark 'udev settle returned'
+for loading in /sys/class/firmware/*/loading; do
+    [ -f "$loading" ] || continue
+    request=${loading%/loading}
+    firmware=/lib/firmware/${request##*/}
+    if [ -f "$firmware" ]; then
+        echo 1 > "$loading"; cat "$firmware" > "$request/data"; echo 0 > "$loading"
+    else
+        echo -1 > "$loading"
+    fi
+done
+for status in /sys/class/drm/card*-DP-1/status; do
+    [ ! -w "$status" ] || echo detect > "$status"
+done
+# The main menu is the only display owner during Duo Lite startup.
+disk_fail() { echo "Duo Lite: $*" > /dev/console; exec sh; }
+slot=$(/usr/libexec/banana/duolite-sd-profile) || disk_fail 'External SD profile does not match'
+DISK=/dev/mmcblk0
+[ -b "${DISK}p1" ] && [ -b "${DISK}p2" ] && [ -b "${DISK}p3" ] ||
+    disk_fail 'Required SD partition is missing'
+mount -t vfat -o ro,noatime "${DISK}p1" /boot || disk_fail 'Could not mount the SD boot partition read-only'
+[ -s /boot/loader/entries/banana.conf ] || disk_fail 'OpenABL SD boot entry is missing'
+mark "root disk $DISK"
+echo "$DISK" > /run/banana/disk
+printf '%s\n' "$slot" > /run/banana/slot
+# A freshly imaged card has no partition 4. Never reformat any existing
+# partition, even one marked banana-new after an interrupted initialization.
+if [ ! -b "${DISK}p4" ]; then
+    [ ! -d /sys/class/block/mmcblk0p4 ] || disk_fail 'SD data device node is missing'
+    /usr/libexec/banana/firstboot "$DISK" || disk_fail 'Could not initialize this fresh SD'
+fi
+mount -t exfat -o noatime,uid=0,gid=0,fmask=0000,dmask=0000,iocharset=utf8,errors=remount-ro "${DISK}p4" /data ||
+    disk_fail 'Existing SD data was not reformatted or repaired'
+mark 'data mounted'
+# Restore only the verified p4 settings transaction, before any service/UI reads it.
+/usr/libexec/banana/userdata-backup apply-pending || logger -t userdata-backup 'Pending settings restore did not apply'
+/usr/libexec/banana/data-layout
+# DATA is writable now; register only a missing PortMaster launcher. No download at boot.
+if [ -x /usr/libexec/banana/portmaster-bootstrap ]; then
+    /usr/libexec/banana/portmaster-bootstrap --register || logger -t portmaster "Could not register the default Ports launcher"
+fi
+# Stable per-card machine ID, with a writable runtime copy for D-Bus.
+if ! grep -qxE '[0-9a-f]{32}' /data/banana/machine-id 2>/dev/null; then
+    tr -d '-' < /proc/sys/kernel/random/uuid > /data/banana/machine-id
+fi
+cp /data/banana/machine-id /run/banana/machine-id
+mkdir -p /data/banana/logs
+cp /run/banana/messages /data/banana/logs/early-boot.txt
+/usr/libexec/banana/duolite-clock restore
+# SSH remains off by default. Respect only the card's explicit setting.
+if grep -qxE '[[:space:]]*ssh[[:space:]]*=[[:space:]]*on[[:space:]]*' /data/banana/settings.conf 2>/dev/null &&
+   ! grep -qxE '[[:space:]]*ssh[[:space:]]*=[[:space:]]*off[[:space:]]*' /data/banana/settings.conf 2>/dev/null; then
+    /usr/libexec/banana/ssh up 2>&1 | logger -t ssh
+fi
+mark 'starting bananad'
+bananad &
+# Do not block rcS: init's supervised Qualcomm helpers start when it returns.
+( for module in ath10k_snoc; do modprobe "$module"; done
+  if ! grep -q '^ *wifi *= *off' /data/banana/settings.conf 2>/dev/null; then
+      /usr/libexec/banana/wifi up
+  fi ) 2>&1 | logger -t wifi &
+# Restore the user's Bluetooth On setting; scanning/pairing remains in Settings.
+if grep -q '^ *bluetooth *= *on' /data/banana/settings.conf 2>/dev/null; then
+    /usr/libexec/banana/bluetooth up 2>&1 | logger -t bluetooth &
+fi
+/usr/libexec/banana/systems-merge
+
+mark 'rcS finished; handing over to menu and Qualcomm services'

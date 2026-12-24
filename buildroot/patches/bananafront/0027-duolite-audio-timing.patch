@@ -1,0 +1,207 @@
+diff --git a/src/audio.c b/src/audio.c
+index 2c4dc2c..10d7cbe 100644
+--- a/src/audio.c
++++ b/src/audio.c
+@@ -10,6 +10,7 @@
+ #include <string.h>
+ 
+ #include "audio.h"
++#include "duo_menu_cues.h"
+ #include "bf.h"
+ 
+ static snd_pcm_t* g_pcm;  // (set by the opening thread when ready; read as "pcm" below open_now)
+@@ -46,9 +47,11 @@ bool bf_audio_open(const char* device, int latency_ms)
+ 
+ static bool open_now(const char* device, int latency_ms)
+ {
++    const double opened_at=bf_now_ms();
+     snd_pcm_t* p = NULL;
+     int e = snd_pcm_open(&p, device, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
+     if (e < 0) { bf_log("audio: %s: %s", device, snd_strerror(e)); return false; }
++    const double setup_at=bf_now_ms();
+     snd_pcm_t* pcm = p;  // (published at the end, once it's set up)
+     snd_pcm_hw_params_t* hw;
+     snd_pcm_hw_params_alloca(&hw);
+@@ -78,6 +81,8 @@ static bool open_now(const char* device, int latency_ms)
+     bf_log("audio: %s %u Hz, buffer %lu frames (%.1f ms), period %lu", device, rate, (unsigned long)buf_frames,
+            buf_frames * 1000.0 / rate, (unsigned long)period_frames);
+     bf_resampler_reset(&rs);
++    const char* duo=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    if (duo && !strcmp(duo,"1")) bf_log("audio: open_ms=%.0f setup_ms=%.0f",setup_at-opened_at,bf_now_ms()-setup_at);
+     __atomic_store_n(&g_pcm, pcm, __ATOMIC_RELEASE);
+     return true;
+ }
+@@ -163,9 +168,64 @@ void bf_audio_flush(void)
+     audio_ms += bf_now_ms() - t0;
+ }
+ 
++// Only the existing game PCM owns these cues; never open a second PCM.
++static struct duo_cues menu_cues;
++static bool duo_menu_paused, duo_menu_fault;
++static bool duo_menu_audio(void)
++{
++    const char* e=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    return e && !strcmp(e,"1");
++}
++void bf_audio_menu_tick(void)
++{
++    if (!duo_menu_paused || duo_menu_fault || !pcm) return;
++    const int16_t* data;
++    const size_t n=duo_cues_next(&menu_cues,bf_now_ms(),&data);
++    if (!n) {
++        // Maintain clock without resetting hardware on every opening
++        // or idle pause. Limit silence to the usual half-buffer target.
++        snd_pcm_sframes_t delay=0;
++        const int rc=snd_pcm_delay(pcm,&delay);
++        if (rc==-EPIPE) {
++            if (snd_pcm_prepare(pcm)<0) duo_menu_fault=true;
++        } else if (rc>=0 && delay<(snd_pcm_sframes_t)(buf_frames/2)) {
++            const snd_pcm_uframes_t fill=(snd_pcm_uframes_t)((snd_pcm_sframes_t)(buf_frames/2)-(delay>0?delay:0));
++            write_silence(fill>480?480:fill);
++        }
++        return;
++    }
++    snd_pcm_sframes_t w=snd_pcm_writei(pcm,data,n);
++    if (w>0) duo_cues_accepted(&menu_cues,(size_t)w);
++    else if (w==-EPIPE) {
++        // Don't replay already accepted samples after underrun.
++        if (snd_pcm_prepare(pcm)<0) { duo_cues_reset(&menu_cues); duo_menu_fault=true; }
++    } else if (w!=-EAGAIN && w!=0) duo_cues_reset(&menu_cues);
++}
++
+ // the menu: the game's sound stopped (what's queued dropped), the device free for the menu's own sounds
+ void bf_audio_pause(bool on)
+ {
++    if (duo_menu_audio()) {
++        if (on) {
++            duo_cues_reset(&menu_cues);
++            duo_menu_paused=true; duo_menu_fault=false;
++            acc_n=0; // game callback has stopped, don't reset the PCM
++            return;
++        }
++        // The menu's final cue can fall just before B/Start. Accept
++        // remaining frames for a bounded 120 ms while still paused.
++        const double until=bf_now_ms()+120;
++        while (pcm && !duo_menu_fault && (menu_cues.current || menu_cues.pending) && bf_now_ms()<until) {
++            bf_audio_menu_tick();
++            if (menu_cues.current || menu_cues.pending) snd_pcm_wait(pcm,10);
++        }
++        duo_cues_reset(&menu_cues);
++        duo_menu_paused=false;
++        // Do not drop already accepted cue samples: game samples queue
++        // behind them on the same FIFO. No overlapping voices.
++        acc_n=0; bf_resampler_reset(&rs);
++        return;
++    }
+     if (!pcm) return;
+     if (on) { snd_pcm_drop(pcm); snd_pcm_prepare(pcm); }
+     else {
+@@ -180,6 +240,13 @@ void bf_audio_pause(bool on)
+ void bf_audio_raw(const int16_t* data, size_t frames)
+ {
+     if (!pcm) return;
++    if (duo_menu_audio()) {
++        if (!duo_menu_paused || duo_menu_fault) return;
++        // snd[] storage is kept by the menu until the session ends.
++        duo_cues_push(&menu_cues,data,frames,bf_now_ms());
++        bf_audio_menu_tick();
++        return;
++    }
+     snd_pcm_sframes_t w = snd_pcm_writei(pcm, data, frames);
+     if (w == -EPIPE) { snd_pcm_prepare(pcm); snd_pcm_writei(pcm, data, frames); }
+ }
+@@ -202,9 +269,13 @@ double bf_audio_delay_ms(void)
+ 
+ void bf_audio_close(void)
+ {
++    duo_cues_reset(&menu_cues);
+     if (!pcm) return;
++    const double t=bf_now_ms();
+     snd_pcm_drop(pcm);
++    const double dropped=bf_now_ms();
+     snd_pcm_close(g_pcm);
++    if (duo_menu_audio()) bf_log("audio: drop_ms=%.0f close_ms=%.0f",dropped-t,bf_now_ms()-dropped);
+     __atomic_store_n(&g_pcm, NULL, __ATOMIC_RELEASE);
+     free(acc);
+     acc = NULL;
+diff --git a/src/audio.h b/src/audio.h
+index f4ff7fe..5bcd6a3 100644
+--- a/src/audio.h
++++ b/src/audio.h
+@@ -22,6 +22,7 @@ void bf_audio_get_stats(bf_audio_stats* st, bool reset);
+ double bf_audio_delay_ms(void);
+ void bf_audio_flush(void);  // once per refresh, after the core's frames: their sound to the device
+ void bf_audio_pause(bool on);
++void bf_audio_menu_tick(void);
+ void bf_audio_raw(const int16_t* data, size_t frames);
+ double bf_audio_ms_take(void);  // ms spent in the audio path since the last call
+ void bf_audio_close(void);
+diff --git a/src/audio_null.c b/src/audio_null.c
+index e9930e8..ef8c53d 100644
+--- a/src/audio_null.c
++++ b/src/audio_null.c
+@@ -25,6 +25,7 @@ void bf_audio_close(void)
+     if (samples) bf_log("audio: none (null driver), %llu frames, hash %016llx", (unsigned long long)samples, (unsigned long long)hash);
+     samples = 0;
+ }
++void bf_audio_menu_tick(void) {}
+ void bf_audio_pause(bool on) { (void)on; }
+ void bf_audio_raw(const int16_t* data, size_t frames) { (void)data; (void)frames; }
+ double bf_audio_ms_take(void) { return 0; }
+diff --git a/src/duo_menu_cues.h b/src/duo_menu_cues.h
+new file mode 100644
+index 0000000..0aeac77
+--- /dev/null
++++ b/src/duo_menu_cues.h
+@@ -0,0 +1,39 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef BF_DUO_MENU_CUES_H
++#define BF_DUO_MENU_CUES_H
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++struct duo_cues {
++    const int16_t *current, *pending, *last;
++    size_t current_n, pending_n, offset;
++    double pending_at, last_at;
++};
++static inline void duo_cues_reset(struct duo_cues* q) { *q=(struct duo_cues){0}; }
++static inline void duo_cues_push(struct duo_cues* q,const int16_t* p,size_t n,double now)
++{
++    if (!p || !n || n>48000 || (q->last==p && now-q->last_at<45)) return;
++    q->last=p; q->last_at=now;
++    q->pending=p; q->pending_n=n; q->pending_at=now;
++}
++static inline size_t duo_cues_next(struct duo_cues* q,double now,const int16_t** p)
++{
++    if (!q->current) {
++        if (q->pending && now-q->pending_at<=160) {
++            q->current=q->pending; q->current_n=q->pending_n; q->offset=0;
++        }
++        q->pending=NULL;
++    }
++    if (!q->current) return 0;
++    *p=q->current+q->offset*2;
++    size_t n=q->current_n-q->offset;
++    return n>960 ? 960 : n; // <=20 ms per nonblocking poll
++}
++static inline void duo_cues_accepted(struct duo_cues* q,size_t n)
++{
++    if (!q->current || n>q->current_n-q->offset) { duo_cues_reset(q); return; }
++    q->offset+=n;
++    if(q->offset==q->current_n) q->current=NULL;
++}
++#endif
+diff --git a/src/menu_host.c b/src/menu_host.c
+index 10d238c..c16982f 100644
+--- a/src/menu_host.c
++++ b/src/menu_host.c
+@@ -97,6 +97,7 @@ static int map_key(int code)
+ static int poll_ev(void* ctx, bmenu_ev* ev)
+ {
+     (void)ctx;
++    bf_audio_menu_tick();
+     // (the menu's loop calls this every few ms: the pads, the pipe, and the companion/RA a few times a second)
+     int fds[16];
+     const int n = bf_input_fds(fds, 16);

@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Fail-closed public source-only rootfs build gate. Never writes releases."""
+import hashlib,json,os,re,stat,subprocess,sys
+from pathlib import Path,PurePosixPath
+from urllib.parse import urlsplit
+from ipaddress import ip_address
+LOCK='tools/duolite/public-build-lock.json'
+WORKFLOW='.github/workflows/duolite-public-rootfs.yml'
+RIGHTS='docs/DUOLITE-PUBLIC-SOURCE-RIGHTS.json'
+BUILDROOT='679b9ead7620bbf193620d1ebf56f53c1764d37a'
+SCOPE='public-source-and-owner-clean-rootfs-build-only'
+DIGEST=re.compile(r'[0-9a-f]{64}')
+TOKEN=re.compile(r'[A-Za-z0-9._+~=-]+')
+RUNTIME_LINKS={
+    'system/rootfs/etc/asound.conf':'/run/banana/asound.conf',
+    'system/rootfs/etc/machine-id':'/run/banana/machine-id',
+    'system/rootfs/root/.ssh':'/run/banana/ssh',
+}
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+def digest(data):return hashlib.sha256(data).hexdigest()
+def file_digest(p):
+    with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def canon(obj):return json.dumps(obj,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode()
+def git(repo,*args):return subprocess.check_output(['git','-C',str(repo),*args])
+def path_ok(name):
+    return (isinstance(name,str) and name and not name.startswith('/') and '\\' not in name and
+            not any(ord(c)<32 or ord(c)==127 for c in name) and
+            not any(p in ('','.','..','.git') for p in name.split('/')) and
+            PurePosixPath(name).as_posix()==name)
+def safe_file(root,rel):
+    need(path_ok(rel),'bad file path')
+    p=root/rel
+    need(p.is_file() and not p.is_symlink() and p.resolve(strict=True)==p,'missing/unsafe file '+rel)
+    return p
+def read_lock(meta,repo_name):
+    need(meta.get('schema')=='duolite-public-build-lock-v1' and meta.get('scope')==SCOPE and
+         meta.get('repository')==repo_name and meta.get('buildroot_commit')==BUILDROOT,
+         'wrong public build lock identity')
+    for key in ('source_inventory_sha256','workflow_sha256','download_graph_sha256','rights_sha256','legal_warnings_sha256'):
+        need(isinstance(meta.get(key),str) and DIGEST.fullmatch(meta[key]),'incomplete lock '+key)
+    for key in ('source_entry_count','package_count','download_count'):
+        need(type(meta.get(key)) is int and meta[key]>0,'incomplete lock '+key)
+    need(meta.get('rights_status')=='reviewed' and meta.get('rootfs_only') is True,
+         'rights/rootfs review missing')
+def link_ok(name,target):
+    if target.startswith('/'):
+        return RUNTIME_LINKS.get(name)==target
+    if not target or '\\' in target or any(ord(c)<32 or ord(c)==127 for c in target):return False
+    parts=list(PurePosixPath(name).parent.parts)
+    for part in PurePosixPath(target).parts:
+        if part=='..':
+            if not parts:return False
+            parts.pop()
+        elif part not in ('','.'):parts.append(part)
+    return '.git' not in parts
+def inventory(repo,commit,src,meta):
+    rows={}
+    for row in git(repo,'ls-tree','-rz','--full-tree',commit).split(b'\0'):
+        if not row:continue
+        header,p=row.split(b'\t',1);mode,kind,oid=header.decode().split();name=p.decode()
+        need(path_ok(name) and name not in rows and kind=='blob' and mode in ('100644','100755','120000'),
+             'unexpected Git entry '+name)
+        need(not name.startswith('ota/') and name!='ota' and
+             (not name.startswith('.github/workflows/') or name==WORKFLOW),
+             'private feed or extra workflow present')
+        rows[name]=(mode,oid)
+    for k in (LOCK,RIGHTS,WORKFLOW):
+        need(k in rows and rows[k][0]=='100644','missing reviewed metadata '+k)
+    # Read every blob from the exact Git object; checkout bytes or tar symlinks
+    # cannot redirect a source file. Source hash binds both mode and content.
+    review=[]
+    proc=subprocess.Popen(['git','-C',str(repo),'cat-file','--batch'],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+    try:
+        for name,(mode,oid) in sorted(rows.items()):
+            proc.stdin.write((oid+'\n').encode());proc.stdin.flush()
+            got,kind,n=proc.stdout.readline().decode().split()
+            need(got==oid and kind=='blob','source object mismatch')
+            data=proc.stdout.read(int(n));need(proc.stdout.read(1)==b'\n','truncated Git blob')
+            need(hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==oid,'wrong Git blob bytes')
+            if name==LOCK:continue
+            if name==WORKFLOW:
+                need(digest(data)==meta['workflow_sha256'],'unreviewed public workflow');continue
+            review.append([name,mode,digest(data)])
+            if name==RIGHTS:need(digest(data)==meta['rights_sha256'],'rights digest mismatch')
+            target=src/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            need(not target.exists() and not target.is_symlink(),'duplicate materialized path')
+            if mode=='120000':
+                value=data.decode();need(link_ok(name,value),'unreviewed unsafe source symlink '+name)
+                target.symlink_to(value)
+            else:
+                with target.open('xb') as f:f.write(data)
+                target.chmod(int(mode,8)&0o777)
+    finally:
+        proc.stdin.close();proc.stdout.close();need(proc.wait()==0,'Git blob read failed')
+    need(len(review)==meta['source_entry_count'] and digest(canon(review))==meta['source_inventory_sha256'],
+         'public source inventory changed: review and lock again')
+    return review
+def rights(src,meta):
+    p=safe_file(src,RIGHTS)
+    need(file_digest(p)==meta['rights_sha256'],'rights bytes changed')
+    r=json.loads(p.read_text())
+    need(r.get('schema')=='duolite-public-rights-v1' and r.get('scope')==SCOPE and
+         r.get('source_review')=='reviewed' and r.get('omitted_payloads_review')=='reviewed' and
+         isinstance(r.get('source_notices'),list) and r['source_notices'],
+         'incomplete explicit source and omitted-payload rights review')
+    for notice in r['source_notices']:safe_file(src,notice)
+    need(isinstance(r.get('packages'),dict) and len(r['packages'])==meta['package_count'],
+         'incomplete package rights matrix')
+    return r
+def stage(repo,commit,repo_name,work):
+    repo=repo.resolve(strict=True);work=work.resolve(strict=True)
+    need(re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repo_name),'invalid public repo')
+    need(git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
+    config=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
+                           r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
+    need(config.returncode==1,'unsafe local credential config')
+    try:meta=json.loads(git(repo,'show',commit+':'+LOCK))
+    except subprocess.CalledProcessError:raise ValueError('REFUSED: reviewed public build lock missing; no cold fetch/build')
+    read_lock(meta,repo_name)
+    src=work/'source';src.mkdir(mode=0o700)
+    review=inventory(repo,commit,src,meta)
+    rights(src,meta)
+    need(not (src/'.github/workflows').exists() and not (src/'ota').exists() and not (src/'.git').exists(),
+         'public materialized source guard violated')
+    (work/'lock.json').write_bytes(canon(meta))
+    (work/'source-inventory.json').write_bytes(canon(review))
+    print('PASS exact reviewed source inventory',len(review),'entries; candidate root only')
+def hash_declarations(v,filename,br,src):
+    found=set()
+    for name in v.get('hashes',[]):
+        p=Path(name)
+        if not p.is_absolute():p=br/p
+        p=p.resolve(strict=True)
+        need(p.is_file() and (p.is_relative_to(br) or p.is_relative_to(src)),'unsafe package hash manifest')
+        for line in p.read_text().splitlines():
+            m=re.match(r'^sha256\s+([0-9a-f]{64})\s+'+re.escape(filename)+r'(?:\s|$)',line)
+            if m:found.add(m.group(1))
+    need(len(found)==1,'missing/conflicting SHA256 for '+filename)
+    return found.pop()
+def origin(u):
+    need(isinstance(u,str),'bad download URI')
+    url=u.split('+',1)[1] if u.startswith(('git+','http+','https+')) else u
+    p=urlsplit(url)
+    need(p.scheme in ('https','http') and p.hostname and not (p.username or p.password or p.query or p.fragment),
+         'non-public or credential-bearing origin')
+    host=p.hostname.lower()
+    try:addr=ip_address(host)
+    except ValueError:
+        need('.' in host and not host.endswith(('.local','.localhost','.internal','.test','.invalid')) and
+             re.fullmatch(r'[a-z0-9.-]+',host),'non-public origin hostname')
+    else:need(addr.is_global,'non-public IP origin')
+def verify_materialized(work):
+    src=work/'source';meta=json.loads((work/'lock.json').read_text())
+    review=json.loads((work/'source-inventory.json').read_text())
+    need(digest(canon(review))==meta['source_inventory_sha256'],'source inventory receipt changed')
+    expected={name:(mode,h) for name,mode,h in review}
+    seen=set()
+    for base,dirs,files in os.walk(src,followlinks=False):
+        for name in dirs+files:
+            p=Path(base)/name
+            if p.is_dir() and not p.is_symlink():continue
+            rel=p.relative_to(src).as_posix()
+            need(rel in expected and rel not in seen,'unreviewed materialized source '+rel)
+            mode,h=expected[rel]
+            if p.is_symlink():
+                need(mode=='120000' and digest(os.readlink(p).encode())==h,'source symlink changed '+rel)
+            else:
+                need(p.is_file() and mode in ('100644','100755') and
+                     stat.S_IMODE(p.stat().st_mode)==(int(mode,8)&0o777) and file_digest(p)==h,
+                     'source file/mode changed '+rel)
+            seen.add(rel)
+    need(seen==set(expected),'materialized source inventory incomplete')
+def graph(work):
+    verify_materialized(work)
+    src=work/'source';br=work/'buildroot';meta=json.loads((work/'lock.json').read_text())
+    need(git(br,'rev-parse','HEAD').decode().strip()==BUILDROOT,'Buildroot source mismatch')
+    r=rights(src,meta);a=json.loads((work/'show-info.json').read_text())
+    plan={};downloads={}
+    for k,v in sorted(a.items()):
+        need(TOKEN.fullmatch(k),'invalid package identity')
+        d=[]
+        for x in v.get('downloads',[]):
+            name=x['source'];need(TOKEN.fullmatch(name) and name not in ('.','..'),'invalid source archive name')
+            urls=x['uris'];need(isinstance(urls,list) and urls,'empty source archive origins')
+            sub=v.get('dl_dir');need(isinstance(sub,str) and TOKEN.fullmatch(sub) and sub not in ('.','..'),'invalid download directory')
+            if len(urls)==1 and urls[0].startswith('local+'):
+                local={'banana-ui':'ui','bananad':'system/bananad'}.get(k)
+                need(local is not None and Path(urls[0][6:]).resolve()==(src/local).resolve(),'unexpected local source')
+                d.append({'source':name,'uris':['local:'+local],'sha256':None})
+            else:
+                for u in urls:origin(u)
+                h=hash_declarations(v,name,br,src)
+                key=sub+'/'+name
+                need(key not in downloads or downloads[key]==h,'conflicting shared download')
+                downloads[key]=h
+                d.append({'source':name,'uris':urls,'sha256':h})
+        q=r['packages'].get(k)
+        need(isinstance(q,dict) and q.get('status')=='reviewed' and isinstance(q.get('basis'),str) and q['basis'].strip()
+             and isinstance(q.get('obligations'),str) and q['obligations'].strip(),
+             'missing human rights review for package '+k)
+        plan[k]={'version':v.get('version'),'licenses':v.get('licenses'),'license_files':v.get('license_files',[]),
+                 'redistributable':v.get('redistributable'),'dl_dir':v.get('dl_dir'),
+                 'dependencies':sorted(v.get('dependencies',[])),'downloads':d}
+    need(set(r['packages'])==set(plan),'rights matrix package graph changed')
+    need(len(plan)==meta['package_count'] and len(downloads)==meta['download_count'] and
+         digest(canon(plan))==meta['download_graph_sha256'],'source graph changed: review and lock again')
+    (work/'verified-downloads.json').write_bytes(canon(downloads))
+    print('PASS reviewed exact package/source graph',len(plan),len(downloads))
+def downloads(work):
+    verify_materialized(work)
+    dl=work/'dl';rows=json.loads((work/'verified-downloads.json').read_text())
+    need(rows,'empty verified download list')
+    for name,h in rows.items():
+        need(DIGEST.fullmatch(h) and file_digest(safe_file(dl,name))==h,'missing/mismatched fetched archive '+name)
+    print('PASS cold source archive SHA256s',len(rows))
+def legal(work):
+    meta=json.loads((work/'lock.json').read_text())
+    for name in ('manifest.csv','host-manifest.csv'):
+        need(safe_file(work,'out/legal-info/'+name).stat().st_size>0,'incomplete legal manifest')
+    readme=safe_file(work,'out/legal-info/README').read_text()
+    log=safe_file(work,'legal-info.log').read_text()
+    # Buildroot reports genuine technical limits for local-source packages.
+    # Only an exact explicitly reviewed warning set may survive; never
+    # suppress or ignore unknown output, and still require human rights review.
+    warnings={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:'))
+              for k,v in (('readme',readme),('log',log))}
+    need(digest(canon(warnings))==meta['legal_warnings_sha256'],'new/unreviewed legal-info warnings')
+    print('PASS exact reviewed legal-info warning set',len(warnings['readme']),len(warnings['log']))
+def rootfs(work):
+    verify_materialized(work)
+    p=safe_file(work,'out/images/rootfs.squashfs')
+    command=['unsquashfs','-cat',str(p),'etc/banana/owner-root-incomplete']
+    need(subprocess.check_output(command)==b'duolite-owner-clean-root-not-bootable-v1\n','missing owner-clean marker')
+    listing=subprocess.check_output(['unsquashfs','-lln',str(p)],text=True)
+    for row in listing.splitlines():
+        if 'squashfs-root/' not in row:continue
+        name=row.split('squashfs-root/',1)[1].split(' -> ',1)[0]
+        need(name!='etc/banana/update-enabled','unexpected OTA marker')
+        if name in ('lib/firmware','usr/lib/firmware') or name.startswith(('lib/firmware/','usr/lib/firmware/')):
+            need(row.startswith('d'),'firmware payload in compressed root')
+    print('PASS incomplete owner-clean root only: SHA256',file_digest(p))
+if __name__=='__main__':
+    try:
+        mode=sys.argv[1]
+        if mode=='stage' and len(sys.argv)==6:stage(Path(sys.argv[2]),sys.argv[3],sys.argv[4],Path(sys.argv[5]))
+        elif mode in ('graph','downloads','legal','rootfs') and len(sys.argv)==3:
+            globals()[mode](Path(sys.argv[2]).resolve(strict=True))
+        else:raise ValueError('invalid public build gate invocation')
+    except (OSError,ValueError,TypeError,KeyError,subprocess.CalledProcessError) as err:
+        sys.exit('REFUSED: '+str(err))

@@ -1,0 +1,282 @@
+Subject: input: add board-opt-in profile calibration to the Duo Lite RSInput pad
+
+Reuse the Banana calibration format and math. Capture uncorrected four-axis
+samples and apply one atomic profile to the existing evdev stream, keeping
+axis IDs, native ranges, factory fallback and all buttons unchanged.
+
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -15,6 +15,9 @@
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/minmax.h>
++#include <linux/math.h>
++#include <linux/spinlock.h>
++#include "banana-joystick-calibration.h"
+ #include <linux/of.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/serdev.h>
+@@ -126,6 +129,13 @@
+ 
+ #define MCU_VERSION_MAX_LEN       64
+ 
++struct banana_stick_profile {
++	int version;
++	int dead[2];
++	struct banana_axis_cal axis[BANANA_ADC_AXES];
++	int reach[2][BANANA_ADC_DIRECTIONS];
++};
++
+ struct rsinput_driver {
+     struct serdev_device *serdev;
+     struct input_dev *input;
+@@ -142,6 +152,11 @@
+     bool digital_triggers;
+     bool auto_center;
+     bool centered;
++    bool use_calibration;
++    spinlock_t calibration_lock;
++    bool calibration_sampled;
++    int calibration_raw[BANANA_ADC_AXES];
++    struct banana_stick_profile calibration;
+     uint8_t rx_buf[1024];
+     uint8_t sequence_number;
+     struct delayed_work rx_watchdog;
+@@ -272,8 +287,179 @@
+     }
+ }
+ 
++static ssize_t joystick_raw_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	struct rsinput_driver *drv = dev_get_drvdata(dev);
++	unsigned long flags;
++	int raw[BANANA_ADC_AXES];
++	bool sampled;
++
++	spin_lock_irqsave(&drv->calibration_lock, flags);
++	memcpy(raw, drv->calibration_raw, sizeof(raw));
++	sampled = drv->calibration_sampled;
++	spin_unlock_irqrestore(&drv->calibration_lock, flags);
++	if (!sampled)
++		return -EAGAIN;
++	return sysfs_emit(buf, "%d %d %d %d\n", raw[0], raw[1], raw[2], raw[3]);
++}
++static DEVICE_ATTR_RO(joystick_raw);
++
++static ssize_t joystick_profile_show(struct device *dev,
++				     struct device_attribute *attr, char *buf)
++{
++	struct rsinput_driver *drv = dev_get_drvdata(dev);
++	struct banana_stick_profile p;
++	unsigned long flags;
++	int i, j, len;
++
++	spin_lock_irqsave(&drv->calibration_lock, flags);
++	p = drv->calibration;
++	spin_unlock_irqrestore(&drv->calibration_lock, flags);
++	if (!p.version)
++		return sysfs_emit(buf, "0\n");
++	len = sysfs_emit(buf, "%d %d %d", p.version, p.dead[0], p.dead[1]);
++	for (i = 0; i < BANANA_ADC_AXES; i++)
++		len += sysfs_emit_at(buf, len, " %d %d %d",
++				     p.axis[i].min, p.axis[i].center, p.axis[i].max);
++	if (p.version == BANANA_ADC_PROFILE_VERSION) {
++		for (i = 0; i < ARRAY_SIZE(p.reach); i++)
++			for (j = 0; j < BANANA_ADC_DIRECTIONS; j++)
++				len += sysfs_emit_at(buf, len, " %d", p.reach[i][j]);
++	}
++	return len + sysfs_emit_at(buf, len, "\n");
++}
++
++static ssize_t joystick_profile_store(struct device *dev,
++				      struct device_attribute *attr,
++				      const char *buf, size_t count)
++{
++	struct rsinput_driver *drv = dev_get_drvdata(dev);
++	struct banana_stick_profile p = {};
++	enum { axis_fields = 3 + 3 * BANANA_ADC_AXES };
++	int fields[axis_fields + 2 * BANANA_ADC_DIRECTIONS];
++	char *copy, *rest, *word;
++	unsigned long flags;
++	ssize_t ret = -EINVAL;
++	int n = 0, i, j;
++
++	if (!count || count > BANANA_ADC_PROFILE_BYTES || memchr(buf, '\0', count))
++		return -EINVAL;
++	copy = kstrndup(buf, count, GFP_KERNEL);
++	if (!copy)
++		return -ENOMEM;
++	rest = strim(copy);
++	while ((word = strsep(&rest, " \t")) != NULL) {
++		if (!*word)
++			continue;
++		if (n == ARRAY_SIZE(fields) || kstrtoint(word, 10, &fields[n]))
++			goto out;
++		n++;
++	}
++	if (n == 1 && fields[0] == 0)
++		goto apply;
++	if ((n != axis_fields || fields[0] != 1) &&
++	    (n != ARRAY_SIZE(fields) || fields[0] != BANANA_ADC_PROFILE_VERSION))
++		goto out;
++	if (fields[1] < 0 || fields[1] > BANANA_ADC_DEAD_MAX ||
++	    fields[2] < 0 || fields[2] > BANANA_ADC_DEAD_MAX)
++		goto out;
++	p.version = fields[0];
++	p.dead[0] = fields[1];
++	p.dead[1] = fields[2];
++	for (i = 0; i < BANANA_ADC_AXES; i++) {
++		p.axis[i].min = fields[3 + 3 * i];
++		p.axis[i].center = fields[4 + 3 * i];
++		p.axis[i].max = fields[5 + 3 * i];
++		if (!banana_axis_valid(&p.axis[i]))
++			goto out;
++	}
++	if (p.version == BANANA_ADC_PROFILE_VERSION) {
++		for (i = 0; i < ARRAY_SIZE(p.reach); i++) {
++			for (j = 0; j < BANANA_ADC_DIRECTIONS; j++)
++				p.reach[i][j] = fields[axis_fields + i * BANANA_ADC_DIRECTIONS + j];
++			if (!banana_direction_valid(p.reach[i]))
++				goto out;
++		}
++	}
++apply:
++	spin_lock_irqsave(&drv->calibration_lock, flags);
++	drv->calibration = p;
++	spin_unlock_irqrestore(&drv->calibration_lock, flags);
++	ret = count;
++out:
++	kfree(copy);
++	return ret;
++}
++static DEVICE_ATTR_RW(joystick_profile);
++
++static ssize_t joystick_profile_version_show(struct device *dev,
++					      struct device_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%d\n", BANANA_ADC_PROFILE_VERSION);
++}
++static DEVICE_ATTR_RO(joystick_profile_version);
++
++static struct attribute *joystick_calibration_attrs[] = {
++	&dev_attr_joystick_raw.attr,
++	&dev_attr_joystick_profile.attr,
++	&dev_attr_joystick_profile_version.attr,
++	NULL,
++};
++static const struct attribute_group joystick_calibration_group = {
++	.name = "banana_stick_calibration",
++	.attrs = joystick_calibration_attrs,
++};
++
++/*
++ * The original EV_ABS contract stays +/-850. The shared Banana profile uses
++ * +/-1800 internally, and raw samples are oriented like the EV_ABS axes.
++ * Applying the profile here reaches every evdev consumer; no virtual pad.
++ */
++#define DUOLITE_AXIS_RANGE 850
++
++static void rsinput_calibrate(struct rsinput_driver *drv, const int *raw, int *out)
++{
++    struct banana_stick_profile p;
++    unsigned long flags;
++    int stick, scaled[BANANA_ADC_AXES];
++
++    for (int i = 0; i < BANANA_ADC_AXES; i++)
++        scaled[i] = banana_adc_clamp(raw[i] * BANANA_ADC_LIMIT / DUOLITE_AXIS_RANGE);
++
++    spin_lock_irqsave(&drv->calibration_lock, flags);
++    memcpy(drv->calibration_raw, scaled, sizeof(scaled));
++    drv->calibration_sampled = true;
++    p = drv->calibration;
++    spin_unlock_irqrestore(&drv->calibration_lock, flags);
++
++    if (!p.version)
++        return;
++
++    for (stick = 0; stick < 2; stick++) {
++        int i = 2 * stick;
++        int x = banana_axis_scale(scaled[i], &p.axis[i]);
++        int y = banana_axis_scale(scaled[i + 1], &p.axis[i + 1]);
++        int mag = int_sqrt(x * x + y * y);
++
++        if (p.reach[stick][0]) {
++            struct banana_direction d = banana_stick_direction(x, y, p.reach[stick]);
++            int side = d.major ? BANANA_ADC_LIMIT * d.minor / d.major : 0;
++            int target = int_sqrt(BANANA_ADC_LIMIT * BANANA_ADC_LIMIT + side * side);
++
++            x = banana_axis_directional(x, mag, target, d, p.dead[stick]);
++            y = banana_axis_directional(y, mag, target, d, p.dead[stick]);
++        } else {
++            x = banana_axis_radial(x, mag, p.dead[stick]);
++            y = banana_axis_radial(y, mag, p.dead[stick]);
++        }
++        out[i] = banana_adc_clamp(x) * DUOLITE_AXIS_RANGE / BANANA_ADC_LIMIT;
++        out[i + 1] = banana_adc_clamp(y) * DUOLITE_AXIS_RANGE / BANANA_ADC_LIMIT;
++    }
++}
++
+ static void handle_cmd_status(struct rsinput_driver *drv, const uint8_t *data, size_t payload_length) {
+-    if (payload_length >= 6) {
++    if (payload_length >= 14) {
+     static unsigned long prev_states;
+     unsigned long keys = data[FRAME_POS_DATA_1] | (data[FRAME_POS_DATA_2] << 8);
+     unsigned long current_states = keys, changes;
+@@ -351,10 +537,25 @@
+         input_report_abs(drv->input, ABS_Z, z);
+         input_report_abs(drv->input, ABS_RZ, rz);
+     }
+-    input_report_abs(drv->input, ABS_X, drv->invert_x ? x * (-1) : x);
+-    input_report_abs(drv->input, ABS_Y, drv->invert_y ? y * (-1) : y);
+-    input_report_abs(drv->input, ABS_RX, drv->invert_rx ? rx * (-1) : rx);
+-    input_report_abs(drv->input, ABS_RY, drv->invert_ry ? ry * (-1) : ry);
++    {
++        int out[] = { drv->invert_x ? -x : x, drv->invert_y ? -y : y,
++                      drv->invert_rx ? -rx : rx, drv->invert_ry ? -ry : ry };
++
++        if (drv->use_calibration) {
++            int raw[] = {
++                (raw_x + (int)axis_leftx_center) * (drv->invert_x ? -1 : 1),
++                (raw_y + (int)axis_lefty_center) * (drv->invert_y ? -1 : 1),
++                (raw_rx + (int)axis_rightx_center) * (drv->invert_rx ? -1 : 1),
++                (raw_ry + (int)axis_righty_center) * (drv->invert_ry ? -1 : 1),
++            };
++
++            rsinput_calibrate(drv, raw, out);
++        }
++        input_report_abs(drv->input, ABS_X, out[0]);
++        input_report_abs(drv->input, ABS_Y, out[1]);
++        input_report_abs(drv->input, ABS_RX, out[2]);
++        input_report_abs(drv->input, ABS_RY, out[3]);
++    }
+ 
+     input_sync(drv->input);
+     prev_states = keys;
+@@ -600,10 +801,13 @@
+     drv->invert_ry = device_property_present(&serdev->dev, "invert-ry");
+     drv->digital_triggers = device_property_present(&serdev->dev, "digital-triggers");
+     drv->auto_center = device_property_present(&serdev->dev, "auto-center");
++    spin_lock_init(&drv->calibration_lock);
+ 
+     {
+         u32 range;
+         if (!device_property_read_u32(&serdev->dev, "axis-range", &range)) {
++            drv->use_calibration = range == DUOLITE_AXIS_RANGE &&
++                device_property_present(&serdev->dev, "banana,stick-calibration");
+             axis_leftx_min  = -range;
+             axis_leftx_max  =  range;
+             axis_lefty_min  = -range;
+@@ -754,6 +958,12 @@
+         return error;
+     }
+ 
++    if (drv->use_calibration) {
++        error = devm_device_add_group(&serdev->dev, &joystick_calibration_group);
++        if (error)
++            dev_warn(&serdev->dev, "Stick calibration unavailable: %d\n", error);
++    }
++
+     INIT_DELAYED_WORK(&drv->rx_watchdog, rsinput_rx_watchdog);
+     schedule_delayed_work(&drv->rx_watchdog, RSINPUT_WD_DELAY);
+ 

@@ -1,0 +1,47 @@
+{
+  "commit": "facf1f401c5fe1cf56c66463352c80ec1f2f7419",
+  "tree": "0ae59120445f953885c0a6c52cd37bbef6ead670",
+  "tag_object": "8e9e3b9e115babeddb95f9d4217d590205d1dfd2",
+  "archive_sha256": "0f260850714f46721c0fa12322622b56698c774e1db7ec0dc4a5ecbbe307e5a7",
+  "archive_bytes": 248581941,
+  "archive_entries": 20933,
+  "gitlinks": {
+    "SDL/macOS": "405392ef6cd09cc43aaac5b45e8fc48f398b77ce",
+    "assets/debugger": "9776332f720c854ef26f325a0cf9e32c02115a9c",
+    "ext/OpenXR-SDK": "be392bf6949adeeabad5082aa79d12aacbda781f",
+    "ext/SPIRV-Cross": "f11ba9f0b21ba8fc15153d50a2a1ae31ab1cf8f7",
+    "ext/aemu_postoffice": "530b83579ca555b8ed8a01b787207aadb4933dba",
+    "ext/armips": "62adab4ef30da765f5cf22a451eb08a59c54dc8b",
+    "ext/cpu_features": "fd4ffc1632db7b4e763bd28ffa6fc9d761cf3587",
+    "ext/discord-rpc": "963aa9f3e5ce81a4682c6ca3d136cddda614db33",
+    "ext/freetype": "063ed27f481f0bcd3962fd468e1546739d7d285a",
+    "ext/glslang": "50e0708ec3a5c16020c4f845c654b80b8edb80bd",
+    "ext/libadrenotools": "8e71ddf1370719d814fb795666ac747ac9f77149",
+    "ext/libchdr": "47d794151b2b64f6aba60304e6480f4f5a2bc24b",
+    "ext/lua": "7648485f14e8e5ee45e8e39b1eb4d3206dbd405a",
+    "ext/miniupnp": "27d13ca9beeb5541f5fbf11959dced03dac39972",
+    "ext/nanosvg": "478dbb8f7ed11c3d9b20b3986a8ee2283f483ef7",
+    "ext/oboe": "b115f47593969fd67a21e9f63640ffef749b5067",
+    "ext/rapidjson": "73063f5002612c6bf64fe24f851cd5cc0d83eef9",
+    "ext/rcheevos": "eea6461f172d37d36b0d56568f13a505e0a9fd86",
+    "ext/zstd": "916e8e70b33317d469a41ee837e47317807815c8",
+    "frametests": "1e75daa95397a0fded0f9df568688f4202aaa7a0",
+    "libretro/libretro-common": "4ed412f88fedd38750c898f75178b4f7d15274fb",
+    "pspautotests": "1846179d95ce0b8e48e047f1eff57c07fdb1ca42"
+  },
+  "files_sha256": {
+    "LICENSE.TXT": "ff265754cbb2e0d3b674f90a79ef5bbaa1f7f1075aec9f5e241524520e5049fa",
+    ".gitmodules": "03bcaca025f95d7fd4eb6f92d4da3ac1db14ec78faca44dbf452da3999efb8a2",
+    "libretro/libretro.cpp": "9c641ffe096cc2f47772b3cfe36388382f558c9eda59c5e55c50cf1fb2854365"
+  },
+  "ffmpeg_version": "6.1.5",
+  "ffmpeg_sha256": "05fbe9db1f5452a3605bb1d9bf91da9d4bb08162891692e4f172b58c49109412",
+  "libretro_header_sha256": "13e2d6274904b215f980e89ac5220f1b40673e9580cdda11904371de3c635fa3",
+  "nested_gitlinks": {
+    "ext/armips/ext/filesystem": "3f1c185ab414e764c694b8171d1c4d8c5c437517",
+    "ext/freetype/subprojects/dlg": "395ccad2c1e0daae535c4d20bb0a3f2424648e17",
+    "ext/libadrenotools/lib/linkernsbypass": "6b3451824a4cc7a2859f3b2306661987d522c5e6",
+    "ext/rapidjson/thirdparty/gtest": "0a439623f75c029912728d80cb7f1b8b48739ca4",
+    "pspautotests/common/ext/zstd": "e47e674cd09583ff0503f0f6defd6d23d8b718d3"
+  }
+}

@@ -1,0 +1,65 @@
+diff --git a/command.c b/command.c
+index f975d9b..31452ae 100644
+--- a/command.c
++++ b/command.c
+@@ -795,6 +795,13 @@ bool command_banana_duo_menu_open(command_t *cmd, const char *arg)
+ #endif
+ }
+
++static bool banana_kairo98_no_states(void)
++{
++   const char *ready = getenv("BANANA_DUOLITE_KAIRO98_LOWER_READY");
++   const char *core = getenv("BANANA_GAME_CORE");
++   return ready && !strcmp(ready, "1") && core && !strcmp(core, "kairo98");
++}
++
+ void command_banana_menu_iterate(void)
+ {
+    char path[PATH_MAX_LENGTH] = "";
+@@ -805,9 +812,10 @@ void command_banana_menu_iterate(void)
+    banana_menu_pending = 0;
+    if (op == BM_CMD_INFO)
+    {
+-      runloop_get_savestate_path(path, sizeof(path), 0);
++      if (!banana_kairo98_no_states())
++         runloop_get_savestate_path(path, sizeof(path), 0);
+       fprintf(stdout, "BANANA_MENU INFO %d\t%s\n",
+-            config_get_ptr()->bools.savestate_auto_save ? 1 : 0, path);
++            !banana_kairo98_no_states() && config_get_ptr()->bools.savestate_auto_save ? 1 : 0, path);
+       fflush(stdout);
+       return;
+    }
+@@ -839,6 +847,7 @@ void command_banana_menu_iterate(void)
+          break;
+       case BM_CMD_ADVANCED:
+          name = "ADVANCED";
++         if (banana_kairo98_no_states()) {ok=false;break;}
+ #ifdef HAVE_KMS
+          gfx_ctx_drm_banana_menu(false);
+ #endif
+@@ -848,7 +857,7 @@ void command_banana_menu_iterate(void)
+       case BM_CMD_SAVE:
+       case BM_CMD_LOAD:
+          name = op == BM_CMD_SAVE ? "SAVE" : "LOAD";
+-         ok = core_info_current_supports_savestate();
++         ok = !banana_kairo98_no_states() && core_info_current_supports_savestate();
+ #ifdef HAVE_CHEEVOS
+          if (rcheevos_hardcore_active()) ok = false;
+ #endif
+@@ -870,7 +879,7 @@ void command_banana_menu_iterate(void)
+       case BM_CMD_QUIT:
+       case BM_CMD_NOSAVE:
+          name = "QUIT";
+-         if (op == BM_CMD_NOSAVE)
++         if (op == BM_CMD_NOSAVE || banana_kairo98_no_states())
+             config_get_ptr()->bools.savestate_auto_save = false;
+          command_event(CMD_EVENT_QUIT, NULL);
+          break;
+@@ -2360,6 +2369,7 @@ void command_event_remove_current_config(enum override_type type)
+
+ bool command_event_main_state(unsigned cmd)
+ {
++   if (banana_kairo98_no_states()) return false;
+    char msg[128]               = "";
+    char state_path[PATH_MAX_LENGTH] = "";
+    size_t _len                 = 0;

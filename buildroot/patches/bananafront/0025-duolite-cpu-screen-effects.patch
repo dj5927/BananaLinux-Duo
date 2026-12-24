@@ -1,0 +1,201 @@
+diff --git a/src/duo_portrait.h b/src/duo_portrait.h
+index df471f8..e8f5abe 100644
+--- a/src/duo_portrait.h
++++ b/src/duo_portrait.h
+@@ -12,10 +12,22 @@ static inline uint32_t bf_duo_rgb565(uint16_t value)
+     uint32_t r=value>>11, g=(value>>5)&63, b=value&31;
+     return 0xff000000u|((r<<3|r>>2)<<16)|((g<<2|g>>4)<<8)|(b<<3|b>>2);
+ }
+-static inline bool bf_duo_blit270(
++enum bf_duo_effect { BF_DUO_EFFECT_OFF, BF_DUO_EFFECT_LCD, BF_DUO_EFFECT_CRT };
++static inline enum bf_duo_effect bf_duo_effect_name(const char* n)
++{
++    if (!n) return BF_DUO_EFFECT_OFF;
++    if (!strcmp(n,"zfast-lcd")) return BF_DUO_EFFECT_LCD;
++    if (!strcmp(n,"zfast-crt")) return BF_DUO_EFFECT_CRT;
++    return BF_DUO_EFFECT_OFF; // sharp already is the default nearest scanout
++}
++static inline uint32_t bf_duo_dark(uint32_t c)
++{
++    return 0xff000000u | ((c & 0x00fefefeu)>>1);
++}
++static inline bool bf_duo_blit270_effect(
+     uint8_t* dst,size_t dp,int pw,int ph,
+     const uint8_t* src,size_t sp,int sw,int sh,int source_bpp,
+-    int lx,int ly,int lw,int lh)
++    int lx,int ly,int lw,int lh,enum bf_duo_effect effect)
+ {
+     if (!dst||!src||pw<=0||ph<=0||pw>4096||ph>4096||sw<=0||sh<=0||
+         sw>4096||sh>4096||(source_bpp!=2&&source_bpp!=4)||
+@@ -24,7 +36,7 @@ static inline bool bf_duo_blit270(
+         return false;
+     const int x0=ly,y0=ph-lx-lw;
+     size_t src_rows[4096];
+-    uint32_t row[4096];
++    uint32_t row[4096], grid_row[4096];
+     for (int x=0;x<lh;++x)
+         src_rows[x]=(size_t)(((uint64_t)(2*x+1)*sh)/(2*lh))*sp;
+     int previous=-1;
+@@ -35,11 +47,27 @@ static inline bool bf_duo_blit270(
+                 const uint8_t* v=src+src_rows[x]+(size_t)sx*source_bpp;
+                 if(source_bpp==2) { uint16_t p;memcpy(&p,v,2);row[x]=bf_duo_rgb565(p); }
+                 else { memcpy(&row[x],v,4);row[x]|=0xff000000u; }
++                if (effect != BF_DUO_EFFECT_OFF) {
++                    const uint32_t dark=bf_duo_dark(row[x]);
++                    if (effect==BF_DUO_EFFECT_CRT && ((ly+x)&3)==3) row[x]=dark;
++                    if (effect==BF_DUO_EFFECT_LCD) {
++                        if (((ly+x)&3)==3) row[x]=dark;
++                        grid_row[x]=dark;
++                    }
++                }
+             }
+             previous=sx;
+         }
+-        memcpy(dst+(size_t)(y0+y)*dp+(size_t)x0*4,row,(size_t)lh*4);
++        const uint32_t* out=effect==BF_DUO_EFFECT_LCD && ((lx+lw-1-y)&3)==3 ? grid_row : row;
++        memcpy(dst+(size_t)(y0+y)*dp+(size_t)x0*4,out,(size_t)lh*4);
+     }
+     return true;
+ }
++static inline bool bf_duo_blit270(
++    uint8_t* dst,size_t dp,int pw,int ph,
++    const uint8_t* src,size_t sp,int sw,int sh,int source_bpp,
++    int lx,int ly,int lw,int lh)
++{
++    return bf_duo_blit270_effect(dst,dp,pw,ph,src,sp,sw,sh,source_bpp,lx,ly,lw,lh,BF_DUO_EFFECT_OFF);
++}
+ #endif
+diff --git a/src/kms.c b/src/kms.c
+index cf9774e..cacbdfb 100644
+--- a/src/kms.c
++++ b/src/kms.c
+@@ -71,6 +71,8 @@ static struct {
+     buf_t canvas[2];   // the menu: panel-sized XRGB8888, on the primary plane while the menu is open
+     int canvas_shown;
+     bool duo270, duo_probe;
++    enum bf_duo_effect duo_effect;
++    bool duo_effect_dirty;
+     uint8_t* duo_menu;
+     uint32_t* duo_ov_canvas;
+     bool duo_ov_rejected;
+@@ -483,6 +485,15 @@ static uint32_t drm_fmt(int core_fmt)
+ bool bf_video_shader(const char* name)
+ {
+     if (!name || !*name || K.fd < 0 || D.on) return false;
++    if (K.duo270) {
++        K.shader = false; // never enter GLES/GBM on a software portrait lease
++        const enum bf_duo_effect effect=bf_duo_effect_name(name);
++        K.duo_effect_dirty |= effect!=K.duo_effect;
++        K.duo_effect=effect;
++        snprintf(K.shader_name,sizeof K.shader_name,"%s",K.duo_effect==BF_DUO_EFFECT_OFF ? "" : name);
++        bf_log("kms: Duo CPU screen effect: %s",K.shader_name[0] ? K.shader_name : "off/nearest");
++        return K.duo_effect!=BF_DUO_EFFECT_OFF;
++    }
+     shader_fast = 0;  // (its fast twins are DS-specific)
+     // (the shader's environment: the image's folder unless the launcher named one)
+     if (!getenv("DSFLIP_SHADER_DIR")) setenv("DSFLIP_SHADER_DIR", "/usr/lib/superdrastic/shaders", 0);
+@@ -492,8 +503,9 @@ bool bf_video_shader(const char* name)
+     return K.shader;
+ }
+ bool bf_video_wants_xrgb(void) { return false; }  // (the shader imports RGB565 as it is)
+-void bf_video_shader_off(void) { K.shader = false; K.shader_name[0] = 0; }
+-const char* bf_video_shader_name(void) { return K.shader ? K.shader_name : ""; }
++void bf_video_shader_off(void) { K.shader = false; K.duo_effect_dirty |= K.duo_effect!=BF_DUO_EFFECT_OFF; K.duo_effect=BF_DUO_EFFECT_OFF; K.shader_name[0] = 0; }
++const char* bf_video_shader_name(void) { return K.shader || (K.duo270 && K.duo_effect!=BF_DUO_EFFECT_OFF) ? K.shader_name : ""; }
++bool bf_video_cpu_effects(void) { return K.duo270; }
+ void bf_video_set_scale(enum bf_scale s) { K.scale = s; }
+ enum bf_scale bf_video_get_scale(void) { return K.scale; }
+ 
+@@ -504,7 +516,7 @@ static bool ensure_bufs(unsigned w, unsigned h, int core_fmt)
+     static int plane_env = -1;
+     if (plane_env < 0) plane_env = getenv("BANANAFRONT_PLANE_SCALE") && atoi(getenv("BANANAFRONT_PLANE_SCALE"));
+     // (core-sized buffers for the shader's input, or the plane's scaler when asked for; else panel-sized, CPU-scaled)
+-    const bool want_hw = !D.on && (K.shader || plane_env);
++    const bool want_hw = !K.duo270 && !D.on && (K.shader || plane_env);
+     if (K.b[0].fb && K.b[0].fmt == f &&
+         ((K.hw && want_hw && K.b[0].w >= w && K.b[0].h >= h) || (!K.hw && !want_hw && K.core_fmt == core_fmt)))
+         return true;
+@@ -595,8 +607,8 @@ static void cpu_scale(buf_t* b)
+     if (K.duo270) {
+         if (b->lx!=x || b->ly!=y || b->lw!=w || b->lh!=h) memset(b->map,0,b->size);
+         const int source_bpp=K.core_fmt==RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
+-        if (bf_duo_blit270(b->map,b->pitch,b->w,b->h,K.cpu_src,K.cpu_pitch,
+-                            K.src_w,K.src_h,source_bpp,x,y,w,h)) {
++        if (bf_duo_blit270_effect(b->map,b->pitch,b->w,b->h,K.cpu_src,K.cpu_pitch,
++                            K.src_w,K.src_h,source_bpp,x,y,w,h,K.duo_effect)) {
+             b->lx=x; b->ly=y; b->lw=w; b->lh=h;
+         }
+         return;
+@@ -739,6 +751,13 @@ bool bf_video_commit(bool dupe)
+     if (K.fd < 0 || K.pending >= 0) return false;
+     int k = dupe ? K.shown : K.drawing;
+     if (k < 0) return false;
++    // A paused/static core can repeat forever: rebuild the effect in a
++    // free buffer from retained source, never mutate the shown surface.
++    if (dupe && K.duo270 && K.duo_effect_dirty && K.cpu_src) {
++        k=0;
++        while (k==K.shown || k==K.pending) k++;
++        dupe=false;
++    }
+     if (D.on && !draw_dual(k,dupe)) {
+         D.on = false;
+         bf_log("kms: FBNeo dual buffer allocation failed; keeping the top panel");
+@@ -823,6 +842,7 @@ bool bf_video_commit(bool dupe)
+         return false;
+     }
+     K.need_modeset = false;
++    if (K.duo270) K.duo_effect_dirty=false;
+     if (D.on) { D.need_modeset = false; D.events = 3; }
+     K.pending = k;
+     K.drawing = -1;
+diff --git a/src/menu_host.c b/src/menu_host.c
+index 10d238c..4da29a8 100644
+--- a/src/menu_host.c
++++ b/src/menu_host.c
+@@ -225,6 +225,7 @@ static void sound_play(void* ctx, int id)
+ // keeps the default)
+ static const char* SH_NAME[] = { "", "zfast-lcd", "zfast-crt", "sharp-bilinear" };
+ static const char* SH_LABEL[] = { "Off", "Fast LCD", "Fast CRT", "Sharp pixels" };
++static const char* DUO_EFFECT_LABEL[] = { "Off (nearest)", "LCD grid (CPU)", "CRT scanlines (CPU)" };
+ static const char* SC_LABEL[] = { "Keep the shape", "Whole numbers", "Fill the screen" };
+ extern bool bf_arcade_picture_enabled(void);
+ extern int bf_arcade_picture_get(void);
+@@ -267,12 +268,12 @@ static const char* opt_label(void* ctx, int i)
+     if (border_row(i)) return "Screen border";
+     return i == 2 ? "Display mode" : i == 0 ? "Shader" : "Picture size";
+ }
+-static int opt_values(void* ctx, int i) { (void)ctx; return border_row(i) ? border_count : i == 0 ? 4 : 3; }
++static int opt_values(void* ctx, int i) { (void)ctx; return border_row(i) ? border_count : i == 0 ? (bf_video_cpu_effects() ? 3 : 4) : 3; }
+ static const char* opt_value_name(void* ctx, int i, int v)
+ {
+     (void)ctx;
+     if (border_row(i)) return BORDER_LABEL[border_entries[v % border_count]];
+-    return i == 2 ? PIC_LABEL[v % 3] : i == 0 ? SH_LABEL[v & 3] : SC_LABEL[v % 3];
++    return i == 2 ? PIC_LABEL[v % 3] : i == 0 ? (bf_video_cpu_effects() ? DUO_EFFECT_LABEL[v % 3] : SH_LABEL[v & 3]) : SC_LABEL[v % 3];
+ }
+ static int opt_get(void* ctx, int i)
+ {
+diff --git a/src/video.h b/src/video.h
+index 66a9630..f21d515 100644
+--- a/src/video.h
++++ b/src/video.h
+@@ -37,6 +37,7 @@ void bf_video_canvas_show(int k);
+ void bf_video_canvas_done(void);  // the game's picture back
+ bool bf_video_shader(const char* name);  // a GPU shader pass (shader.c); false: unavailable
+ bool bf_video_wants_xrgb(void);
++bool bf_video_cpu_effects(void);
+ void bf_video_shader_off(void);
+ const char* bf_video_shader_name(void);  // "" for none
+ void bf_video_set_scale(enum bf_scale s);
+diff --git a/src/video_null.c b/src/video_null.c
+index e827119..38882f7 100644
+--- a/src/video_null.c
++++ b/src/video_null.c
+@@ -114,6 +114,7 @@ uint32_t* bf_video_overlay(int rows, int* pitch, int* w) { (void)rows; (void)pit
+ void bf_video_overlay_show(bool on) { (void)on; }
+ bool bf_video_has_overlay(void) { return false; }
+ void bf_video_fixed_rect(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
++bool bf_video_cpu_effects(void) { return false; }
+ void bf_video_shader_off(void) {}
+ const char* bf_video_shader_name(void) { return ""; }
+ static enum bf_scale sc;

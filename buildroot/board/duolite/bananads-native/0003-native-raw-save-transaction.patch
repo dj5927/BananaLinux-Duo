@@ -1,0 +1,154 @@
+diff --git a/bananads/src/emu.cpp b/bananads/src/emu.cpp
+index 0d2ddef..b0e1c40 100644
+--- a/bananads/src/emu.cpp
++++ b/bananads/src/emu.cpp
+@@ -751,7 +751,7 @@ bool Emu::load_rom(const std::string& path) {
+ 
+     std::vector<uint8_t> sav;
+     NDSCart::NDSCartArgs cart_args;
+-    const RawRead raw = read_raw_save(save_path_, sav);
++    const RawRead raw = save_tx_.begin(save_path_, inherited_nds_lock(), sav);
+     if (raw == RawRead::rejected) {
+         Log(LogLevel::Error, "[emu] cannot safely read raw save %s; keep existing data\n", save_path_.c_str());
+         if (romdata && rom_unmap(romdata.get())) (void)romdata.release();
+@@ -774,7 +774,8 @@ bool Emu::load_rom(const std::string& path) {
+         return false;
+     }
+ 
+-    if (!exact_raw_size(raw, sav.size(), cart->GetSaveMemoryLength())) {
++    if (!exact_raw_size(raw, sav.size(), cart->GetSaveMemoryLength()) ||
++        (cart->GetSaveMemoryLength() && !save_tx_.arm(cart->GetSaveMemoryLength()))) {
+         Log(LogLevel::Error, "[emu] raw save size differs from the cartridge chip; keep existing data\n");
+         return false;
+     }
+@@ -1621,7 +1622,13 @@ int Emu::audio(int16_t* stereo, int max_frames) {
+ }
+ 
+ void Emu::write_save(const uint8_t* data, uint32_t len, uint32_t off, uint32_t n) {
++    if (save_error_.load()) return;  // retain failed transaction evidence, never overwrite again
+     if (hidden_) return;  // a frame run ahead (run_ahead): undone, and written again when it runs for real
++    if (!save_tx_.accepts(len) || !data) {
++        save_error_.store(true);
++        Log(LogLevel::Error, "[emu] raw write does not match admitted chip; stop without replacing save\n");
++        return;
++    }
+     // The game writes its save in many small pieces; it goes to disk a second after the last one. Only the piece
+     // that changed is copied (#33): copying the whole save at every page cost Nintendogs' 256 KB save a 256 KB copy
+     // per page written, frames of the emulator's thread over a whole save
+@@ -1637,6 +1644,13 @@ void Emu::write_save(const uint8_t* data, uint32_t len, uint32_t off, uint32_t n
+     save_dirty_us_ = now_us();
+ }
+ 
++bool Emu::save_commit(const uint8_t* data, size_t len) {
++    if (save_error_.load()) return false;
++    if (save_tx_.commit(data,len)) return true;
++    save_error_.store(true);
++    Log(LogLevel::Error, "[emu] canonical save transaction failed at %s: %s; recovery retained, quit without overwriting\n", save_tx_.phase, strerror(errno));
++    return false;
++}
+ void Emu::save_writer() {
+     for (;;) {
+         std::vector<uint8_t> buf;
+@@ -1648,7 +1662,7 @@ void Emu::save_writer() {
+             save_have_ = false;
+         }
+         const uint64_t t0 = now_us();
+-        if (write_file_atomic(save_path_, buf.data(), buf.size()))
++        if (save_commit(buf.data(), buf.size()))
+             Log(LogLevel::Info, "[emu] saved %s (%.0f ms, beside the game)\n", save_path_.c_str(), (now_us() - t0) / 1000.0);
+         else
+             Log(LogLevel::Error, "[emu] couldn't write %s: %s\n", save_path_.c_str(), strerror(errno));
+@@ -1668,7 +1682,7 @@ void Emu::flush_save(bool now) {
+             save_thr_.join();
+         }
+         if (!save_dirty_us_) return;
+-        if (write_file_atomic(save_path_, save_copy_.get(), save_len_))
++        if (save_commit(save_copy_.get(), save_len_))
+             Log(LogLevel::Info, "[emu] saved %s\n", save_path_.c_str());
+         else
+             Log(LogLevel::Error, "[emu] couldn't write %s: %s\n", save_path_.c_str(), strerror(errno));
+@@ -1702,6 +1716,7 @@ std::string Emu::state_path(int slot) const {
+ }
+ 
+ bool Emu::save_state(int slot) {
++    if (save_failed()) return false;
+     Savestate st;
+     if (st.Error) return false;
+     nds_->DoSavestate(&st);
+diff --git a/bananads/src/emu.h b/bananads/src/emu.h
+index 01f2208..daa84dd 100644
+--- a/bananads/src/emu.h
++++ b/bananads/src/emu.h
+@@ -15,6 +15,7 @@
+ #include "Args.h"
+ #include "NDSCart/CartCommon.h"
+ #include "config.h"
++#include "duolite-save-transaction.h"
+ #include "mic.h"
+ #include "prof.h"
+ 
+@@ -50,6 +51,8 @@ public:
+     ~Emu();
+     // the quit's part of the destructor: the save written out, the console stopped (once; the destructor's too)
+     void shutdown();
++    bool save_failed() const { return save_error_.load(); }
++    void finish_raw_save() { flush_save(true); } // only after emulation thread has joined
+ 
+     bool load_rom(const std::string& path);  // also loads its save; false with a logged reason
+     bool is_dsi() const { return dsi_; }  // the game runs on a DSi (console = auto picks it for DSi-only games)
+@@ -139,7 +142,7 @@ public:
+     void write_save(const uint8_t* data, uint32_t len, uint32_t off, uint32_t n);
+     melonDS::Net* net() { return net_.get(); }
+     void stop_requested() { stop_ = true; }
+-    bool stopped() const { return stop_; }
++    bool stopped() const { return stop_ || save_failed(); }
+ 
+     static Emu* from(void* userdata) { return static_cast<Emu*>(userdata); }
+ 
+@@ -186,6 +189,9 @@ private:
+     bool local_ = false;
+     int scale_ = 1;
+     melonDS::BananaRenderer* banana_ = nullptr;  // the renderer, when it's the Banana 2D engine's
++    RawTx save_tx_;
++    std::atomic<bool> save_error_{false};
++    bool save_commit(const uint8_t*, size_t);
+     std::unique_ptr<uint8_t[]> save_copy_;
+     uint32_t save_len_ = 0;
+     uint64_t save_dirty_us_ = 0;  // when the game last wrote its save; 0 = written out
+diff --git a/bananads/src/frontend_kms.cpp b/bananads/src/frontend_kms.cpp
+index 33cbb2c..4cb16e3 100644
+--- a/bananads/src/frontend_kms.cpp
++++ b/bananads/src/frontend_kms.cpp
+@@ -2889,6 +2889,10 @@ int run_kms(Emu& emu, const Config& cfg) {
+     Log(LogLevel::Info, "[kms] %s: %ld frames shown, %ld dropped\n", signalled ? "asked to quit" : "quit",
+         dp.shown.load(), dp.dropped.load());
+ 
++    // No resume snapshot before the final raw save is durable. The emulator
++    // thread is joined, so the asynchronous writer can finish permanently.
++    emu.finish_raw_save();
++    if (emu.save_failed()) Log(LogLevel::Error, "[kms] raw save failed; resume state not written\n");
+     // the resume state at the top clock (a save at 2x takes a visible moment at a low one), then the rest
+     if (g_save || (cfg.flag("resume.on_quit", true) && !g_nosave)) {
+         cpugov_boost(5000);
+diff --git a/bananads/src/main.cpp b/bananads/src/main.cpp
+index 4da95e0..0829eb8 100644
+--- a/bananads/src/main.cpp
++++ b/bananads/src/main.cpp
+@@ -135,6 +135,7 @@ int main(int argc, char** argv) {
+             start_mark("quit: frontend returned");
+             if (cfg.flag("quit.fast", false)) {
+                 emu.shutdown();
++                if (emu.save_failed()) code = 3;
+                 start_mark("quit: fast exit");
+                 if (FILE* f = g_log) {
+                     g_log = nullptr;
+@@ -148,7 +149,8 @@ int main(int argc, char** argv) {
+             Log(LogLevel::Error, "frontend \"%s\" isn't in this build\n", fe.c_str());
+             code = 2;
+         }
+-        return code;
++        emu.shutdown();
++        return emu.save_failed() ? 3 : code;
+     }();
+     start_mark("quit: emulator gone");
+     // (a log line after this, from anything still running at exit, goes nowhere rather than into the closed FILE)

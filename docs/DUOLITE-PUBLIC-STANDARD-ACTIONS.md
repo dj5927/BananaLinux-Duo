@@ -1,0 +1,71 @@
+# Standard public Actions: incomplete owner-clean root only
+
+This workflow belongs **only** in a newly reviewed, separate public source
+repository, not in a private repository or a fork. It is manual on trusted main,
+uses the standard Ubuntu runner and **does not** upload any artifact, source
+archive, root filesystem, kernel, firmware, cache, legal bundle or OTA. No
+private Git references, credentials, caches or run receipts are needed. It
+preserves the existing public owner-clean generator (including its ban on
+workflow and OTA directories in the materialized build input).
+
+The current source candidate is deliberately **not ready to build by this
+workflow**: its source hash and rights closure remain incomplete and its
+public seed disables enforced download hashes. No lock or rights approval
+is supplied. A future reviewed patch must change the actual public seed to
+BR2_DOWNLOAD_FORCE_CHECK_HASHES=y, update the omission manifest's exact seed
+digest, and verify the actual resolved owner-clean configuration. Do not
+override the generator or force option from a workflow command line.
+
+Required checked-in lock: tools/duolite/public-build-lock.json
+(schema duolite-public-build-lock-v1). It must contain:
+
+- scope: public-source-and-owner-clean-rootfs-build-only
+- repository: exact new public owner/repository
+- buildroot_commit: 679b9ead7620bbf193620d1ebf56f53c1764d37a
+- source_inventory_sha256 and source_entry_count: canonical JSON array of
+  [path, Git mode, SHA256(blob bytes)] for every Git blob sorted by path except
+  the lock itself and the sole public workflow; includes the rights document
+  and all materialized source/notice inputs. Canonical JSON is UTF-8,
+  sorted keys, compact separators and ASCII escapes. No changes without review.
+- workflow_sha256: SHA256 of the exact public workflow Git blob
+- download_graph_sha256, package_count, download_count: canonical graph of
+  actual resolved Buildroot show-info (normalized local sources; exact external
+  URI lists, source SHA256 declarations, package versions, licenses, license
+  files, redistributable flags and dependencies), using the gate's exact schema.
+  Download count counts distinct remote download directory/file keys. Local
+  UI/daemon input is covered by immutable Git inventory, not a remote archive.
+- rights_sha256 and rights_status: reviewed, with exact immutable SHA256 of
+  docs/DUOLITE-PUBLIC-SOURCE-RIGHTS.json. Required document schema
+  duolite-public-rights-v1; scope identical; source_review and
+  omitted_payloads_review must both be reviewed; source_notices must list
+  reviewed in-tree notice files. The packages object must cover every
+  resolved package by name, with status reviewed, an actual basis and
+  obligations explanation for each (including metadata-only entries).
+- legal_warnings_sha256: SHA256 of canonical JSON with readme/log keys,
+  each value the sorted full WARNING: lines (including repeated lines) of
+  actual legal-info README and log from independently reviewed source.
+  Any technical limitations must be explicitly covered by the rights record.
+- rootfs_only: true
+
+These fields are a human-reviewed provenance and rights record, not an
+automated legal opinion. Before approving a lock, review every source/asset,
+license, corresponding-source and notice obligation. Do not manufacture
+review status merely to pass CI. Any changed tree, source plan, license or
+workflow requires an updated review; package graph and all external archives
+are checked again on a cold runner. The actual legal-info output also needs
+independent human review; successful generation alone does not confer
+redistribution rights. The workflow additionally refuses any legal-info warning set that differs
+from the independently reviewed exact set; common technical limitations are
+not silently waived.
+
+Only rootfs-squashfs is built, offline after exact cold downloads. A standard
+runner may refuse insufficient disk or namespace isolation (80 GiB is a
+conservative cold-build capacity, not a measured requirement or a claim that
+a free runner provides it). There is no unsafe fallback to a cached or online
+compile. Kernel components can arise as dependencies, but are never staged
+for publication. Only an incomplete-root marker and compressed firmware
+absence are checked; no byte of the result is uploaded.
+
+The current reviewed source seed asks for 14 candidate cores, including a separate source-only Kairo98 repack. It is not the private development firmware and cannot reproduce that image as-is. Final source-rights, generator, download and build locks remain pending. Neither a successful
+cold compile nor a public Actions result proves boot, hardware, save migration,
+display, input, sound, or any authorization for OTA.

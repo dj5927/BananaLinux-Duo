@@ -1,0 +1,8 @@
+From: BananaOS candidate
+Subject: [PATCH] Honor explicit Vulkan config for KMS GL libretro
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -103,1 +103,1 @@
+-if(ANDROID OR WIN32 OR (UNIX AND NOT ARM_NO_VULKAN))
++if(NOT DEFINED VULKAN AND (ANDROID OR WIN32 OR (UNIX AND NOT ARM_NO_VULKAN)))

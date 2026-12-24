@@ -1,0 +1,5 @@
+#!/bin/sh
+# Per-volume ROM inbox; persistent Azahar paths are resolved after mounts.
+set -eu
+d=${1:?media root required}
+mkdir -p "$d/roms/3ds/updata_dlc"

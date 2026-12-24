@@ -1,0 +1,18 @@
+# BananaOS native libretro settings v95
+
+Game-list X retains existing rows and adds game-specific settings for libretro engines. Other systems > Emulators exposes the same native page for platform/core defaults. Standalone DuckStation and official PICO-8 keep their existing settings. No RetroArch menu is started.
+
+The six tabs cover picture, sound, controls, startup, installed-core options, and reset. Core categories/values come from the installed library (V0/V1/V2 and localized variants). Older FCEUmm/FBNeo require a private synthetic/empty content metadata load; no user game is loaded and no frame is executed. Metadata runs in a time-limited child and is cached by core build/language.
+
+Defaults use /data/banana/ra-settings/defaults/<system>/<core>.json; game overrides use the normalized full ROM path hash under games/<system>/<core>/. Explicit game values win over defaults. Existing platform frontend defaults remain synchronized. Unedited scopes keep the original launch path. Launch overlays are private /run files; manual cfg/opt/rmp and save files remain intact. A failed multi-file default edit restores prior contents.
+
+Validation: installed option catalogs from 21 ARM64 cores; backend behavior and real-launcher integration; native UI on host and ARM64 at 640x480 and 1024x768. Only the emulator/hardware boundary is stubbed in launcher integration. Physical handheld gameplay is not part of automated validation. Package validation covers exact v94 updater apply/switch on both slots and boards, compressed root hashes, userdata preservation, and ARM loader.
+
+Rollback: v94 full OTA and baseline sources are retained. This release includes a reverse source patch and baseline-root-files.tar.gz for the changed preexisting root files. To publish a forward rollback, restore those six files from the chosen board baseline, omit the three new helper/build-info files, set a higher version, and repack through the existing OTA pipeline. Existing native profiles can remain in /data; v94 launchers ignore them. The v94 3DS runtime, DLC helper, DSCore, kernel/DTBs, and RPG addon are unchanged.
+
+[88%] Implementation and final native builds validated. Preparing v95 OTA from exact v94 assets; publication/live checks remain.
+
+
+[100%] 2026-12-02 BananaOS v0.5.3.6.95 OTA completed. https://github.com/dj5927/BananaLinux/releases/tag/v0.5.3.6.95
+Source 1be654511ccdd750b0228fac038a891149148c5b; OTA feed commit 191f25122c0c40461e9c58985a9542ed70cc5138. Existing X menu retained, appended native game settings; emulator defaults share native core/frontend categories. Game overrides/default inheritance, per-system/core scope, full-path game identity, reset and atomic rollback implemented. 21 ARM64 core catalogs, 12 behavioral tests, real launchers, host and ARM64 native UI at both sizes passed. Both boards: actual v94 updater apply/switch on slots a/b, compressed root hashes and userdata preservation passed. Public v95 downloads through actual v94 updater matched size/SHA256 on both boards; v95 reports current. Stable v83 retained, v95 test channel. Kernel/DTBs, RPG addon and all nonlisted root files (3DS/DLC/DSCore included) equal v94. User data not shipped. Baseline v94 root files, full source archive and reverse patch retained for selective forward rollback. Physical device gameplay remains user testing.
+Deployment recovery: GitHub release list briefly omitted the just-created draft before any asset upload. Confirmed existing draft 466196056 and changed publisher to cache release ID with a bounded visibility retry, then resumed it without creating a duplicate. Runtime source/build commit remains unchanged.

@@ -1,0 +1,75 @@
+From: Codex <noreply@openai.com> (adapted from 75082d42dae3904f8335be9c1d5361359cce4e85)
+Subject: [PATCH] audio: only Duo Lite uses interruptible ALSA playback/refill
+
+--- a/src/audio/alsa/SDL_alsa_audio.c
++++ b/src/audio/alsa/SDL_alsa_audio.c
+@@ -23,8 +23,12 @@
+ #ifdef SDL_AUDIO_DRIVER_ALSA
+ 
+ #ifndef SDL_ALSA_NON_BLOCKING
++#ifdef SDL_BANANA_DUOLITE
++#define SDL_ALSA_NON_BLOCKING 1
++#else
+ #define SDL_ALSA_NON_BLOCKING 0
+ #endif
++#endif
+ 
+ /* without the thread, you will detect devices on startup, but will not get futher hotplug events. But that might be okay. */
+ #ifndef SDL_ALSA_HOTPLUG_THREAD
+@@ -247,6 +251,24 @@
+     while (SDL_AtomicGet(&this->enabled)) {
+         const snd_pcm_sframes_t rc = ALSA_snd_pcm_avail(this->hidden->pcm_handle);
+         if ((rc < 0) && (rc != -EAGAIN)) {
++#ifdef SDL_BANANA_DUOLITE
++            /* An underrun during startup is recoverable, just as in
++               PlayDevice. Keep the device connected after preparing it. */
++            const int status = ALSA_snd_pcm_recover(this->hidden->pcm_handle, rc, 0);
++            if (status < 0) {
++                SDL_LogError(SDL_LOG_CATEGORY_AUDIO,
++                             "ALSA snd_pcm_avail failed (unrecoverable): %s\n",
++                             ALSA_snd_strerror(status));
++                SDL_OpenedAudioDeviceDisconnected(this);
++                return;
++            }
++            continue;
++        } else if (rc < needed) {
++            /* Hardware periods can be only 10 ms. Sleeping a full period
++               here repeatedly misses the refill deadline on a two-period
++               PCM. Poll briefly while retaining the shutdown check. */
++            SDL_Delay(1);
++#else
+             /* Hmm, not much we can do - abort */
+             fprintf(stderr, "ALSA snd_pcm_avail failed (unrecoverable): %s\n",
+                     ALSA_snd_strerror(rc));
+@@ -255,6 +277,7 @@
+         } else if (rc < needed) {
+             const Uint32 delay = ((needed - (SDL_max(rc, 0))) * 1000) / this->spec.freq;
+             SDL_Delay(SDL_max(delay, 10));
++#endif
+         } else {
+             break; /* ready to go! */
+         }
+@@ -550,7 +573,11 @@
+     }
+ 
+     /* Need to at least double buffer */
++#ifdef SDL_BANANA_DUOLITE
++    periods = this->iscapture ? 2 : 3;
++#else
+     periods = 2;
++#endif
+     status = ALSA_snd_pcm_hw_params_set_periods_min(
+         this->hidden->pcm_handle, hwparams, &periods, NULL);
+     if (status < 0) {
+@@ -735,7 +762,11 @@
+         return SDL_SetError("Couldn't set minimum available samples: %s", ALSA_snd_strerror(status));
+     }
+     status =
++#ifdef SDL_BANANA_DUOLITE
++        ALSA_snd_pcm_sw_params_set_start_threshold(pcm_handle, swparams, iscapture ? 1 : this->spec.samples * 2);
++#else
+         ALSA_snd_pcm_sw_params_set_start_threshold(pcm_handle, swparams, 1);
++#endif
+     if (status < 0) {
+         return SDL_SetError("ALSA: Couldn't set start threshold: %s", ALSA_snd_strerror(status));
+     }

@@ -1,0 +1,132 @@
+diff --git a/src/menu.c b/src/menu.c
+index 4e19eee..4d45fe3 100644
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -412,6 +412,11 @@ static uint16_t *read_pic(const char *path, int *rows) {
+     return out;
+ }
+ static void scan_slots(int pics) {
++    if (H.no_states) {
++        for (int n=0;n<NSLOT;n++) { free(SL[n].pic); memset(&SL[n],0,sizeof SL[n]); }
++        undo_ok=0;last_slot=-1;
++        return;
++    }
+     for (int n = 0; n < NSLOT; n++) {
+         char p[700]; slot_path(n, p, sizeof p); struct stat st;
+         int used = !stat(p, &st) && st.st_size > 0;
+@@ -768,6 +773,7 @@ static void draw_top(void) {
+         text_raw(c, &F_MED, v, L, y, S(22), C_LIGHT, 0, 0);
+         text(c, &F_REG, "THIS SESSION", L, y + S(28), S(13), C_TEALTXT, 0, 0);
+         int nb = newest_slot(), cx = L + S(200);
++        if (!H.no_states) {
+         if (nb >= 0) {
+             snprintf(v, sizeof v, "Slot %d", nb + 1); text(c, &F_MED, v, cx, y, S(22), C_LIGHT, 0, 0);
+             char w[48]; when_text(SL[nb].mt, w, sizeof w);
+@@ -777,6 +783,7 @@ static void draw_top(void) {
+             text(c, &F_MED, "None yet", cx, y, S(22), C_LIGHT, 0, 0);
+             text(c, &F_REG, "LAST SAVE", cx, y + S(28), S(13), C_TEALTXT, 0, 0);
+         }
++        }
+         y += S(56);
+         /* without achievements: BananaDS's buttons, so they are found */
+         if (!ra_has) {
+@@ -787,10 +794,12 @@ static void draw_top(void) {
+             static const char *const keys[][2] = { { "F / L3", "this menu" }, { "F + R", "save to slot 1" },
+                                                    { "F + L", "load slot 1" }, { "F + START", "save your spot and quit" } };
+             for (int i = 0; i < 4 && y + S(24) <= y1 - S(12); i++, y += S(30)) {
++                if (H.no_states && (i==1 || i==2)) continue;
++                const char* action = H.no_states && i==3 ? "quit game" : keys[i][1];
+                 float kw = text_w(&F_MED, keys[i][0], S(15), 99) + S(14);
+                 rrect(c, L, y - S(3), L + (int)kw, y + S(21), S(4), C_LIGHT, 1.0f);
+                 text(c, &F_MED, keys[i][0], L + S(7), y, S(15), C_DARK, 0, 0);
+-                text(c, &F_REG, keys[i][1], L + S(132), y + S(1), S(16), C_LIGHT, cw - S(132), 0);
++                text(c, &F_REG, action, L + S(132), y + S(1), S(16), C_LIGHT, cw - S(132), 0);
+             }
+         }
+         /* RetroAchievements: progress, then the latest unlocks with their badges */
+@@ -912,8 +921,11 @@ static void draw_compact_pc98_main(canvas *c) {
+     draw_header(c, duo && !strcmp(duo, "1") ? "Game settings" : "PC-98", sub, 0);
+     box(c, x0, S(62), x0+S(146), S(96), S(6), bw, C_LIGHT, C_BLUE);
+     text(c, &F_MED, "Paused", x0+S(73), S(71), S(16), C_ONSEL, S(124), 1);
++    memset(R_TILE,0,sizeof R_TILE);
++    int row=0;
+     for (int i = 0; i < 6; ++i) {
+-        const int y = S(106 + 34*i), h = S(31), selected = i == sel_main;
++        if (H.no_states && (i==1 || i==2)) continue;
++        const int y = S(106 + 34*row++), h = S(31), selected = i == sel_main;
+         const uint32_t fg = selected ? C_ONSEL : i == 5 ? C_REDL : C_LIGHT;
+         R_TILE[i] = (rect){ x0, y, x1, y+h };
+         box(c, x0, y, x1, y+h, S(6), bw, selected ? C_LIGHT : C_BORDER, selected ? C_BLUE : C_PANEL);
+@@ -1221,6 +1233,7 @@ static void busy(const char *msg) {
+     snprintf(busy_msg, sizeof busy_msg, "%s", msg); scr = SC_BUSY; dirty_bot = 1; redraw();
+ }
+ static void do_save(int n) {
++    if (H.no_states) return;
+     char m[64]; snprintf(m, sizeof m, "Saving to slot %d", n + 1);
+     busy(m);
+     if (H.save(H.ctx, n + 1) == 0) last_slot = n;
+@@ -1228,6 +1241,7 @@ static void do_save(int n) {
+     play(SND_SELECT); close_menu();
+ }
+ static void do_load(int n) {
++    if (H.no_states) return;
+     busy(n < 0 ? "Undoing the load" : "Loading");
+     int ok;
+     if (n < 0) ok = H.load(H.ctx, BM_UNDO_SLOT) == 0;
+@@ -1250,6 +1264,7 @@ static void activate(void) {
+         switch (sel_main) {
+         case 0: play(SND_BACK); close_menu(); break;
+         case 1: case 2: {
++            if (H.no_states) break;
+             scan_slots(1);
+             int nb = newest_slot();
+             scr = sel_main == 1 ? SC_SAVE : SC_LOAD;
+@@ -1324,7 +1339,8 @@ static void nav(int dx, int dy) {
+     int moved = 0;
+     if (scr == SC_MAIN && H.compact_pc98_pause) {
+         if (dx && sel_main == MAIN_BRI) { adjust_main_bri(dx); return; }
+-        const int n = sel_main + dy;
++        int n = sel_main + dy;
++        if (H.no_states && (n==1 || n==2)) n=dy>0?3:0;
+         if (dy && n >= 0 && n <= MAIN_BRI) { sel_main = n; moved = 1; }
+     } else if (scr == SC_MAIN) {
+         if (sel_main == MAIN_BRI) {               /* the Brightness row: left / right change it, up is the tiles */
+@@ -1363,7 +1379,7 @@ static void tap(int px, int py) {               /* a touch-down on the bottom pa
+     if (in_rect(R_FOOT_R, px, py)) { activate(); return; }
+     if (scr == SC_LOAD && undo_ok && in_rect(R_UNDO, px, py)) { do_load(-1); return; }
+     if (scr == SC_MAIN) {
+-        for (int i = 0; i < 6; i++) if (in_rect(R_TILE[i], px, py)) { sel_main = i; dirty_bot = 1; activate(); return; }
++        for (int i = 0; i < 6; i++) if ((!H.no_states || (i!=1 && i!=2)) && in_rect(R_TILE[i], px, py)) { sel_main = i; dirty_bot = 1; activate(); return; }
+         if (in_rect(R_KEYS, px, py)) { keys_open(); return; }
+         if (in_rect(R_MBRI, px, py)) {
+             if (sel_main != MAIN_BRI) { if (sel_main >= 3) main_col = sel_main - 3; sel_main = MAIN_BRI; }
+@@ -1417,7 +1433,7 @@ static void handle(const bmenu_ev *e) {
+     else if (b == BM_L && scr == SC_CHEAT) nav(-1, 0); else if (b == BM_R && scr == SC_CHEAT) nav(1, 0);
+ }
+
+-void bmenu_init(const bmenu_host *h) { H = *h; }
++void bmenu_init(const bmenu_host *h) { H = *h; if (H.no_states) {H.resume_on=0;H.compact_pc98_pause=1;} }
+ void bmenu_session_start(void) {
+     session_t0 = now_ms();
+     memset(&menu_hud,0,sizeof menu_hud);
+@@ -1442,7 +1458,7 @@ int bmenu_run(int start) {
+     grab_background();
+     dirty_top = dirty_bot = 1;
+     play(SND_SELECT);
+-    if (start) { sel_main = start == 1 ? 1 : start == 2 ? 2 : start == 3 ? 3 : 5; activate(); }
++    if (start && (!H.no_states || (start!=1 && start!=2))) { sel_main = start == 1 ? 1 : start == 2 ? 2 : start == 3 ? 3 : 5; activate(); }
+     long long clock_t0 = now_ms();
+     { bmenu_ev e; while (H.poll(H.ctx, &e)) {} }   /* the press that opened it */
+     while (open_) {
+diff --git a/src/menu.h b/src/menu.h
+index fd0f4c3..dc2a23a 100644
+--- a/src/menu.h
++++ b/src/menu.h
+@@ -64,6 +64,7 @@ typedef struct {
+     const char* (*cheat_name)(void* ctx, int i);
+     int (*cheat_get)(void* ctx, int i);
+     void (*cheat_set)(void* ctx, int i, int on);
++    int no_states; /* explicitly set only by a qualified non-serializing host */
+ } bmenu_host;
+
+ void bmenu_init(const bmenu_host* host);  // once, before the first bmenu_run

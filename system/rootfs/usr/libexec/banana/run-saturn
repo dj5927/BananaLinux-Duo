@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+[ "$#" = 1 ] || exit 2
+export LANG=C.UTF-8 LC_CTYPE=C.UTF-8
+if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
+    # A source-only candidate is not an installed/qualified runtime.
+    # Only the exact future private receipt and native top owner may
+    # enter the existing BananaOS standalone supervisor.
+    [ "$(cat /etc/banana/update-family 2>/dev/null)" = duolite-rgds-v1 ] &&
+    [ ! -L /etc/banana/duolite-pirry-owner-qualified ] &&
+    [ "$(cat /etc/banana/duolite-pirry-owner-qualified 2>/dev/null)" = pirry-4b7b7721-lite-owner-v1 ] &&
+    [ ! -L /etc/banana/duolite-pirry-sdl-qualified ] &&
+    [ "$(cat /etc/banana/duolite-pirry-sdl-qualified 2>/dev/null)" = pirry-sdl2-native-lease-v1 ] &&
+    [ -f /usr/lib/banana/duolite-pirry-sdl/libSDL2-2.0.so.0 ] &&
+    [ -x /usr/bin/bananafront ] || {
+        echo 'Saturn Lite: native package/Adreno owner not qualified' >&2; exit 69;
+    }
+    . /usr/libexec/banana/duolite-launch-hardware
+    duo_top_lease && [ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+        [ "${BANANA_TOUCH:-}" = 4c80000.i2c ] && [ "${BANANA_TOUCH_TOP:-}" = 4a88000.i2c ] || exit 69
+    unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST
+    BANANAFRONT_DUOLITE_PORTRAIT=1 /usr/bin/bananafront --duo-display-probe >&2 || exit 69
+    export BANANA_SATURN_LITE_NATIVE=1
+else
+    unset BANANA_SATURN_LITE_NATIVE
+fi
+[ -x /usr/lib/banana/saturn/yabasanshiro ] || { echo "Saturn SA runtime unavailable" >&2; exit 127; }
+exec /usr/bin/python3 /usr/libexec/banana/saturn-supervisor.py "$1"

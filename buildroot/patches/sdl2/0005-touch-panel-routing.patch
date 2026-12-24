@@ -1,0 +1,63 @@
+From: BananaOS Duo Lite port (adapted from 75082d42dae3904f8335be9c1d5361359cce4e85)
+Subject: [PATCH] SDL touch: isolate the top touchscreen from the lower screen
+
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -362,14 +362,32 @@
+     return 0;
+ }
+ 
+-/* a touch on the bottom panel's touchscreen (0..1 over it) as a place in the window (0..1 over the window) */
+-void BP_MapTouch(float *x, float *y)
++/* Translate touch coordinates without exposing the lower panel to a top-only app. */
++int BP_MapTouch(float *x, float *y, const char *path)
+ {
+     int x0, y0;
+-    if (!bp_on) return;
++    if (!bp_on) return 1;
++#ifdef SDL_BANANA_DUOLITE
++    if (bp_single) {
++        const char *top = SDL_getenv("BANANA_TOUCH_TOP"), *node;
++        char sys[PATH_MAX], bus[PATH_MAX];
++        float old_x;
++        if (!top || !*top || !path) return 0;
++        node = strrchr(path, '/');
++        SDL_snprintf(sys, sizeof(sys), "/sys/class/input/%s/device", node ? node + 1 : path);
++        if (!realpath(sys, bus) || !strstr(bus, top)) return 0;
++        old_x = *x;
++        *x = 1.0f - *y;
++        *y = old_x;
++        return 1;
++    }
++#else
++    (void)path;
++#endif
+     bp_rect(1, &x0, &y0);
+     *x = (x0 + *x * bp_p[1].w) / bp_W;
+     *y = (y0 + *y * bp_p[1].h) / bp_H;
++    return 1;
+ }
+ 
+ void BP_Quit(void)
+--- a/src/video/dummy/SDL_bananapanels.h
++++ b/src/video/dummy/SDL_bananapanels.h
+@@ -17,7 +17,7 @@
+ extern int BP_GBM_Active(void);              /* the window's surface exists */
+ extern int BP_GBM_Enabled(void);             /* EGL runs on the GBM device */
+ extern void BP_GBM_Present(void);            /* after the swap: both panels show the new frame */
+-extern void BP_MapTouch(float *x, float *y);
++extern int BP_MapTouch(float *x, float *y, const char *path);
+ extern void BP_Quit(void);
+ 
+ #endif /* SDL_bananapanels_h_ */
+--- a/src/core/linux/SDL_evdev.c
++++ b/src/core/linux/SDL_evdev.c
+@@ -543,7 +543,7 @@
+                                      (float)item->touchscreen_data->range_y;
+ 
+ #ifdef SDL_VIDEO_DRIVER_DUMMY
+-                            BP_MapTouch(&norm_x, &norm_y);   /* Banana: onto the bottom panel's part of the window */
++                            if (!BP_MapTouch(&norm_x, &norm_y, item->path)) continue;
+ #endif
+                             if (item->touchscreen_data->range_pressure > 0) {
+                                 norm_pressure = (float)(item->touchscreen_data->slots[j].pressure - item->touchscreen_data->min_pressure) /

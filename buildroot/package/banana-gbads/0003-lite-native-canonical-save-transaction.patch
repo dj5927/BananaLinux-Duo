@@ -1,0 +1,156 @@
+From: BananaOS native save qualification
+Subject: [PATCH] Admit exact unpatched GBA SRAM and preserve old data on native save failure
+
+--- a/src/emu.c
++++ b/src/emu.c
+@@ -152,6 +152,26 @@
+ 	a->d = (struct VFile) { as_close, as_seek, as_read, as_readline, as_write, as_map, as_unmap, as_truncate, as_size, as_sync };
+ 	return &a->d;
+ }
++#endif
++
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++#include "gbads-native-transaction-vfile.h"
++#include <sys/wait.h>
++/* Exact helper is deliberately not installed by compile-only packages.
++ * Every game chosen by the native library is revalidated here. */
++bool emu_lite_save_admit(const char *rom,const char *path) {
++    if(!rom||!path||gbads_native_save_error_pending())return false;
++    pid_t pid=fork();
++    if(pid<0)return false;
++    if(!pid) {
++        execl("/usr/bin/python3","python3","-B",
++          "/usr/libexec/banana/gbads-native-save-admission.py",rom,path,(char*)NULL);
++        _exit(126);
++    }
++    int status;pid_t w;do{w=waitpid(pid,&status,0);}while(w<0&&errno==EINTR);
++    return w==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0;
++}
++bool emu_lite_save_failed(void) {return gbads_native_save_error_pending();}
+ #endif
+ 
+ static void split_resync(Emu* e);
+@@ -748,6 +768,23 @@
+ 		return false;
+ 	}
+ 	if (savePath) {
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++        // Shared raw SRAM is admitted only for unpatched GBA, exact
++        // canonical path and compatible file. Never continue on failure.
++        if(e->platform!=mPLATFORM_GBA||e->patch==PATCH_APPLIED||e->patch==PATCH_PARTIAL||
++           !emu_lite_save_admit(romPath,savePath)) {
++            fprintf(stderr,"GBADS: canonical GBA save admission refused\n");
++            emu_close(e);return false;
++        }
++        struct VFile *vf=gbads_native_save_open(savePath);
++        if(!vf) {fprintf(stderr,"GBADS: canonical raw save open refused\n");emu_close(e);return false;}
++        // Exact GBA core loadSave calls GBALoadSave and owns this VFile,
++        // even before gameplay. Failed load isn't armed: close won't commit.
++        if(!e->core->loadSave(e->core,vf)) {
++            fprintf(stderr,"GBADS: core rejected canonical raw save\n");emu_close(e);return false;
++        }
++        gbads_native_save_arm(vf);
++#else
+ #if !defined(__wasi__) && !defined(_WIN32)
+ 		struct VFile* vf = async_save_open(savePath);
+ #else
+@@ -758,6 +795,7 @@
+ 		} else {
+ 			fprintf(stderr, "warning: cannot open save file %s\n", savePath);
+ 		}
++#endif
+ 	}
+ 	if (emu_bios_path[0] && e->platform == mPLATFORM_GBA) { /* the player's own BIOS (issue #78), started past its logo as the built-in one is */
+ 		pthread_mutex_lock(&biosLock);
+--- a/src/emu.h
++++ b/src/emu.h
+@@ -198,6 +198,11 @@
+ bool emu_rom_file_code(const char* path, char code[5]);
+ void emu_rom_title(const uint8_t* h, size_t n, char title[17]);
+ void emu_close(Emu* e);
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++bool emu_lite_save_admit(const char *rom,const char *path);
++bool emu_lite_save_failed(void);
++#endif
++
+ void emu_frame(Emu* e, uint32_t keys);
+ 
+ /* Rumble (issue #83): how hard the game is asking its motor to run right now, 0 to 1
+--- a/src/game.c
++++ b/src/game.c
+@@ -6676,11 +6676,29 @@
+  * settings for the length of the game: what the file changed goes back to
+  * what it was when the game ends, unless it was changed again meanwhile
+  * (a menu choice for all games, which is saved already). */
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++static bool lite_native_paths(Config *c,const char *rom) {
++    const char *base=strrchr(rom,'/');if(!base||!base[1])return false;base++;
++    const char *dot=strrchr(base,'.');if(!dot||dot==base)return false;
++    char canonical[1024];
++    int n=snprintf(canonical,sizeof canonical,"/data/saves/gba/%.*s.srm",(int)(dot-base),base);
++    if(n<0||(size_t)n>=sizeof canonical||!emu_lite_save_admit(rom,canonical))return false;
++    strcpy(c->saveDir,"/data/saves/gba");strcpy(c->saveExt,"srm");c->saveFrom[0]=0;
++    strcpy(c->stateDir,"/data/states/gba/gbads/native");strcpy(c->stateFolder,"gbads");
++    return true;
++}
++#endif
+ enum GameExit game_run(Config* c, const char* rom, bool fromLibrary) {
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++    if(!lite_native_paths(c,rom)){fprintf(stderr,"GBADS: native canonical path refused\n");return GAME_QUIT_APP;}
++#endif
+ 	GamePaths p;
+ 	game_paths(c, rom, &p);
+ 	Config before = *c;
+ 	int n = config_load_game_file(c, p.settings);
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++    if(!lite_native_paths(c,rom))return GAME_QUIT_APP; // per-game override cannot redirect SRAM/states
++#endif
+ 	Config after = *c;
+ 	uniCfg = before;
+ 	ui_face(UI_FACE_GAME); /* (GEN-19: before anything asks how many screens there are) */
+@@ -7089,6 +7107,12 @@
+ 		}
+ 		ui_stick_dpad(cfg->leftStickDpad || menuOpen || barShown > 0); /* (#57: off for the game only) */
+ 		menu_layout_sync();
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++        if(emu_lite_save_failed()) {
++            ui_osd_long("Battery save failed; recovery preserved");
++            exitTo=GAME_QUIT_APP;break;
++        }
++#endif
+ 		if (!ui_events()) {
+ 			exitTo = GAME_QUIT_APP;
+ 			break;
+@@ -8147,7 +8171,11 @@
+ 		noteOpen = false;
+ 	}
+ 	tX = trace_since("game exit: pending bug report", tX);
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++    if(!emu_lite_save_failed())auto_save();
++#else
+ 	auto_save();
++#endif
+ 	tX = trace_since("game exit: resume state saved (auto_save)", tX);
+ 	ra_game_end();
+ 	tX = trace_since("game exit: achievements ended", tX);
+@@ -8171,6 +8199,9 @@
+ 	ui_rumble(0);
+ 	tX = trace_since("game exit: live view copies closed", tX);
+ 	emu_close(&emu); /* flushes the battery save */
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++    if(emu_lite_save_failed())exitTo=GAME_QUIT_APP;
++#endif
+ 	tX = trace_since("game exit: game closed (battery save flushed)", tX);
+ 	profile_set_rom(NULL, 0); /* (the game list's profiles are every ROM's, not this one's) */
+ 	for (int i = 0; i < nViews; ++i) {
+--- a/src/main.c
++++ b/src/main.c
+@@ -297,5 +297,8 @@
+ 	tMain = trace_since("exit: screens and SDL shut down", tMain);
+ 	if (cfg.perfMax) clocks_set(false); /* (the governors as they were) */
+ 	trace("main: returning to the system (%.0f ms into the process)", trace_ms());
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++    if(emu_lite_save_failed())return 3; // durable-save failure is not a normal exit
++#endif
+ 	return update_restart_if_installed(); /* an update was installed: start it */
+ }

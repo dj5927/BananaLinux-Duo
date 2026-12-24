@@ -1,0 +1,130 @@
+diff --git a/src/platform/sdl/banana_duolite_parent.h b/src/platform/sdl/banana_duolite_parent.h
+new file mode 100644
+index 0000000..b98d294
+--- /dev/null
++++ b/src/platform/sdl/banana_duolite_parent.h
+@@ -0,0 +1,52 @@
++#pragma once
++// Parent owns the lower QH menu. Its per-session marker is idempotent.
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <string>
++#include <sys/stat.h>
++#include <unistd.h>
++#include "duolite-game-hud.h"
++namespace banana_sa {
++inline bool duo_pause_path(const char* path,pid_t pid) {
++    return path && pid>1 && std::string(path)=="/run/banana/rpg-pause-"+std::to_string(pid);
++}
++inline bool duo_pause_file(const char* path,uid_t owner=0) {
++    struct stat s{};
++    return path && !lstat(path,&s) && S_ISREG(s.st_mode) && s.st_uid==owner &&
++        (s.st_mode&0777)==0600 && s.st_size==0;
++}
++class DuoParent {
++    std::string path_;
++    struct banana_hud hud_{};
++public:
++    DuoParent() {
++        const char* session=std::getenv("BANANA_DUO_EASYRPG_SESSION");
++        const char* system=std::getenv("BANANA_SYSTEM");
++        const char* path=std::getenv("BANANA_SA_PAUSE_FILE");
++        if(session && !std::strcmp(session,"duolite-easyrpg-owner-v1") &&
++            system && !std::strcmp(system,"easyrpg") && duo_pause_path(path,getpid())) path_=path;
++    }
++    bool enabled() const {return !path_.empty();}
++    bool paused() const {return enabled() && duo_pause_file(path_.c_str());}
++    bool acknowledge(bool paused) {
++        if(!enabled()) return false;
++        const std::string ack=path_+".ack", temp=ack+".new";
++        int fd=open(temp.c_str(),O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0600);
++        if(fd<0)return false;
++        struct stat s{};
++        const char* state=paused?"paused\n":"running\n";
++        bool ok=!fstat(fd,&s)&&S_ISREG(s.st_mode)&&s.st_uid==0&&
++            (s.st_mode&0777)==0600&&write(fd,state,std::strlen(state))==static_cast<ssize_t>(std::strlen(state));
++        close(fd);
++        if(ok)ok=!rename(temp.c_str(),ack.c_str());
++        if(!ok)unlink(temp.c_str());
++        return ok;
++    }
++    bool hudChanged() {
++        struct timespec now{};
++        return enabled() && !clock_gettime(CLOCK_MONOTONIC,&now) &&
++          banana_hud_poll(&hud_,"/run/banana/osd",banana_hud_ms(now));
++    }
++};
++}
+diff --git a/src/platform/sdl/sdl2_ui.cpp b/src/platform/sdl/sdl2_ui.cpp
+index b297b98..dddd52e 100644
+--- a/src/platform/sdl/sdl2_ui.cpp
++++ b/src/platform/sdl/sdl2_ui.cpp
+@@ -535,21 +535,58 @@ void Sdl2Ui::ToggleZoom() {
+ }
+-
++
+ #include "banana_sa_control.h"
++#include "banana_duolite_parent.h"
+ bool Sdl2Ui::ProcessEvents() {
+     static banana_sa::Channel banana;
+     static bool paused=false;
++    static bool fifo_paused=false;
++    static banana_sa::DuoParent duo_parent;
++    static bool duo_announced=false;
++    auto drain_parent_input=[&]() {
++        SDL_Event event;
++        while (SDL_PollEvent(&event)) {
++            if (event.type==SDL_QUIT) { Player::exit_flag=true; return; }
++            if (event.type==SDL_CONTROLLERDEVICEADDED || event.type==SDL_CONTROLLERDEVICEREMOVED)
++                ProcessEvent(event);
++        }
++        ResetKeys();
++#if defined(USE_JOYSTICK_AXIS) && defined(SUPPORT_JOYSTICK_AXIS)
++        analog_input={};
++#endif
++    };
+     do {
+         const auto cmd=banana.next();
+-        if (cmd==banana_sa::Quit) { if (paused) Player::Resume(); paused=false; Output::Debug("Banana SA: quit"); Player::exit_flag=true; return true; }
+-        if (cmd==banana_sa::Reset) { if (paused) Player::Resume(); paused=false; Output::Debug("Banana SA: reset"); if (banana_sa::requestRestart()) Player::exit_flag=true; else Player::reset_flag=true; return true; }
+-        if (cmd==banana_sa::TogglePause) {
+-            paused=!paused;
+-            if (paused) { Player::Pause(); Output::Debug("Banana SA: paused"); } else { Player::Resume(); Output::Debug("Banana SA: resumed"); }
++        if (cmd==banana_sa::Quit) { fifo_paused=false; if (paused) Player::Resume(); paused=false; Output::Debug("Banana SA: quit"); Player::exit_flag=true; return true; }
++        if (cmd==banana_sa::Reset) { fifo_paused=false; if (paused) Player::Resume(); paused=false; Output::Debug("Banana SA: reset"); if (banana_sa::requestRestart()) Player::exit_flag=true; else Player::reset_flag=true; return true; }
++        // A Lite owner session follows the parent's marker, never a second
++        // toggle. Other platforms keep the original FIFO toggle behavior.
++        if (cmd==banana_sa::TogglePause && !duo_parent.enabled()) fifo_paused=!fifo_paused;
++        const bool desired=duo_parent.enabled()?duo_parent.paused():fifo_paused;
++        if (desired!=paused) {
++            paused=desired;
++            if(duo_parent.enabled()) drain_parent_input();
++            if (paused) { Player::Pause(); Output::Debug("Banana SA: paused"); }
++            else { Player::Resume(); Output::Debug("Banana SA: resumed"); }
++            if(duo_parent.enabled()) {
++                duo_announced=duo_parent.acknowledge(paused);
++                if(!duo_announced) Output::Debug("Banana SA: parent pause acknowledgement write failed");
++            }
++        } else if(duo_parent.enabled() && !duo_announced) {
++            duo_announced=duo_parent.acknowledge(paused);
+         }
+         if (paused) {
+-            SDL_Event event;
+-            while (SDL_PollEvent(&event)) if (event.type==SDL_QUIT) {
+-                Player::Resume(); paused=false; Player::exit_flag=true; return true;
++            if(duo_parent.enabled()) {
++                drain_parent_input();
++                if(Player::exit_flag) { Player::Resume(); paused=false; return true; }
++                // Only the guest's own renderer redraws for a volume event
++                // or expiry; no game tick, extra lease or parent top FB.
++                if(duo_parent.hudChanged() && main_surface && sdl_renderer && sdl_texture_game)
++                    UpdateDisplay();
++            } else {
++                SDL_Event event;
++                while (SDL_PollEvent(&event)) if (event.type==SDL_QUIT) {
++                    Player::Resume(); paused=false; Player::exit_flag=true; return true;
++                }
+             }
+             SDL_Delay(10);
+         }

@@ -1,0 +1,393 @@
+diff --git a/src/frontend.c b/src/frontend.c
+index 591236d..be01619 100644
+--- a/src/frontend.c
++++ b/src/frontend.c
+@@ -199,6 +199,8 @@ extern int bmenu_overlay(uint32_t* px, int pitch, int w, int h);
+ extern int bmenu_overlay_rows(int w, int h);
+ extern int bmenu_ov_argb;
+ static bool ov_up, show_fps;
++static int duo_fast;
++void frontend_fast_indicator(bool ff) { __atomic_store_n(&duo_fast,ff,__ATOMIC_RELAXED); }
+ // the screen border (Settings > Other systems > Screen border): its PNG on the overlay plane over the whole panel,
+ // the picture in its hole; pop-ups drawn over it while they show
+ static uint32_t* border;
+@@ -210,7 +212,10 @@ bool frontend_border(const char* png, int x, int y, int w, int h)
+ {
+     int W = 0, H = 0, tw = 0, th = 0;
+     bf_video_size(&W, &H);
+-    if (!bf_video_has_overlay()) return false;
++    const char *lite=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    // Lite previously had no border plane; keep that behavior. The newly
++    // negotiated plane has fixed strip geometry and cannot resize mid-flip.
++    if ((lite && !strcmp(lite,"1")) || !bf_video_has_overlay()) return false;
+     uint32_t* next = NULL;
+     if (png && *png) {
+         if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > W || y > H ||
+@@ -235,7 +240,7 @@ bool frontend_border(const char* png, int x, int y, int w, int h)
+     return true;
+ }
+
+-void frontend_menu_closed(void) { border_shown = false; }  // (the menu took the panel: the border goes up again)
++void frontend_menu_closed(void) { border_shown = false; ov_up=false; }  // (the menu took the panel: the border goes up again)
+
+ static void overlay_frame(void)
+ {
+@@ -243,6 +248,8 @@ static void overlay_frame(void)
+     int W = 0, H = 0;
+     bf_video_size(&W, &H);
+     if (!W) return;
++    extern void bmenu_duolite_fast(int);
++    bmenu_duolite_fast(__atomic_load_n(&duo_fast,__ATOMIC_RELAXED));
+     if (border) {
+         const int strip = bmenu_overlay_rows(W, H);
+         const bool pop = bmenu_overlay(NULL, 0, W, strip) != 0;
+@@ -275,15 +282,20 @@ static void overlay_frame(void)
+         }
+     }
+     const int rows = bmenu_overlay_rows(W, H);
++    static uint64_t shown_generation;
++    extern uint64_t bmenu_duolite_overlay_generation(void);
+     if (!bmenu_overlay(NULL, 0, W, rows)) {
+         if (ov_up) { bf_video_overlay_show(false); ov_up = false; }
+         return;
+     }
++    const uint64_t generation=bmenu_duolite_overlay_generation();
++    if (generation && generation==shown_generation && ov_up && !border_shown) return;
+     int pitch = 0, w = 0;
+     uint32_t* px = bf_video_overlay(rows, &pitch, &w);
+     if (!px) return;
+     bmenu_ov_argb = 1;
+     bmenu_overlay(px, pitch / 4, w, rows);
++    shown_generation=bmenu_duolite_overlay_generation();
+     bmenu_ov_argb = 0;
+     bf_video_overlay_show(true);
+     ov_up = true;
+@@ -430,7 +442,10 @@ void frontend_event(int ev, int arg)
+ {
+     if (ev == BF_EV_SLOT) bf_log("state slot %d", arg);
+     const char* system = getenv("BANANA_SYSTEM");
+-    if (!system || strcmp(system, "nds")) {
++    const char *lite=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    const bool undo_save=lite && !strcmp(lite,"1") && arg==-2 &&
++        (ev==BF_EV_STATE_SAVED || ev==BF_EV_STATE_FAILED);
++    if (!undo_save && (!system || strcmp(system, "nds"))) {
+         const char* code = getenv("BANANA_LANGUAGE");
+         const bool ko = !code || !strcmp(code,"ko");
+         const char* msg = NULL;
+diff --git a/src/frontend.h b/src/frontend.h
+index 690be95..1901e19 100644
+--- a/src/frontend.h
++++ b/src/frontend.h
+@@ -11,6 +11,7 @@ enum { BF_EV_STATE_SAVED = 1, BF_EV_STATE_LOADED, BF_EV_STATE_FAILED, BF_EV_STAT
+ extern bf_paths g_paths;
+
+ void frontend_init(const char* system, const char* rom);  // after the game loaded and the panel opened
++void frontend_fast_indicator(bool ff);
+ void frontend_frame(void);       // after each refresh's core frames (the consistent point: services the companion)
+ void frontend_core_frame(void);  // after each retro_run (RetroAchievements evaluate every emulated frame)
+ void frontend_paused(void);      // while paused or in the menu, a few times a second
+diff --git a/src/kms.c b/src/kms.c
+index f82b481..cf9774e 100644
+--- a/src/kms.c
++++ b/src/kms.c
+@@ -11,6 +11,8 @@
+ //   (one frame per refresh, the lowest latency KMS gives without racing the scanout).
+ #define _GNU_SOURCE
+ #include "duo_portrait.h"
++#include "duolite-game-hud.h"
++#include <pthread.h>
+ #include <errno.h>
+ #include <limits.h>
+ #include <stdarg.h>
+@@ -45,6 +47,7 @@ int shader_fence(void);
+ void shader_flush(void);
+ // BANANAFRONT_SHADER_SYNC=implicit (an A/B): no fence of our own, the kernel's implicit sync on the shared buffer
+ static int implicit_sync = -1;
++static pthread_mutex_t duo_ov_state = PTHREAD_MUTEX_INITIALIZER;
+ void dsflip_log(const char* fmt, ...)
+ {
+     char b[600];
+@@ -69,6 +72,8 @@ static struct {
+     int canvas_shown;
+     bool duo270, duo_probe;
+     uint8_t* duo_menu;
++    uint32_t* duo_ov_canvas;
++    bool duo_ov_rejected;
+     int fd;
+     bool leased;
+     bool arcade_fit;
+@@ -353,6 +358,7 @@ static bool duo_lease_matches(int fd, uint32_t conn, uint32_t crtc, uint32_t pla
+     if (!list) return false;
+     const uint32_t n=list->count;
+     unsigned found=0;
++    uint32_t leased_overlay=0;
+     bool valid=n==3 || n==4;
+     for (uint32_t i=0; valid && i<n; ++i) {
+         const uint32_t id=list->objects[i];
+@@ -367,10 +373,12 @@ static bool duo_lease_matches(int fd, uint32_t conn, uint32_t crtc, uint32_t pla
+             valid=valid && overlay && (!overlay->crtc_id || overlay->crtc_id==crtc) &&
+                 prop(id,DRM_MODE_OBJECT_PLANE,"type") &&
+                 propval(id,DRM_MODE_OBJECT_PLANE,"type")==DRM_PLANE_TYPE_OVERLAY;
++            if (valid) leased_overlay=id;
+             if (overlay) drmModeFreePlane(overlay);
+         }
+     }
+     drmFree(list);
++    if (K.ov != leased_overlay) K.ov=0;
+     return valid && found==7;
+ }
+
+@@ -409,7 +417,9 @@ bool bf_video_open(const bf_video_opts* o)
+             bf_log("kms: unsupported Duo top panel mode");
+             return false;
+         }
+-        K.ov=0; // No portrait overlay plane until placement is implemented.
++        if (!K.ov_fb || !K.ov_crtc || !K.ov_sx || !K.ov_sy || !K.ov_sw ||
++            !K.ov_sh || !K.ov_cx || !K.ov_cy || !K.ov_cw || !K.ov_ch) K.ov=0;
++        if (!K.ov) bf_log("kms: portrait HUD not available (no usable leased overlay)");
+         bf_log("kms: Duo top panel software 270-degree XRGB8888 scanout");
+     }
+
+@@ -761,6 +771,11 @@ bool bf_video_commit(bool dupe)
+         } else add_plane(r, &K.b[k], K.src_w, K.src_h);
+     } else
+         add_plane(r, &K.b[k], K.src_w, K.src_h);
++    // Publish/retire portrait HUD buffers only across a completed
++    // request submission. The worker never holds this during rasterization.
++    if (K.duo270) pthread_mutex_lock(&duo_ov_state);
++    const int old_ov_scan=K.ov_scan, old_ov_prev=K.ov_prev;
++    const bool old_ov_was=K.ov_was;
+     add_overlay(r);
+     if (D.on) {
+         add_dual(r,k);
+@@ -776,7 +791,26 @@ bool bf_video_commit(bool dupe)
+     uint32_t flags = DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT;
+     if (K.need_modeset || (D.on && D.need_modeset)) flags = DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_ALLOW_MODESET;
+     int ret = drmModeAtomicCommit(K.fd, r, flags, NULL);
++    bool retry_without_hud=false;
++    if (K.duo270) {
++        const int err = ret == -1 ? errno : -ret;
++        if (ret) {
++            K.ov_scan=old_ov_scan;
++            K.ov_prev=old_ov_prev;
++            if (!old_ov_was && K.ov_was && (err==EINVAL || err==ERANGE || err==EACCES || err==ENOSPC)) {
++                __atomic_store_n(&K.duo_ov_rejected,true,__ATOMIC_RELEASE);
++                retry_without_hud=true;
++            }
++            K.ov_was=old_ov_was;
++        }
++        pthread_mutex_unlock(&duo_ov_state);
++    }
+     drmModeAtomicFree(r);
++    if (retry_without_hud) {
++        if (fence >= 0) close(fence);
++        bf_log("kms: portrait HUD plane rejected; keep gameplay without overlay");
++        return bf_video_commit(dupe);
++    }
+     if (fence >= 0) close(fence);
+     if (ret && D.on) {
+         D.on = false;
+@@ -874,20 +908,44 @@ uint32_t* bf_video_grab(int* w, int* h)
+ uint32_t* bf_video_overlay(int rows, int* pitch, int* w)
+ {
+     if (K.fd < 0 || !K.ov || rows <= 0) return NULL;
++    if (K.duo270) {
++        // No dynamic overlay size on Lite; a current/pending atomic flip
++        // must never race a worker destroying its framebuffer.
++        if (rows>K.mode.hdisplay || (K.ov_rows && K.ov_rows!=rows)) return NULL;
++        if (!K.duo_ov_canvas) {
++            K.duo_ov_canvas=calloc((size_t)K.mode.vdisplay*rows,4);
++            if (!K.duo_ov_canvas) return NULL;
++        }
++        if (__atomic_load_n(&K.duo_ov_rejected,__ATOMIC_ACQUIRE)) return NULL;
++    }
+     if (K.ov_rows != rows) {
+         // (a new size: only from the main thread's first use, or with the plane off - see frontend.c)
+         for (int i = 0; i < 4; i++) freebuf(&K.ovb[i]);
+         for (int i = 0; i < 4; i++)
+-            if (!mkbuf(&K.ovb[i], K.mode.hdisplay, (uint32_t)rows, DRM_FORMAT_ARGB8888)) { K.ov = 0; return NULL; }
++            if (!mkbuf(&K.ovb[i], K.duo270 ? (uint32_t)rows : K.mode.hdisplay,
++                       K.duo270 ? K.mode.vdisplay : (uint32_t)rows, DRM_FORMAT_ARGB8888)) {
++                if (K.duo270) {
++                    __atomic_store_n(&K.duo_ov_rejected,true,__ATOMIC_RELEASE);
++                    bf_log("kms: cannot allocate portrait HUD buffers; gameplay unaffected");
++                } else K.ov=0;
++                return NULL;
++            }
+         K.ov_rows = rows;
+         __atomic_store_n(&K.ov_pub, -1, __ATOMIC_RELEASE);
+         K.ov_scan = K.ov_prev = -1;
+     }
++    if (K.duo270) pthread_mutex_lock(&duo_ov_state);
+     const int pub = __atomic_load_n(&K.ov_pub, __ATOMIC_ACQUIRE), scan = __atomic_load_n(&K.ov_scan, __ATOMIC_ACQUIRE);
+     const int prev = __atomic_load_n(&K.ov_prev, __ATOMIC_ACQUIRE);
+     int k = 0;
+     while (k == pub || k == scan || k == prev) k++;
+     K.ov_draw = k;
++    if (K.duo270) {
++        pthread_mutex_unlock(&duo_ov_state);
++        *w=K.mode.vdisplay; *pitch=*w*4;
++        memset(K.duo_ov_canvas,0,(size_t)*w*rows*4);
++        return K.duo_ov_canvas;
++    }
+     *pitch = (int)K.ovb[k].pitch;
+     *w = K.mode.hdisplay;
+     memset(K.ovb[k].map, 0, K.ovb[k].size);
+@@ -896,14 +954,23 @@ uint32_t* bf_video_overlay(int rows, int* pitch, int* w)
+ // the buffer just drawn goes up with the next commit (on), or the plane comes down (off)
+ void bf_video_overlay_show(bool on)
+ {
++    if (K.duo270) {
++        if (on && K.ov && K.ov_rows) {
++            const buf_t *b=&K.ovb[K.ov_draw];
++            on=banana_hud_strip270(K.duo_ov_canvas,b->h,b->map,b->pitch/4,b->h,b->w);
++        }
++        pthread_mutex_lock(&duo_ov_state);
++        if (__atomic_load_n(&K.duo_ov_rejected,__ATOMIC_ACQUIRE)) on=false;
++    }
+     if (on && K.ov && K.ov_rows) __atomic_store_n(&K.ov_pub, K.ov_draw, __ATOMIC_RELEASE);
+     __atomic_store_n(&K.ov_on, on && K.ov && K.ov_rows, __ATOMIC_RELEASE);
++    if (K.duo270) pthread_mutex_unlock(&duo_ov_state);
+ }
+-bool bf_video_has_overlay(void) { return K.ov != 0; }
++bool bf_video_has_overlay(void) { return K.ov && !__atomic_load_n(&K.duo_ov_rejected,__ATOMIC_ACQUIRE); }
+
+ static void add_overlay(drmModeAtomicReq* r)
+ {
+-    if (!K.ov) return;
++    if (!bf_video_has_overlay()) return;
+     const int pub = __atomic_load_n(&K.ov_pub, __ATOMIC_ACQUIRE);
+     if (__atomic_load_n(&K.ov_on, __ATOMIC_ACQUIRE) && pub >= 0) {
+         const buf_t* b = &K.ovb[pub];
+@@ -1044,6 +1111,7 @@ void bf_video_close(void)
+ {
+     if (K.fd < 0) return;
+     free(K.duo_menu); K.duo_menu=NULL;
++    free(K.duo_ov_canvas); K.duo_ov_canvas=NULL;
+     while (K.pending >= 0) bf_video_events();
+     // the panel's own mode back (bf_video_match_rate), before the lease goes back to banana-ui, which only flips
+     if (K.mode0_blob && K.mode0.vtotal) {
+diff --git a/src/main.c b/src/main.c
+index 15f23dd..9f440e6 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1040,6 +1040,7 @@ int main(int argc, char** argv)
+         }
+         const double tf = bf_now_ms();
+         bf_audio_flush();
++        frontend_fast_indicator(ff);
+         frontend_frame();
+         if (g_core.av_changed) {
+             g_core.av_changed = false;
+diff --git a/src/menu.c b/src/menu.c
+index 2eaef94..8588d47 100644
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -46,6 +46,7 @@
+ #include "third_party/stb/stb_image.h"
+ #include "lang.h"
+ #include "menu.h"
++#include "duolite-game-hud.h"
+ #include "ra.h"
+
+ static bmenu_host H;
+@@ -1173,14 +1174,41 @@ static void draw_bottom(void) {
+     menu_hangul_shift = 0;
+ }
+
++struct menu_hud_canvas { uint32_t *px; int pitch, w, h, alpha; };
++static void menu_hud_rect(void *opaque,int x,int y,int w,int h,uint32_t rgb) {
++    struct menu_hud_canvas *c = opaque;
++    if (x<0 || y<0 || x>=c->w || y>=c->h) return;
++    if (w>c->w-x) w=c->w-x;
++    if (h>c->h-y) h=c->h-y;
++    for (int r=y;r<y+h;r++) {
++        uint32_t *p=c->px+(size_t)r*c->pitch+x;
++        for (int k=0;k<w;k++) p[k]=rgb|(c->alpha ? 0xff000000u : 0);
++    }
++}
++static int lite_menu_hud(void) {
++#ifdef BANANA_DUO_MENU_CANVAS
++    return 1; /* the exact Duo Lite BananaUI menu host owns the top here */
++#else
++    const char *e = getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    return e && !strcmp(e,"1");
++#endif
++}
++static struct banana_hud menu_hud;
+ static void show(int i) {
+     uint32_t *px; int pitch, w, h;
+     int k = H.canvas(H.ctx, i, &px, &pitch, &w, &h);
+     if (k < 0) return;
+     for (int y = 0; y < h; y++) memcpy((char *)px + (size_t)y * pitch, CV[i].px + (size_t)y * w, (size_t)w * 4);
++    if (lite_menu_hud() && i==(single ? 1 : 0) && menu_hud.until) {
++        struct menu_hud_canvas c={px,pitch/4,w,h,0};
++        banana_hud_volume(menu_hud_rect,&c,w,menu_hud.percent);
++    }
+     H.show(H.ctx, i, k);
+ }
+ static void redraw(void) {
++    if (lite_menu_hud() && banana_hud_poll(&menu_hud,"/run/banana/osd",now_ms())) {
++        if (single) dirty_bot=1; else dirty_top=1;
++    }
+     if (!dirty_bot && (mq_moving || (mq_wake_at && mq_now() >= mq_wake_at))) dirty_bot = 1;   /* a marquee's next step */
+     if (dirty_top) { if (!single) { draw_top(); show(0); } dirty_top = 0; }   /* BananaFront: no top panel */
+     if (dirty_bot) { mq_moving = 0; mq_wake_at = 0; draw_bottom(); show(1); dirty_bot = 0; }
+@@ -1391,6 +1419,7 @@ static void handle(const bmenu_ev *e) {
+ void bmenu_init(const bmenu_host *h) { H = *h; }
+ void bmenu_session_start(void) {
+     session_t0 = now_ms();
++    memset(&menu_hud,0,sizeof menu_hud);
+ #ifdef BANANA_DUO_MENU_CANVAS
+     /* The persistent OS host uses the shared renderer for multiple games. */
+     gbase[0] = gtitle[0] = ggenre[0] = 0;
+@@ -1461,6 +1490,11 @@ static int op_on, ov_on, ov_kind, ov_pct = -1, ov_built_pct = -2, ov_built_kind
+ static long long op_from, op_until, ov_from, ov_until, osd_mt, osd_check;
+ static char op_l1[128], op_l2[160], op_badge[600]; static uint32_t op_accent;
+ static ovpic OF;                                       /* the FPS counter */
++static struct banana_hud game_hud;
++static int duo_fast;
++static uint64_t duo_hud_generation;
++uint64_t bmenu_duolite_overlay_generation(void) { return duo_hud_generation; }
++void bmenu_duolite_fast(int enabled) { duo_fast=enabled; }
+ static int of_val = -1, of_ff, of_built = -2, of_built_ff = -1, of_for_w, of_game = -1, of_built_game = -2;
+
+ /* draw f twice (over black and over white) into a w x h picture with coverage */
+@@ -1662,7 +1696,10 @@ int bmenu_overlay(uint32_t *px, int pitch, int w, int h) {
+         if (of_val >= 0) { if (px) ov_blit(&OF, px, pitch, h, 0); drew = 1; }
+     }
+     if (w != ov_for_w) { ov_for_w = w; ov_built_pct = -2; if (op_on && !ov_make(&OP, w, strip, 0, 0, sc, ov_draw_popup)) op_on = 0; }
+-    ov_osd(t);
++    const int lite=lite_menu_hud();
++    if (lite) {
++        banana_hud_poll(&game_hud,"/run/banana/osd",t);
++    } else ov_osd(t);
+     if (ov_on && t >= ov_until) ov_on = 0;
+     if (op_on && t >= op_until) op_on = 0;
+     if (!op_on) {
+@@ -1684,6 +1721,24 @@ int bmenu_overlay(uint32_t *px, int pitch, int w, int h) {
+         if (px) ov_blit(&OV, px, pitch, h, ov_slide(t, ov_from, ov_until, OV.y + OV.h));
+         return 1;
+     }
+-    if (op_on) { if (px) ov_blit(&OP, px, pitch, h, ov_slide(t, op_from, op_until, strip)); drew = 1; }
++    if (lite) {
++        static int64_t last[7];
++        const int64_t next[7]={w, of_val, op_on && !game_hud.until ? op_from : 0,
++            op_on ? ov_slide(t,op_from,op_until,strip) : 0,
++            game_hud.until ? game_hud.percent+1 : 0, duo_fast, of_game};
++        if (!duo_hud_generation || memcmp(next,last,sizeof last)) {
++            memcpy(last,next,sizeof last);
++            ++duo_hud_generation;
++        }
++    }
++    if (op_on && !game_hud.until) { if (px) ov_blit(&OP, px, pitch, h, ov_slide(t, op_from, op_until, strip)); drew = 1; }
++    if (lite && (game_hud.until || duo_fast)) {
++        if (px) {
++            struct menu_hud_canvas c={px,pitch,w,h,bmenu_ov_argb};
++            if (game_hud.until) banana_hud_volume(menu_hud_rect,&c,w,game_hud.percent);
++            if (duo_fast) banana_hud_fast(menu_hud_rect,&c,w);
++        }
++        drew=1;
++    }
+     return drew;
+ }

@@ -1,0 +1,8 @@
+config BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE
+	bool "rocknix-extra-firmware"
+	depends on !BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT
+	help
+	  The RG DS Plus's speaker amplifiers' configuration (aw88166_acf.bin): the AW88166 driver keeps the amplifiers
+	  off until it has loaded it. On Duo Lite, install only that board's
+	  WCN3990 Wi-Fi, Qualcomm Bluetooth and SM6125 firmware files.
+	  Uses the exact source archive pinned by ROCKNIX.

@@ -1,0 +1,20 @@
+config BR2_PACKAGE_BANANA_KYUHACHI
+	bool "Kyuhachi X native PC-98 (Duo Lite hardware trial)"
+	depends on BR2_BANANA_DUOLITE && BR2_aarch64
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS && BR2_USE_MMU
+	depends on BR2_USE_WCHAR && BR2_TOOLCHAIN_HAS_SYNC_4
+	depends on BR2_USE_MMU && !BR2_STATIC_LIBS
+	depends on BR2_PACKAGE_HAS_LIBGLES
+	select BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_FLUIDSYNTH
+	select BR2_PACKAGE_FREETYPE
+	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_LIBVORBIS
+	select BR2_PACKAGE_OPUS
+	select BR2_PACKAGE_ZLIB
+	help
+	  Build the adapted Linux 0.8.1 emulator from the published
+	  corresponding sources and stage an explicit tester-only PC-98
+	  option. Never enabled automatically or selected by default.

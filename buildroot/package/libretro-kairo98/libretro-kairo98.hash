@@ -1,0 +1,20 @@
+sha256  021ec5c90847c8cd5732bb048728b17f5043176932de7232d4e27da6d0050843  kairo98-banana-native-1.6.3-1.tar.gz
+sha256  8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643  COPYING
+sha256  0fa0b6d4ada49bebb20a8cae9984ab4aaee9116883aa599fac488a765c747352  LICENSE.md
+sha256  20d1137e92eb517d33e77ada329d4f0d00102fbd332e305067285a6685cda1f6  third_party/np21w/LICENSES/LICENSE.TXT
+sha256  2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c  third_party/ymfm/LICENSE
+sha256  f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af  third_party/spleen/LICENSE
+sha256  86fbc28a39b01c4c0368e60b5234508353e860aeb10786057bf8ceb9b280afda  third_party/shinonome/LICENSE
+sha256  5559a876c5f3c6e30360ba80527b09d151f0791307a78c8a29b5052c33e8e398  docs/licensing.md
+# Vendored CHD notices; miniz and dr_flac extracted verbatim from embedded source notices.
+# Zstandard BSD LICENSE from exact upstream v1.5.7 tag f8745da6ff1ad1e7bab384bd1f9d742439278e99;
+# archive zstd.h and zstd_errors.h match that revision after CRLF-to-LF normalization.
+sha256  5838e1d0c13f30d20045e27c6c434e1851497c7ee56e7a13b5ca1e08abc9ce40  shared/third_party/libchdr/LICENSE.txt
+sha256  c1b2ee395989ad41c5c96c897450ccbbd7068b8dfff60b7483cecc55aaca1a4b  shared/third_party/libchdr/deps/lzma-26.02/LICENSE
+sha256  5982125b9b6a947623a342e32c90dcf8bef5a5ff2210090b4999137a5fd90c1b  shared/third_party/libchdr/deps/miniz-3.1.2/NOTICE.txt
+sha256  7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8  shared/third_party/libchdr/deps/zstd-1.5.7/LICENSE
+sha256  3971a19a74c9d66669334d7b02e6caa0df01a94d24181b848821b39579fb8b2f  shared/third_party/libchdr/deps/zstd-1.5.7/NOTICE.txt
+sha256  6349f65eb5fe846bc48d8ac17c61872ad62a7578d9fc2c53c05157905f84fab1  shared/third_party/libchdr/include/dr_libs/dr_flac.LICENSE.txt
+sha256  8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643  shared/COPYING
+sha256  0006ed372098056f46052c3847246e41bf3e07a3533959aec00a805a5883f6fe  docs/source-import.md
+sha256  91d7736899f9683aaf47aa33a7ceb78f62316a2316fb95ba44e4a7e0902fae1e  third_party/shinonome/AUTHORS

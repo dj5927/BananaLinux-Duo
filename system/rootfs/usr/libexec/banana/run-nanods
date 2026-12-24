@@ -1,0 +1,48 @@
+#!/bin/sh
+# Only the dormant Duo Lite native pilot takes this common lock; all existing
+# RG DS/Plus converters and launchers retain their original behavior.
+if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] &&
+   [ "$(cat /usr/share/banana/duolite/bananads-native-pilot 2>/dev/null)" = bananads-native-dual-lease:pilot-v1 ]; then
+    if [ -z "${BANANA_NDS_LOCK_FD:-}" ]; then
+        exec python3 /usr/libexec/banana/nds-save-lock.py "$0" "$@"
+    fi
+    python3 /usr/libexec/banana/nds-save-lock.py --check "$1" || exit 42
+fi
+set -eu
+case ${1:-} in /*) rom=$1;; *) exit 2;; esac
+test -f "$rom"
+lib=${BANANA_NANODS_LAUNCHERS:-/usr/libexec/banana}
+data=${BANANA_NDS_CONFIG_DIR:-/data/banana}
+export BANANA_DSCORE_DATA="$data/emulators/nanods"
+export BANANA_DSCORE_SHARE="${BANANA_NANODS_SHARE:-/usr/share/banana/nanods}"
+export BANANA_DSCORE_BIN="${BANANA_NANODS_BIN:-/usr/bin/banana-nanods}"
+export BANANA_DSCORE_LOGS="$data/logs/nanods"
+# Keep the optional database outside the system slots; never copy or ship it.
+db="$BANANA_DSCORE_DATA/usrcheat.dat"
+if [ -f "$db" ] && [ -r "$db" ] && [ "$(wc -c < "$db")" -le 33554432 ]; then
+    export BANANA_NANODS_CHEAT_DB="$db"
+fi
+export BANANA_DSCORE_GPU_SUPERVISOR="$lib/nanods-gpu.py"
+export BANANA_DSCORE_SAVES="${BANANA_NANODS_SAVE_ROOT:-/data/saves/nds/nanods}"
+export BANANA_DSCORE_STATES="${BANANA_NANODS_STATE_ROOT:-/data/states/nds/nanods}"
+profile=$(python3 "$lib/sa-settings-nanods.py" profile --data "$data" --game "${BANANA_ROM:-$rom}")
+case "$profile" in "$BANANA_DSCORE_DATA"/config/dsperate/games/*.ini) ;; *) exit 2;; esac
+export BANANA_NANODS_PROFILE="$profile"
+case $rom in
+*.[zZ][iI][pP]|*.7[zZ])
+    archive=$rom
+    export BANANA_ROM="${BANANA_ROM:-$archive}"
+    export BANANA_UNPACK_DIR="$BANANA_DSCORE_DATA/cache/unpacked"
+    . "$lib/nds-unpack"
+    rom=$(unpacked "$archive" run-nanods) || exit 1
+    ;;
+esac
+unset BANANA_NANODS_CANONICAL_SAVE
+# Archive members and explicit/private save roots retain the existing scope.
+if [ -z "${BANANA_NANODS_SAVE_ROOT:-}" ] && [ "${BANANA_ROM:-$rom}" = "$rom" ] &&
+   [ -x "$lib/nds-save-share.py" ]; then
+    BANANA_NANODS_CANONICAL_SAVE=$(python3 "$lib/nds-save-share.py" nano "$rom") || BANANA_NANODS_CANONICAL_SAVE=
+    export BANANA_NANODS_CANONICAL_SAVE
+fi
+export BANANA_NANODS_WRAPPER_ACTIVE=1
+exec "$lib/nanods-runtime" "$rom"

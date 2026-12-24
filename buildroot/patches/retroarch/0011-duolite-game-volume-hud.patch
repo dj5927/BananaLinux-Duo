@@ -1,0 +1,56 @@
+diff --git a/gfx/drivers/gl2.c b/gfx/drivers/gl2.c
+index 80daef4..0404b4b 100644
+--- a/gfx/drivers/gl2.c
++++ b/gfx/drivers/gl2.c
+@@ -65,4 +65,5 @@
+ #include "../duolite_ozone.h"
+ #include "../duolite_osd.h"
++#include "../duolite-game-hud.h"
+
+ #ifdef HAVE_THREADS
+@@ -378,4 +379,39 @@ void gl2_duo_osd_end(void *data, const struct duo_osd_scope *saved)
+ }
+
++/* Last overlay in the active GL2 framebuffer (also when Ozone/RGUI is
++ * showing). Use the logical top-left -> native scissor transform; do not
++ * change viewport, menu projection, shader, widget batching or DRM state. */
++static void gl2_duo_volume_rect(void *data,int x,int y,int w,int h,uint32_t rgb)
++{
++   (void)data;
++   glScissor(y, x, h, w);
++   glClearColor(((rgb>>16)&255)/255.0f,((rgb>>8)&255)/255.0f,(rgb&255)/255.0f,1.0f);
++   glClear(GL_COLOR_BUFFER_BIT);
++}
++
++static void gl2_duo_volume(gl2_t *gl,unsigned width,unsigned height)
++{
++   static struct banana_hud hud;
++   struct timespec mono;
++   GLboolean scissor, mask[4];
++   GLint box[4];
++   GLfloat clear[4];
++   if (!gl2_duo_osd_eligible(gl,width,height) || clock_gettime(CLOCK_MONOTONIC,&mono))
++      return;
++   banana_hud_poll(&hud,"/run/banana/osd",banana_hud_ms(mono));
++   if (!hud.until) return;
++   scissor = glIsEnabled(GL_SCISSOR_TEST);
++   glGetIntegerv(GL_SCISSOR_BOX,box);
++   glGetBooleanv(GL_COLOR_WRITEMASK,mask);
++   glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
++   glEnable(GL_SCISSOR_TEST);
++   glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
++   banana_hud_volume(gl2_duo_volume_rect,gl,height,hud.percent);
++   glColorMask(mask[0],mask[1],mask[2],mask[3]);
++   glClearColor(clear[0],clear[1],clear[2],clear[3]);
++   glScissor(box[0],box[1],box[2],box[3]);
++   if (!scissor) glDisable(GL_SCISSOR_TEST);
++}
++
+ /**
+  * DISPLAY DRIVER
+@@ -3801,4 +3837,5 @@ static bool gl2_frame(void *data, const void *frame,
+             gl2_pbo_async_readback(gl);
+
++    gl2_duo_volume(gl,width,height);
+     if (gl->ctx_driver->swap_buffers)
+         gl->ctx_driver->swap_buffers(gl->ctx_data);

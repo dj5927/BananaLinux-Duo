@@ -1,0 +1,431 @@
+#include "settings_defaults.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <fcntl.h>
+#include <iterator>
+#include <unistd.h>
+#include <vector>
+
+namespace banana
+{
+	namespace
+	{
+		enum Type { BOOL, ENUM, INTEGER, TEXT, TIMEZONE, CORE };
+
+		struct KeyDef
+		{
+			const char* key;
+			const char* def;
+			Type type;
+			const char* const* allowed;	// ENUM
+			int min, max;				// INTEGER
+			bool emulator = false;		// EMULATOR scope (also true for Type CORE below)
+			bool perSystem = false;		// <key>.<system> too: a system's own (findSystem)
+			bool general = true;		// the template has a general line (not only <key>.<system>)
+		};
+
+		// each list ends in nullptr: valid() walks it to the end
+		const char* const ON_OFF[] = { "on", "off", nullptr };
+		const char* const TOP_BOTTOM[] = { "top", "bottom", nullptr };
+		const char* const FACE_LAYOUT[] = { "individual", "nintendo", "xbox", nullptr };
+		// nds_companion also takes test: the DS Pokémon companion's test page for any game (developer use)
+		const char* const NDS_COMPANION[] = { "off", "on", "test", nullptr };
+		const char* const SOUNDS[] = { "on", "quiet", "off", nullptr };
+		const char* const DS_CART_ART[] = { "box", "icon", nullptr };
+		const char* const ALL_CHOSEN[] = { "all", "chosen", nullptr };
+		const char* const BSHARE_RECEIVE[] = { "off", "ask", "auto", nullptr };
+		const char* const ACCENT_TEXT[] = { "auto", "dark", "light", nullptr };
+		const char* const ACCENTS[] = { "yellow", "orange", "blue", "red", "green", "purple", "pink", nullptr };
+		const char* const SHADERS[] = { "off", "lcd", "crt", "sharp", "auto", nullptr };
+		const char* const FRONTEND[] = { "auto", "bananafront", "retroarch", nullptr };
+		const char* const NDS[] = { "superdrastic", "bananads", nullptr };
+		const char* const PANEL[] = { "panel", "off", nullptr };
+		const char* const PANEL_THEME[] = { "theme", "dark", nullptr };
+		const char* const IDLE[] = { "dim", "off", "on", nullptr };
+		const char* const BOXART[] = { "libretro", "both", "twilight", "igdb", nullptr };
+		// a screen's box art (boxart_pick.h): the scrape's pick or one source's; a system's own also "all" (as all games')
+		const char* const BOXART_SCREEN[] = { "auto", "libretro", "twilight", "igdb", "all", nullptr };
+		const char* const HOMESYNC_AUTO[] = { "off", "quit", "both", nullptr };
+		const char* const CARD_SD2[] = { "card", "sd2", nullptr };
+		const char* const LATENCY[] = { "32", "64", "128", nullptr };
+		const char* const LOGIN[] = { "password", "guest", nullptr };
+		const char* const BT_AUDIO[] = { "latency", "quality", nullptr };
+		// Nintendo DS > Buttons: L2, R2, L3 and R3's job in both DS emulators (nds-buttons)
+		// Other systems > Buttons > a system: L2, R2, L3 and R3 in its RetroArch games (run-retroarch, bananad)
+		const char* const RA_BTN[] = { "game", "ff", "save", "load", "menu", "pause", "screenshot", "companion", "none", nullptr };
+		const char* const N3DS_ENGINE[] = { "peel", "lizahar", nullptr };
+		const char* const RA_BTN_BACK[] = { "companion", "none", nullptr };
+		const char* const NDS_BTN[] = { "a", "b", "x", "y", "l", "r", "start", "select", "swap", "save", "load", "ff", "blow", "menu", "none", nullptr };
+		const char* const ASK[] = { "ask", "always", "never", nullptr };
+
+		// (language is left out on purpose: a reset keeps the menu's language, and the codes are lang/'s files)
+		// The values /etc/banana/settings.conf documents, and the ones a card is completed with when that file is
+		// missing (the host test, or a card whose root is older than the menu). Keep in step with the template file.
+		const KeyDef KEYS[] = {
+			{ "accent", "yellow", ENUM, ACCENTS, 0, 0 },
+			{ "accent_text", "auto", ENUM, ACCENT_TEXT, 0, 0 },
+			{ "theme", "dark", TEXT, nullptr, 0, 0 },
+			{ "motion", "on", ENUM, ON_OFF, 0, 0 },
+			{ "ds_cart_art", "box", ENUM, DS_CART_ART, 0, 0 },
+			{ "homesync_games", "all", ENUM, ALL_CHOSEN, 0, 0 },
+			{ "sounds", "on", ENUM, SOUNDS, 0, 0 },
+			{ "speaker_eq", "on", ENUM, ON_OFF, 0, 0 },
+			{ "speaker_eq_profile", "tuned", TEXT, nullptr, 0, 0 },
+			{ "speaker_eq_bands", "0,0,0,0,0,0,0", TEXT, nullptr, 0, 0 },
+			{ "battery", "icon", TEXT, nullptr, 0, 0 },
+			{ "clock", "24h", TEXT, nullptr, 0, 0 },
+			{ "date_format", "md", TEXT, nullptr, 0, 0 },
+			{ "home_endless", "on", ENUM, ON_OFF, 0, 0 },
+			{ "apps_tile", "on", ENUM, ON_OFF, 0, 0 },
+			{ "splash", "on", ENUM, ON_OFF, 0, 0 },
+			{ "arcade_tile", "off", ENUM, ON_OFF, 0, 0 },
+			{ "bottom_idle_mode", "dim", ENUM, IDLE, 0, 0, true },
+			{ "bottom_idle_seconds", "30", INTEGER, nullptr, 0, 3600, true },
+			{ "bottom_dim_percent", "25", INTEGER, nullptr, 0, 100, true },
+			{ "wifi", "on", ENUM, ON_OFF, 0, 0 },
+			{ "bluetooth", "off", ENUM, ON_OFF, 0, 0 },
+			// Bluetooth audio is also defined in the image template.
+			{ "bt_audio", "latency", ENUM, BT_AUDIO, 0, 0 },
+			{ "quick_resume", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "sd2_roms", "on", ENUM, ON_OFF, 0, 0 },
+			{ "parental", "off", ENUM, ON_OFF, 0, 0 },
+			{ "parental_minutes", "0", INTEGER, nullptr, 0, 1440 },
+			{ "n3ds_emulator", "peel", ENUM, N3DS_ENGINE, 0, 0, true },
+			{ "ra_frontend", "auto", ENUM, FRONTEND, 0, 0, true },
+			{ "bananafront_cpugov", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "bananafront_lowlat", "on", ENUM, ON_OFF, 0, 0, true },
+			{ "ra_shader", "off", ENUM, SHADERS, 0, 0, true, true },
+			{ "ra_border", "off", ENUM, ON_OFF, 0, 0, true, true },
+			{ "ra_screen", "", ENUM, TOP_BOTTOM, 0, 0, true, true, false },
+			{ "ra_audio_latency", "64", ENUM, LATENCY, 0, 0, true },
+			{ "ra_vsync", "on", ENUM, ON_OFF, 0, 0, true },
+			// (only as <key>.<system>, a system's own: these are their values; the template has R2's fast-forward)
+			{ "ra_btn_l2", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_r2", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_l3", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_r3", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_back", "companion", ENUM, RA_BTN_BACK, 0, 0, true, true, false },	// (the Game Boy Advance's row alone: banana-ui's)
+			// Swap A and B, Swap X and Y: one row for both before #343 (ra_swap_ab), two now; a card from before has
+			// ra_swap_xy.<system> made from its ra_swap_ab.<system> at the start (normalizeSettings)
+			{ "ra_swap_ab", "off", ENUM, ON_OFF, 0, 0, true, true },
+			{ "ra_swap_xy", "off", ENUM, ON_OFF, 0, 0, true, true },
+			{ "face_layout", "nintendo", ENUM, FACE_LAYOUT, 0, 0, true },
+			{ "nds_emulator", "bananads", ENUM, NDS, 0, 0, true },
+			{ "nds_btn_l2", "swap", ENUM, NDS_BTN, 0, 0, true },
+			{ "nds_btn_r2", "ff", ENUM, NDS_BTN, 0, 0, true },
+			{ "nds_btn_l3", "blow", ENUM, NDS_BTN, 0, 0, true },
+			{ "nds_btn_r3", "none", ENUM, NDS_BTN, 0, 0, true },
+			{ "nds_swap_ab", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "nds_swap_xy", "off", ENUM, ON_OFF, 0, 0, true },	// (#343: a card from before, nds_swap_ab's)
+			{ "share", "off", ENUM, ON_OFF, 0, 0 },
+			{ "share_login", "password", ENUM, LOGIN, 0, 0 },
+			{ "ssh", "off", ENUM, ON_OFF, 0, 0 },
+			{ "timezone", "UTC0", TIMEZONE, nullptr, 0, 0 },
+			{ "retroarch_panel", "panel", ENUM, PANEL, 0, 0, true, true },
+			{ "ports_panel", "panel", ENUM, PANEL, 0, 0 },
+			{ "retroarch_panel_theme", "theme", ENUM, PANEL_THEME, 0, 0, true },
+			{ "pokemon_companion", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "game_companion", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "nds_companion", "off", ENUM, NDS_COMPANION, 0, 0, true },
+			{ "nds_challenge", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "gba_challenge", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "boxart_source", "libretro", ENUM, BOXART, 0, 0 },
+			{ "boxart_top", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
+			{ "boxart_bottom", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
+			{ "playtime_apps", "on", ENUM, ON_OFF, 0, 0 },	// (#348: off, the apps' time left out of playstats.tsv)
+			{ "update_prerelease", "on", ENUM, ON_OFF, 0, 0 },
+			{ "update_daily", "off", ENUM, ON_OFF, 0, 0 },
+			{ "homesync_roms", "on", ENUM, ON_OFF, 0, 0 },
+			{ "homesync_roms_to", "card", ENUM, CARD_SD2, 0, 0 },
+			{ "homesync_states", "off", ENUM, ON_OFF, 0, 0 },
+			{ "homesync_auto", "off", ENUM, HOMESYNC_AUTO, 0, 0 },
+			{ "homesync_tls", "on", ENUM, ON_OFF, 0, 0 },
+			{ "boxart_twilight_url", "https://boxart.kirovair.com", TEXT, nullptr, 0, 0 },
+			{ "boxart_twilight_key", "tb2_9f4c1d7a3e8b5062", TEXT, nullptr, 0, 0 },
+			{ "bshare_receive", "off", ENUM, BSHARE_RECEIVE, 0, 0 },
+			{ "files_unpack", "ask", ENUM, ASK, 0, 0 },
+			{ "files_delete_archive", "ask", ENUM, ASK, 0, 0 },
+			{ "files_unwrap", "on", ENUM, ON_OFF, 0, 0 },
+			{ "files_hidden", "off", ENUM, ON_OFF, 0, 0 },
+			{ "core.gba", "gpsp", CORE, nullptr, 0, 0 },
+			{ "core.psx", "duckstation_sa", CORE, nullptr, 0, 0 },
+		};
+
+		const KeyDef* find(const std::string& key)
+		{
+			for (const auto& k : KEYS) if (key == k.key) return &k;
+			return nullptr;
+		}
+
+		// <key>.<system> for a perSystem key (Other systems > Buttons > a system's page: ra_btn_l2.gba, ra_swap_ab.snes...;
+		// run-retroarch): the key's own values. No default here: a card without the line has the template's, else the
+		// row's first (the game's own, off)
+		const KeyDef* findSystem(const std::string& key)
+		{
+			size_t dot = key.find('.');
+			if (dot == std::string::npos || dot + 1 == key.size()) return nullptr;
+			const KeyDef* base = find(key.substr(0, dot));
+			return base && base->perSystem ? base : nullptr;
+		}
+
+		// a key settings.conf knows: the schema's, a core.<system> or a system's own hotkeys and buttons
+		bool knownKey(const std::string& key)
+		{
+			return find(key) != nullptr || key.rfind("core.", 0) == 0 || findSystem(key) != nullptr;
+		}
+
+		std::string trim(const std::string& s)
+		{
+			size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
+			return a == std::string::npos ? "" : s.substr(a, b - a + 1);
+		}
+
+		std::string unquote(const std::string& s)
+		{
+			std::string r = trim(s);
+			if (r.size() >= 2 && (r[0] == '"' || r[0] == '\'') && r.back() == r[0]) r = r.substr(1, r.size() - 2);
+			return r;
+		}
+
+		// key = value, one per line; "" when the line is a comment or has no '='.
+		bool split(const std::string& line, std::string& key, std::string& value)
+		{
+			std::string ln = line;
+			if (!ln.empty() && ln.back() == '\r') ln.pop_back();
+			size_t eq = ln.find('=');
+			if (ln.empty() || ln[0] == '#' || eq == std::string::npos) return false;
+			key = trim(ln.substr(0, eq));
+			value = unquote(ln.substr(eq + 1));
+			return !key.empty();
+		}
+
+		bool only(const std::string& v, const char* chars)
+		{
+			return !v.empty() && v.find_first_not_of(chars) == std::string::npos;
+		}
+
+		bool valid(const KeyDef& k, const std::string& value)
+		{
+			if (value.empty() || value.find_first_of("\r\n") != std::string::npos) return false;
+			switch (k.type)
+			{
+			case BOOL:
+			case ENUM:
+				for (const char* const* a = k.allowed; a && *a; a++) if (value == *a) return true;
+				return false;
+			case INTEGER:
+			{
+				if (value.find_first_not_of("0123456789") != std::string::npos) return false;
+				long n = strtol(value.c_str(), nullptr, 10);
+				return n >= k.min && n <= k.max;
+			}
+			case TIMEZONE:
+				// a POSIX TZ rule: GMT0BST,M3.5.0/1,M10.5.0 and the like
+				return only(value, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-/:,.<>");
+			case CORE:
+				return only(value, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_+-.");
+			case TEXT:
+			default:
+				for (unsigned char c : value) if (c < 0x20 || c == 0x7f) return false;
+				return true;
+			}
+		}
+
+		bool validKey(const std::string& key, const std::string& value)
+		{
+			if (const KeyDef* k = find(key)) return valid(*k, value);
+			if (const KeyDef* k = findSystem(key)) return valid(*k, value);
+			// core.<system>: a system added to systems.conf gets the same core rule without a schema entry of its own
+			if (key.rfind("core.", 0) == 0)
+			{
+				KeyDef k = { "", "", CORE, nullptr, 0, 0 };
+				return valid(k, value);
+			}
+			return true;
+		}
+
+		void readConf(const std::string& path, std::map<std::string, std::string>& out)
+		{
+			std::ifstream f(path);
+			std::string ln, key, value;
+			while (std::getline(f, ln)) if (split(ln, key, value)) out[key] = value;
+		}
+
+		std::string readAll(const std::string& path)
+		{
+			std::ifstream f(path, std::ios::binary);
+			return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+		}
+
+		std::string defaultFor(const std::string& key)
+		{
+			if (const KeyDef* k = find(key)) return k->def;
+			return "";
+		}
+
+		// The template's keys in its own order (the compiled table when the image's file isn't there, as in the host test)
+		std::vector<std::pair<std::string, std::string>> templateKeys()
+		{
+			std::vector<std::pair<std::string, std::string>> out;
+			std::ifstream f("/etc/banana/settings.conf");
+			std::string ln, key, value;
+			while (std::getline(f, ln))
+				if (split(ln, key, value)) out.emplace_back(key, value);
+			if (!f && out.empty())
+			{
+				for (const auto& k : KEYS) if (k.general) out.emplace_back(k.key, k.def);
+				// (the template's per-system button defaults too: R2 fast-forwards in the 2D systems, Back is the Companion
+				// switch on the Game Boy Advance; keep in step with system/rootfs/etc/banana/settings.conf)
+				out.emplace_back("ra_btn_back.gba", "companion");
+				for (const char* sys : { "gba", "gbc", "gb", "nes", "snes", "megadrive", "pcengine", "pcenginecd", "ngp", "ngpc", "c64", "fbneo", "zxspectrum" })
+					out.emplace_back(std::string("ra_btn_r2.") + sys, "ff");
+			}
+			return out;
+		}
+
+		bool writeAtomic(const std::string& path, const std::string& text)
+		{
+			std::string tmp = path + ".new";
+			FILE* w = fopen(tmp.c_str(), "w");
+			if (!w) return false;
+			bool ok = fwrite(text.data(), 1, text.size(), w) == text.size();
+			ok &= fflush(w) == 0 && fsync(fileno(w)) == 0;
+			ok &= fclose(w) == 0;
+			if (!ok || rename(tmp.c_str(), path.c_str()) != 0) { unlink(tmp.c_str()); return false; }
+			return true;
+		}
+	}
+
+	std::string settingDefault(const std::string& key)
+	{
+		std::map<std::string, std::string> t;
+		readConf("/etc/banana/settings.conf", t);
+		auto it = t.find(key);
+		return it == t.end() ? defaultFor(key) : it->second;
+	}
+
+	bool settingValid(const std::string& key, const std::string& value)
+	{
+		return validKey(key, unquote(value));
+	}
+
+	bool settingIsEmulator(const std::string& key)
+	{
+		if (key.rfind("core.", 0) == 0) return true;
+		if (const KeyDef* k = findSystem(key)) return k->emulator || k->type == CORE;
+		const KeyDef* k = find(key);
+		return k && (k->emulator || k->type == CORE);
+	}
+
+	std::map<std::string, std::string> readSettings(const std::string& dataDir)
+	{
+		// Overlay defaults only in memory. Never normalize or migrate the user's file on boot.
+		std::map<std::string, std::string> r, card;
+		for (const auto& k : KEYS) r[k.key] = k.def;
+		readConf("/etc/banana/settings.conf", r);
+		readConf(dataDir + "/settings.conf", card);
+		for (const auto& kv : card)
+			if (validKey(kv.first, kv.second) || (kv.first.rfind("core.", 0) == 0 && kv.second.empty()))
+				r[kv.first] = kv.second;
+		// #343: preserve legacy paired buttons without rewriting the user's settings file.
+		for (const auto& [key, value] : card)
+		{
+			std::string xy = key == "nds_swap_ab" ? "nds_swap_xy" : key.rfind("ra_swap_ab.", 0) == 0 ? "ra_swap_xy" + key.substr(10) : "";
+			if (!xy.empty() && !card.count(xy) && validKey(xy, value)) r[xy] = value;
+		}
+		return r;
+	}
+
+	bool normalizeSettings(const std::string& dataDir)
+	{
+		// Historical name retained for callers. Only initialize a missing file, never rewrite one.
+		const std::string path = dataDir + "/settings.conf";
+		if (access(path.c_str(), F_OK) == 0) return false;
+		std::string text = readAll("/etc/banana/settings.conf");
+		if (text.empty())
+			for (const auto& d : templateKeys())
+				if (validKey(d.first, d.second)) text += d.first + " = " + d.second + "\n";
+		if (text.empty()) return false;
+		// O_EXCL protects an existing file, even a symlink or one created since the check.
+		int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+		if (fd < 0) return false;
+		FILE* w = fdopen(fd, "w");
+		if (!w) { close(fd); unlink(path.c_str()); return false; }
+		bool ok = fwrite(text.data(), 1, text.size(), w) == text.size();
+		ok &= fflush(w) == 0 && fsync(fileno(w)) == 0;
+		ok &= fclose(w) == 0;
+		if (!ok) unlink(path.c_str());
+		return ok;
+	}
+
+	bool resetSettings(const std::string& dataDir, ResetScope scope)
+	{
+		const std::string path = dataDir + "/settings.conf";
+		const std::vector<std::pair<std::string, std::string>> defs = templateKeys();
+		std::map<std::string, std::string> defmap;
+		for (const auto& d : defs) defmap[d.first] = d.second;
+		auto fallback = [&](const std::string& key) -> std::string
+		{
+			auto it = defmap.find(key);
+			if (it != defmap.end() && validKey(key, it->second)) return it->second;
+			std::string v = defaultFor(key);
+			return validKey(key, v) ? v : "";
+		};
+		auto known = [&](const std::string& key) { return knownKey(key); };
+		auto inScope = [&](const std::string& key)
+		{
+			bool emu = settingIsEmulator(key);
+			return scope == ResetScope::Emulator ? emu : !emu;
+		};
+
+		// a card with no settings.conf yet: make it whole from the template rather than invent an empty one
+		if (access(path.c_str(), F_OK) != 0) return normalizeSettings(dataDir);
+
+		std::string original = readAll(path);
+		std::ifstream in(path);
+		if (!in) return false;						// there but unreadable (a card error): left alone
+
+		struct Line { std::string raw, key, value; bool known = false; };
+		std::vector<Line> lines;
+		std::map<std::string, int> last;			// the line that counts for a known key (the last)
+		std::string ln;
+		while (std::getline(in, ln))
+		{
+			Line l;
+			l.raw = ln;
+			if (!ln.empty() && ln.back() == '\r') l.raw.pop_back();
+			if (split(ln, l.key, l.value))
+			{
+				l.known = known(l.key);
+				if (l.known) last[l.key] = (int)lines.size();
+			}
+			lines.push_back(l);
+		}
+
+		std::map<std::string, bool> seen;
+		std::string out;
+		for (size_t i = 0; i < lines.size(); i++)
+		{
+			const Line& l = lines[i];
+			if (!l.known) { out += l.raw + "\n"; continue; }	// comments, blanks, the user's own keys stay
+			if (!inScope(l.key)) { out += l.raw + "\n"; seen[l.key] = true; continue; }
+			if (last[l.key] != (int)i) continue;				// an earlier duplicate in this reset scope
+			std::string v = fallback(l.key);
+			if (v.empty()) continue;							// no default (an unknown core.<system>): dropped
+			out += l.key + " = " + v + "\n";
+			seen[l.key] = true;
+		}
+		for (const auto& d : defs)								// an in-scope key the card never had
+		{
+			if (seen[d.first] || !inScope(d.first)) continue;
+			std::string v = fallback(d.first);
+			if (!v.empty()) { out += d.first + " = " + v + "\n"; seen[d.first] = true; }
+		}
+
+		if (out == original) return false;
+		return writeAtomic(path, out);
+	}
+}

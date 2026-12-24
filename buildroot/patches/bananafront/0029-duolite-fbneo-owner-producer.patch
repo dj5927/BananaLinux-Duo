@@ -1,0 +1,284 @@
+Subject: [PATCH] Duo Lite FBNeo owner-coupled vertical producer (gated)
+
+--- a/src/kms.c
++++ b/src/kms.c
+@@ -12,6 +12,9 @@
+ #define _GNU_SOURCE
+ #include "duo_portrait.h"
+ #include "duolite-game-hud.h"
++#include "fbneo-dual-transport.h"
++#include <sys/stat.h>
++#include <sys/statvfs.h>
+ #include <pthread.h>
+ #include <errno.h>
+ #include <limits.h>
+@@ -98,6 +101,115 @@
+ } K = { .fd = -1, .shown = -1, .pending = -1, .drawing = -1, .canvas_shown = -1, .out_shown = -1, .out_pending = -1,
+         .ov_pub = -1, .ov_scan = -1, .ov_prev = -1 };
+ 
++/* Lite owner remains on DP-1. Only this anonymous source frame channel
++ * accompanies the independently verified top-only DRM lease. */
++static struct {
++    struct fbneo_dual_transport *t;
++    struct fbneo_dual_slot *pending;
++    uint32_t generation,seq,pending_epoch,shown_epoch;
++    double wait_since;
++    bool shown_split,pending_split,failed;
++} FB;
++static bool fbneo_number(const char *v,uint32_t *out)
++{
++    if (!v || *v<'1' || *v>'9') return false;
++    for (const char *p=v;*p;++p) if (*p<'0'||*p>'9') return false;
++    char *end=NULL; errno=0;
++    unsigned long n=strtoul(v,&end,10);
++    if (errno || *end || n>UINT32_MAX) return false;
++    *out=(uint32_t)n;return true;
++}
++static bool fbneo_owner_marker(void)
++{
++    static const char expected[]="duolite-fbneo-dual-owner-v2\n";
++    char buf[sizeof expected];struct stat st;struct statvfs fs;
++    int fd=open("/etc/banana/duolite-fbneo-dual-qualified",O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
++    if(fd<0)return false;
++    bool ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==0&&!(st.st_mode&022)&&
++       !fstatvfs(fd,&fs)&&(fs.f_flag&ST_RDONLY)&&
++       read(fd,buf,sizeof buf)==(ssize_t)(sizeof expected-1)&&!memcmp(buf,expected,sizeof expected-1);
++    close(fd);return ok;
++}
++static void fbneo_open_transport(bool requested)
++{
++    uint32_t number=0,generation=0;
++    bool fd_ok=fbneo_number(getenv("BANANA_FBNEO_DUAL_FD"),&number)&&number>=3&&number<=INT_MAX;
++    bool gen_ok=fbneo_number(getenv("BANANA_FBNEO_DUAL_GENERATION"),&generation);
++    unsetenv("BANANA_FBNEO_DUAL_FD");unsetenv("BANANA_FBNEO_DUAL_GENERATION");
++    if(!fd_ok)return;
++    int fd=(int)number;
++    if(fd==K.fd)return;
++    int seal=F_SEAL_SHRINK|F_SEAL_GROW|F_SEAL_SEAL;
++    struct stat st;
++    int seals=fcntl(fd,F_GET_SEALS);
++    if(!requested||!gen_ok||!K.duo270||!K.leased||!fbneo_owner_marker()||
++       fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size!=(off_t)sizeof(struct fbneo_dual_transport)||
++       seals<0||(seals&seal)!=seal) {
++       close(fd);return;
++    }
++    struct fbneo_dual_transport *t=mmap(NULL,sizeof *t,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
++    close(fd);
++    if(t==MAP_FAILED)return;
++    if(!fbneo_dual_live(t,generation)) { munmap(t,sizeof *t);return; }
++    FB.t=t;FB.generation=generation;
++    bf_log("kms: FBNeo owner transport mapped (top-only lease)");
++}
++static void fbneo_split_fail(const char *reason)
++{
++    if(!FB.t||FB.failed)return;
++    fbneo_dual_fail(FB.t);FB.failed=true;FB.wait_since=0;
++    bf_log("kms: FBNeo owner dual fallback: %s",reason);
++}
++void bf_video_fbneo_pause(bool paused)
++{
++    if(FB.t&&!FB.failed) fbneo_dual_producer_pause(FB.t,paused);
++}
++static void fbneo_abort_pending(void)
++{
++    if(FB.pending)fbneo_dual_abort(FB.pending);
++    FB.pending=NULL;FB.pending_split=false;FB.pending_epoch=0;
++}
++/* Returns -1 to skip this presentation while lower owns an outstanding
++ * matching frame, 1 for split draw, 0 to use the ordinary full top. */
++static int fbneo_split_draw(buf_t *b,bool dupe)
++{
++    if(!FB.t||FB.failed)return 0;
++    uint32_t epoch=fbneo_dual_epoch(FB.t,FB.generation);
++    if(!epoch) {FB.wait_since=0;return 0;}
++    if(!K.arcade_fit||K.hw||K.shader||K.duo_effect!=BF_DUO_EFFECT_OFF||
++       !(K.aspect>0.0f&&K.aspect<1.0f)||!K.cpu_src) {
++       fbneo_split_fail("nonportrait or unsupported picture mode");return 0;
++    }
++    if(!fbneo_dual_can_reserve(FB.t,FB.generation,epoch)) {
++       if(!FB.wait_since)FB.wait_since=bf_now_ms();
++       if(bf_now_ms()-FB.wait_since<50.0)return -1;
++       fbneo_split_fail("lower acknowledgement timed out");return 0;
++    }
++    FB.wait_since=0;
++    if(dupe&&FB.shown_split&&FB.shown_epoch==epoch) {
++        FB.pending_split=true;FB.pending_epoch=epoch;return 1;
++    }
++    if(FB.seq==UINT32_MAX) {fbneo_split_fail("sequence exhausted");return 0;}
++    struct duo_fbneo_frame f={K.cpu_src,(size_t)K.cpu_pitch,
++       (size_t)K.cpu_pitch*K.src_h,K.src_w,K.src_h,
++       K.core_fmt==RETRO_PIXEL_FORMAT_XRGB8888?4:2,
++       (unsigned)(K.aspect*4096.0f+0.5f),4096};
++    struct duo_fbneo_view view;
++    if(!duo_fbneo_fit(&f,&view)) {fbneo_split_fail("unsupported geometry");return 0;}
++    ++FB.seq;
++    FB.pending=fbneo_dual_reserve(FB.t,FB.generation,FB.seq,epoch,&f);
++    if(!FB.pending) {if(fbneo_dual_epoch(FB.t,FB.generation)==epoch)fbneo_split_fail("lower reservation refused");return 0;}
++    struct duo_fbneo_surface out={b->map,b->pitch,b->size,b->w,b->h};
++    if(!duo_fbneo_draw(DUO_FBNEO_LITE,DUO_FBNEO_TOP_NATIVE270,&f,&out)) {
++       fbneo_abort_pending();fbneo_split_fail("top split render failed");return 0;
++    }
++    /* Force normal renderer to clear this buffer's former split pixels
++     * if the transport is revoked or becomes unsupported later. */
++    b->lx=b->ly=b->lw=b->lh=-1;
++    FB.pending_split=true;FB.pending_epoch=epoch;
++    return 1;
++}
++
+ // Optional bottom output, on the same DRM fd. Both halves go in one atomic commit;
+ // each CRTC emits its own event, so buffers are reused only after both have flipped.
+ static struct {
+@@ -446,6 +558,7 @@
+     if (!K.duo_probe && rot && propval(K.plane, P, "rotation") != DRM_MODE_ROTATE_0)
+         drmModeObjectSetProperty(K.fd, K.plane, P, rot, DRM_MODE_ROTATE_0);
+     if (!K.duo270 && (o->arcade_dual)) open_dual(o);
++    if (!K.duo_probe) fbneo_open_transport(o->arcade_dual);
+     return true;
+ }
+ 
+@@ -762,7 +875,18 @@
+         D.on = false;
+         bf_log("kms: FBNeo dual buffer allocation failed; keeping the top panel");
+     }
+-    if (!dupe && !K.hw && !D.on) cpu_scale(&K.b[k]);
++    uint32_t epoch=FB.t ? fbneo_dual_epoch(FB.t,FB.generation) : 0;
++    if (FB.t && dupe && (FB.shown_split || epoch) &&
++        (!FB.shown_split || !epoch || FB.shown_epoch!=epoch || FB.failed ||
++         K.duo_effect!=BF_DUO_EFFECT_OFF || !K.arcade_fit)) {
++        /* Never rewrite a scanned buffer, including after pause/revoke. */
++        k=0;while(k==K.shown||k==K.pending)k++;
++        dupe=false;
++    }
++    int split=fbneo_split_draw(&K.b[k],dupe);
++    if(split<0)return false;
++    if(!split&&dupe&&FB.shown_split) {k=0;while(k==K.shown||k==K.pending)k++;dupe=false;}
++    if (!split && !dupe && !K.hw && !D.on) cpu_scale(&K.b[k]);
+     if (implicit_sync < 0) implicit_sync = getenv("BANANAFRONT_SHADER_SYNC") && !strcmp(getenv("BANANAFRONT_SHADER_SYNC"), "implicit");
+     drmModeAtomicReq* r = drmModeAtomicAlloc();
+     int fence = -1;
+@@ -826,6 +950,7 @@
+     }
+     drmModeAtomicFree(r);
+     if (retry_without_hud) {
++        fbneo_abort_pending();
+         if (fence >= 0) close(fence);
+         bf_log("kms: portrait HUD plane rejected; keep gameplay without overlay");
+         return bf_video_commit(dupe);
+@@ -837,6 +962,8 @@
+         return bf_video_commit(dupe);
+     }
+     if (ret) {
++        fbneo_abort_pending();
++        if(FB.t)fbneo_split_fail("top atomic present failed");
+         static int warned;
+         if (warned++ < 5) bf_log("kms: commit failed: %s", strerror(-ret));
+         return false;
+@@ -853,6 +980,19 @@
+ {
+     (void)fd; (void)seq; (void)sec; (void)usec; (void)data;
+     if (K.pending < 0) return;
++    if (FB.t && crtc!=K.crtc) return;
++    if (FB.pending) {
++        uint32_t epoch=fbneo_dual_epoch(FB.t,FB.generation);
++        if (!fbneo_dual_commit(FB.t,FB.generation,FB.pending,FB.seq,FB.pending_epoch)) {
++            fbneo_dual_abort(FB.pending);
++            if(epoch==FB.pending_epoch)fbneo_split_fail("top event generation rejected");
++        }
++        FB.pending=NULL;
++    }
++    if(FB.t) {
++        FB.shown_split=FB.pending_split;FB.shown_epoch=FB.pending_epoch;
++        FB.pending_split=false;FB.pending_epoch=0;
++    }
+     if (D.events) {
+         if (crtc == K.crtc) D.events &= ~1u;
+         if (crtc == D.crtc) D.events &= ~2u;
+@@ -1074,10 +1214,17 @@
+ {
+     if (K.fd < 0) return;
+     if (K.shown >= 0) {
++        int restore=K.shown;
++        if(FB.t&&FB.shown_split&&K.cpu_src) {
++            restore=0;while(restore==K.shown||restore==K.pending)restore++;
++            cpu_scale(&K.b[restore]);
++        }
+         drmModeAtomicReq* r = drmModeAtomicAlloc();
+         if (K.shader && K.out_shown >= 0) add_plane_out(r, &K.out[K.out_shown]);
+-        else add_plane(r, &K.b[K.shown], K.src_w, K.src_h);
+-        drmModeAtomicCommit(K.fd, r, 0, NULL);
++        else add_plane(r, &K.b[restore], K.src_w, K.src_h);
++        if(drmModeAtomicCommit(K.fd,r,0,NULL)==0 && restore!=K.shown) {
++            K.shown=restore;FB.shown_split=false;FB.shown_epoch=0;
++        }
+         drmModeAtomicFree(r);
+     }
+     K.canvas_shown = -1;
+@@ -1130,6 +1277,7 @@
+ void bf_video_close(void)
+ {
+     if (K.fd < 0) return;
++    if(FB.t)fbneo_dual_producer_pause(FB.t,true);
+     free(K.duo_menu); K.duo_menu=NULL;
+     free(K.duo_ov_canvas); K.duo_ov_canvas=NULL;
+     while (K.pending >= 0) bf_video_events();
+@@ -1154,6 +1302,7 @@
+     if (D.blob) drmModeDestroyPropertyBlob(K.fd,D.blob);
+     for (int i = 0; i < 4; i++) freebuf(&K.ovb[i]);
+     free(K.cpu_src);
++    if(FB.t) {fbneo_abort_pending();munmap(FB.t,sizeof *FB.t);FB.t=NULL;}
+     close(K.fd);
+     K.fd = -1;
+ }
+--- a/src/main.c
++++ b/src/main.c
+@@ -823,7 +823,11 @@
+                s >= 0 ? (A.system && *A.system ? A.system : "no system") : "");
+     }
+     const char* dual = getenv("BANANA_FBNEO_DUAL");
+-    const bool use_dual = arcade_layout == ARCADE_DUAL && dual && !strcmp(dual,"1");
++    const bool owned_dual = getenv("BANANAFRONT_DUOLITE_PORTRAIT") &&
++        !strcmp(getenv("BANANAFRONT_DUOLITE_PORTRAIT"),"1") &&
++        getenv("BANANA_FBNEO_DUAL_FD") && A.system && !strcmp(A.system,"fbneo") &&
++        A.core && !strcmp(A.core,"/usr/lib/libretro/fbneo_libretro.so");
++    const bool use_dual = arcade_layout == ARCADE_DUAL && ((dual && !strcmp(dual,"1")) || owned_dual);
+     bf_video_opts vo = { .screen = use_dual ? 0 : A.screen, .top_conn = top ? top : "DSI-2",
+         .scale = A.scale, .arcade_dual = use_dual };
+     if (!bf_video_open(&vo)) { sram_save(true); bf_core_close(); return 1; }
+--- a/src/menu_host.c
++++ b/src/menu_host.c
+@@ -356,6 +356,7 @@
+         inited = true;
+     }
+     menu_open = true;
++    bf_video_fbneo_pause(true);
+     frontend_overlay_pause(true);
+     bf_input_raw(true);
+     bf_audio_pause(true);
+@@ -368,6 +369,7 @@
+     frontend_menu_closed();
+     frontend_overlay_pause(false);
+     menu_open = false;
++    bf_video_fbneo_pause(false);
+     if (!ok) bf_log("menu: couldn't open (fonts or panel buffers missing)");
+     return true;
+ }
+--- a/src/video.h
++++ b/src/video.h
+@@ -34,6 +34,7 @@
+ // the in-game menu's canvas (a panel-sized XRGB8888 buffer on the panel instead of the game; -1 none)
+ int bf_video_canvas(uint32_t** px, int* pitch, int* w, int* h);
+ void bf_video_canvas_show(int k);
++void bf_video_fbneo_pause(bool paused);
+ void bf_video_canvas_done(void);  // the game's picture back
+ bool bf_video_shader(const char* name);  // a GPU shader pass (shader.c); false: unavailable
+ bool bf_video_wants_xrgb(void);
+--- a/src/video_null.c
++++ b/src/video_null.c
+@@ -107,6 +107,7 @@
+     for (int i = 0; i < 640 * 480; i++) { uint32_t p = cv[k][i]; fputc(p >> 16, f); fputc(p >> 8, f); fputc(p, f); }
+     fclose(f);
+ }
++void bf_video_fbneo_pause(bool paused) { (void)paused; }
+ void bf_video_canvas_done(void) {}
+ bool bf_video_shader(const char* name) { (void)name; return false; }
+ bool bf_video_wants_xrgb(void) { return false; }

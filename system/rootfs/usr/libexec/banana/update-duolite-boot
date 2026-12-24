@@ -1,0 +1,142 @@
+#!/bin/sh
+# Sourced by update on Duo Lite. Only SD-card roots and OpenABL BLS entries.
+DTB_NAME=sm6125-retroid-pocket-duo-lite.dtb
+ENTRY=/boot/loader/entries/banana.conf
+
+duolite_uuid() {
+    case "$1" in a) number=2 ;; b) number=3 ;; *) return 1 ;; esac
+    value=$(sfdisk --part-uuid "$DISK" "$number") || return 1
+    printf '%s\n' "$value" | grep -Eiq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' || return 1
+    printf '%s\n' "$value" | tr 'A-F' 'a-f'
+}
+
+duolite_root_token() {
+    awk '
+        { for (n=1; n<=NF; n++) if ($n ~ /^root=/) { token=$n; count++ } }
+        END { if (count==1) print token; else exit 1 }
+    '
+}
+
+duolite_slot() {
+    case "$1" in
+        root=PARTLABEL=banana-root-a) printf 'a\n' ;;
+        root=PARTLABEL=banana-root-b) printf 'b\n' ;;
+        root=PARTUUID=*)
+            a_uuid=$(duolite_uuid a) && b_uuid=$(duolite_uuid b) || return 1
+            [ "$a_uuid" != "$b_uuid" ] || return 1
+            actual=$(printf '%s\n' "${1#root=PARTUUID=}" | tr 'A-F' 'a-f')
+            case "$actual" in
+                "$a_uuid") printf 'a\n' ;;
+                "$b_uuid") printf 'b\n' ;;
+                *) return 1 ;;
+            esac ;;
+        *) return 1 ;;
+    esac
+}
+
+duolite_options() {
+    sed -n 's/^options //p' "$1"
+}
+
+default_slot() {
+    token=$(duolite_options "$ENTRY" | duolite_root_token) || return 1
+    duolite_slot "$token"
+}
+
+# Read-only predicate extracted so source tests can use captured/fixture mountinfo.
+duolite_data_profile() {
+    [ "$1" = 557056 ] && [ "$2" = 2654208 ] && [ -n "$3" ] &&
+        awk -v d="$3" '$3 == d && $4 == "/" && $5 == "/data" && $6 ~ /(^|,)rw(,|$)/ {yes=1} END {exit !yes}' "$4"
+}
+
+duolite_guard() {
+    [ "$DISK" = /dev/mmcblk0 ] || fail "Duo Lite updates require the SD card, not internal storage"
+    [ "$(/usr/libexec/banana/duolite-sd-profile)" = "$SLOT" ] || fail "Duo Lite SD profile does not match the running slot"
+    # The exact factory GPT has contiguous 1 GiB roots after its FAT16 boot.
+    # Unpack/cache/log paths must be on this card's writable data partition,
+    # not RAM, internal media, or a second card.
+    duolite_data_profile "$(cat /sys/class/block/mmcblk0p2/start)" \
+        "$(cat /sys/class/block/mmcblk0p3/start)" \
+        "$(cat /sys/class/block/mmcblk0p4/dev 2>/dev/null)" /proc/self/mountinfo ||
+        fail "unexpected root offsets or writable data partition is not on the same SD"
+    case $SLOT in a) running=mmcblk0p2; inactive=mmcblk0p3 ;; b) running=mmcblk0p3; inactive=mmcblk0p2 ;; *) fail "invalid running slot" ;; esac
+    boot_dev=$(cat /sys/class/block/mmcblk0p1/dev)
+    [ -n "$boot_dev" ] && awk -v d="$boot_dev" '$3 == d && $4 == "/" && $5 == "/boot" {yes=1} END {exit !yes}' /proc/self/mountinfo ||
+        fail "OpenABL boot partition is not mounted from the same SD"
+    root_dev=$(awk '$5 == "/" {dev=$3} END {print dev}' /proc/self/mountinfo)
+    [ -n "$root_dev" ] && [ -b "/dev/$running" ] || fail "running SD root is unavailable"
+    [ "$(readlink -f "/sys/dev/block/$root_dev")" = "$(readlink -f "/sys/class/block/$running")" ] || fail "running root does not match SD slot"
+    live_root=$(duolite_root_token < /proc/cmdline) || fail "missing kernel root"
+    [ "$(duolite_slot "$live_root")" = "$SLOT" ] || fail "running slot disagrees with the kernel"
+    case "$live_root" in root=PARTLABEL=*)
+        for s in a b; do
+            p=$(partition "$s")
+            grep -qx "PARTNAME=banana-root-$s" "/sys/class/block/${p##*/}/uevent" || fail "legacy SD partition labels do not match"
+        done ;;
+    esac
+    ! grep -q "^/dev/$inactive " /proc/mounts || fail "inactive root is mounted"
+    inactive_dev=$(cat "/sys/class/block/$inactive/dev")
+    [ -n "$inactive_dev" ] && ! awk -v d="$inactive_dev" '$3 == d {found=1} END {exit !found}' /proc/self/mountinfo || fail "inactive root has mounted filesystems"
+    [ ! -s "$RUN/game.pid" ] || fail "return to the launcher before updating"
+    [ -n "$(default_slot)" ] || fail "OpenABL boot entry is missing or invalid"
+    holder=$(cat "$RUN/awake.pid" 2>/dev/null)
+    if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then fail "another job is still running"; fi
+    DUOLITE_CARD_VALIDATED=1
+    awake
+    trap unawake 0
+}
+
+# Also handles fresh images, whose running kernel starts at /Image. Before any
+# inactive-root write, give the working slot its own kernel and recovery entry.
+duolite_prepare() {
+    boot_rw
+    mkdir -p "/boot/$SLOT"
+    for name in Image "$DTB_NAME"; do
+        dest=/boot/$SLOT/$name
+        if [ ! -s "$dest" ]; then
+            [ "$(default_slot)" = "$SLOT" ] || fail "running slot has no saved kernel"
+            case $name in Image) key=linux ;; *) key=devicetree ;; esac
+            from=$(sed -n "s/^$key //p" "$ENTRY")
+            case "$name:$from" in
+                "Image:/Image"|"Image:/$SLOT/Image"|"$DTB_NAME:/dtbs/qcom/$DTB_NAME"|"$DTB_NAME:/$SLOT/$DTB_NAME") ;;
+                *) fail "invalid running $key path" ;;
+            esac
+            cp "/boot$from" "$dest.new" && cmp "/boot$from" "$dest.new" && sync && mv -f "$dest.new" "$dest" || fail "can't preserve running $key"
+        fi
+    done
+    recovery=${1:-$SLOT}
+    duolite_entry "$recovery" > /boot/loader/entries/banana-recovery.conf.new ||
+        duolite_entry "$SLOT" > /boot/loader/entries/banana-recovery.conf.new || fail "can't prepare recovery"
+    sync
+    mv -f /boot/loader/entries/banana-recovery.conf.new /boot/loader/entries/banana-recovery.conf || fail "can't retain recovery"
+    boot_ro
+}
+
+duolite_entry() {
+    case $1 in a|b) ;; *) return 1 ;; esac
+    [ -s "/boot/$1/Image" ] && [ -s "/boot/$1/$DTB_NAME" ] || return 1
+    options=$(duolite_options "$ENTRY")
+    token=$(printf '%s\n' "$options" | duolite_root_token) || return 1
+    duolite_slot "$token" >/dev/null || return 1
+    case "$token" in
+        root=PARTLABEL=*) replacement="root=PARTLABEL=banana-root-$1" ;;
+        root=PARTUUID=*) uuid=$(duolite_uuid "$1") || return 1; replacement="root=PARTUUID=$uuid" ;;
+        *) return 1 ;;
+    esac
+    options=$(printf '%s\n' "$options" | sed "s/$token/$replacement/")
+    v=$(cat "/boot/$1/VERSION" 2>/dev/null)
+    case "$v" in ''|*[!A-Za-z0-9._+-]*) v=previous ;; esac
+    printf 'title BananaOS Duo Lite %s (slot %s)\nlinux /%s/Image\ndevicetree /%s/%s\noptions %s\n' "$v" "$1" "$1" "$1" "$DTB_NAME" "$options"
+}
+
+set_default() {
+    boot_rw
+    duolite_entry "$1" > "$ENTRY.new" || { rm -f "$ENTRY.new"; fail "slot $1 is incomplete"; }
+    sync
+    grep -qx "linux /$1/Image" "$ENTRY.new" &&
+        grep -qx "devicetree /$1/$DTB_NAME" "$ENTRY.new" &&
+        token=$(duolite_options "$ENTRY.new" | duolite_root_token) &&
+        [ "$(duolite_slot "$token")" = "$1" ] || fail "invalid OpenABL entry"
+    mv -f "$ENTRY.new" "$ENTRY" || fail "can't switch the OpenABL boot entry"
+    boot_ro
+}

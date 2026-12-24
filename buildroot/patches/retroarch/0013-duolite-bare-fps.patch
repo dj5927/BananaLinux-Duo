@@ -1,0 +1,200 @@
+Subject: [PATCH] Duo Lite GL2 measured FPS without label or backdrop
+
+--- a/gfx/video_driver.h
++++ b/gfx/video_driver.h
+@@ -479,6 +479,8 @@
+    bool runahead_second_instance;
+    bool preemptive_frames;
+    bool fps_show;
++   bool banana_bare_fps;
++   int banana_fps_x10;
+    bool memory_show;
+    bool statistics_show;
+    bool framecount_show;
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -2949,6 +2949,8 @@
+    video_info->preemptive_frames           = settings->bools.preemptive_frames_enable;
+    video_info->runahead_frames             = settings->uints.run_ahead_frames;
+    video_info->fps_show                    = settings->bools.video_fps_show;
++   video_info->banana_bare_fps             = false;
++   video_info->banana_fps_x10              = -1;
+    video_info->memory_show                 = settings->bools.video_memory_show;
+    video_info->statistics_show             = settings->bools.video_statistics_show;
+    video_info->framecount_show             = settings->bools.video_framecount_show;
+@@ -3740,6 +3742,7 @@
+    static retro_time_t curr_time;
+    static retro_time_t fps_time;
+    static float last_fps, frame_time;
++   static bool banana_fps_measured;
+    static int32_t frame_time_accumulator;
+    /* Mark the start of nonblock state for
+     * ignoring initial previous frame time */
+@@ -3799,6 +3802,7 @@
+    }
+ 
+    video_driver_build_info(&video_info);
++   if (!video_st->frame_count) banana_fps_measured = false;
+ 
+ #ifdef HAVE_MENU
+    menu_is_alive = (video_info.menu_st_flags & MENU_ST_FLAG_ALIVE) ? true : false;
+@@ -3979,6 +3983,7 @@
+          size_t __len;
+          last_fps = TIME_TO_FPS(curr_time, new_time,
+                fps_update_interval);
++         banana_fps_measured = true;
+ 
+          __len = strlcpy(video_st->window_title, video_st->title_buf,
+                sizeof(video_st->window_title));
+@@ -4326,6 +4331,10 @@
+          && video_st->current_video->frame)
+    {
+       video_info.current_subframe = 0;
++      /* Preserve the real existing sampling interval; no configured-rate
++       * placeholder in the number-only game overlay. */
++      if (banana_fps_measured && last_fps >= 0.0f && last_fps < 1000000.0f)
++         video_info.banana_fps_x10 = (int)(last_fps * 10.0f + 0.5f);
+       if (video_st->current_video->frame(
+                video_st->data, data, width, height,
+                video_st->frame_count, (unsigned)pitch,
+--- a/gfx/drivers/gl2.c
++++ b/gfx/drivers/gl2.c
+@@ -389,7 +389,7 @@
+    glClear(GL_COLOR_BUFFER_BIT);
+ }
+ 
+-static void gl2_duo_volume(gl2_t *gl,unsigned width,unsigned height)
++static void gl2_duo_hud(gl2_t *gl,unsigned width,unsigned height,int fps_x10,bool volume)
+ {
+    static struct banana_hud hud;
+    struct timespec mono;
+@@ -398,15 +398,16 @@
+    GLfloat clear[4];
+    if (!gl2_duo_osd_eligible(gl,width,height) || clock_gettime(CLOCK_MONOTONIC,&mono))
+       return;
+-   banana_hud_poll(&hud,"/run/banana/osd",banana_hud_ms(mono));
+-   if (!hud.until) return;
++   if (volume) banana_hud_poll(&hud,"/run/banana/osd",banana_hud_ms(mono));
++   if ((!volume || !hud.until) && fps_x10 < 0) return;
+    scissor = glIsEnabled(GL_SCISSOR_TEST);
+    glGetIntegerv(GL_SCISSOR_BOX,box);
+    glGetBooleanv(GL_COLOR_WRITEMASK,mask);
+    glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
+    glEnable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+-   banana_hud_volume(gl2_duo_volume_rect,gl,height,hud.percent);
++   if (fps_x10 >= 0) banana_hud_fps(gl2_duo_volume_rect,gl,height,fps_x10);
++   if (volume && hud.until) banana_hud_volume(gl2_duo_volume_rect,gl,height,hud.percent);
+    glColorMask(mask[0],mask[1],mask[2],mask[3]);
+    glClearColor(clear[0],clear[1],clear[2],clear[3]);
+    glScissor(box[0],box[1],box[2],box[3]);
+@@ -3794,6 +3795,14 @@
+ #endif
+ 
+ #ifdef HAVE_GFX_WIDGETS
++   video_info->banana_bare_fps = widgets_active && video_info->fps_show &&
++       !video_info->notifications_hidden && !video_info->msg_queue_delay &&
++#ifdef HAVE_MENU
++       !menu_is_alive &&
++#endif
++       gl2_duo_osd_eligible(gl,width,height);
++   if (video_info->banana_bare_fps)
++      gl2_duo_hud(gl,width,height,video_info->banana_fps_x10,false);
+    if (widgets_active)
+       gfx_widgets_frame(video_info);
+ #endif
+@@ -3836,7 +3845,7 @@
+ #endif
+             gl2_pbo_async_readback(gl);
+ 
+-    gl2_duo_volume(gl,width,height);
++    gl2_duo_hud(gl,width,height,-1,true);
+     if (gl->ctx_driver->swap_buffers)
+         gl->ctx_driver->swap_buffers(gl->ctx_data);
+ 
+--- a/gfx/gfx_widgets.c
++++ b/gfx/gfx_widgets.c
+@@ -1652,7 +1652,7 @@
+    gfx_display_ctx_driver_t *dispctx= p_disp->dispctx;
+    video_driver_state_t *video_st   = video_state_get_ptr();
+    dispgfx_widget_t *p_dispwidget   = (dispgfx_widget_t*)video_info->widgets_userdata;
+-   bool fps_show                    = video_info->fps_show;
++   bool fps_show                    = video_info->fps_show && !video_info->banana_bare_fps;
+    bool framecount_show             = video_info->framecount_show;
+    bool memory_show                 = video_info->memory_show;
+    bool core_status_msg_show        = video_info->core_status_msg_show;
+@@ -1807,6 +1807,12 @@
+          ? msg_hash_to_str(MENU_ENUM_LABEL_VALUE_NOT_AVAILABLE)
+          : p_dispwidget->gfx_widgets_status_text;
+ 
++      if (video_info->banana_bare_fps && !strncmp(txt,"FPS: ",5))
++      {
++         const char *rest = strstr(txt," || ");
++         if (rest) txt = rest + 4;
++         else txt = "";
++      }
+       int txt_width        = font_driver_get_message_width(
+             p_dispwidget->gfx_widget_fonts.regular.font,
+             txt, strlen(txt), 1.0f);
+@@ -1820,32 +1826,35 @@
+       if (status_txt_x < 0)
+          status_txt_x      = 0;
+ 
+-      gfx_display_set_alpha(p_dispwidget->backdrop_orig, DEFAULT_BACKDROP);
+-
+-      gfx_display_draw_quad(
+-            p_disp,
+-            userdata,
+-            video_width,
+-            video_height,
+-            top_right_x_advance - total_width,
+-            0,
+-            total_width,
+-            p_dispwidget->simple_widget_height,
+-            video_width,
+-            video_height,
+-            p_dispwidget->backdrop_orig,
+-            NULL
+-            );
+-
+-      gfx_widgets_draw_text(&p_dispwidget->gfx_widget_fonts.regular,
+-            txt,
+-            status_txt_x,
+-            p_dispwidget->simple_widget_height / 2.0f
+-            + p_dispwidget->gfx_widget_fonts.regular.line_centre_offset,
+-            video_width, video_height,
+-            TEXT_COLOR_INFO,
+-            TEXT_ALIGN_LEFT,
+-            true);
++      if (*txt)
++      {
++         gfx_display_set_alpha(p_dispwidget->backdrop_orig, DEFAULT_BACKDROP);
++
++         gfx_display_draw_quad(
++               p_disp,
++               userdata,
++               video_width,
++               video_height,
++               top_right_x_advance - total_width,
++               0,
++               total_width,
++               p_dispwidget->simple_widget_height,
++               video_width,
++               video_height,
++               p_dispwidget->backdrop_orig,
++               NULL
++               );
++
++         gfx_widgets_draw_text(&p_dispwidget->gfx_widget_fonts.regular,
++               txt,
++               status_txt_x,
++               p_dispwidget->simple_widget_height / 2.0f
++               + p_dispwidget->gfx_widget_fonts.regular.line_centre_offset,
++               video_width, video_height,
++               TEXT_COLOR_INFO,
++               TEXT_ALIGN_LEFT,
++               true);
++      }
+    }
+ 
+    banana_state_notice_draw(p_dispwidget, p_disp, userdata, video_width, video_height);

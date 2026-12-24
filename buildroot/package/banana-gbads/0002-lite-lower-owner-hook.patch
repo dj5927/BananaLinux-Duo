@@ -1,0 +1,138 @@
+From: BananaOS source qualification
+Subject: [PATCH] Wire dormant Lite lower owner transport to native software view
+
+--- a/src/ui.c
++++ b/src/ui.c
+@@ -5,6 +5,10 @@
+ #include "android.h"
+ #include "brand.h"
+ #include "drmlease.h"
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++#include "gbads-lower-client.h"
++static struct gbads_lower_client bananaLower;
++#endif
+ #include "font.h"
+ #include "textfont.h"
+ #include "fonts_data.h"
+@@ -746,6 +750,16 @@
+ #endif
+ 	setenv("SDL_VIDEO_WAYLAND_WMCLASS", "gba-ds", 0);
+ 	/* (the web build's sound too: web/sdl_audio_web.c, pulled by the page) */
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++	/* The existing Lite SDL evdev backend admits only the exact one-panel
++	 * DSI-1 lease and rotates 270 degrees. Lower belongs to BananaUI. */
++	const char *top=getenv("BANANA_TOP"), *bottom=getenv("BANANA_BOTTOM"), *rot=getenv("BANANA_TOP_ROTATION");
++	if(!top||strcmp(top,"DSI-1")||!bottom||strcmp(bottom,"DP-1")||!rot||strcmp(rot,"270")||
++	   !gbads_parse_uint(getenv("BANANA_DRM_LEASE_FD"))||!gbads_client_attach(&bananaLower)) return false;
++	if(setenv("SDL_VIDEODRIVER","evdev",1)||setenv("SDL_BANANA_PANELS","top",1)||
++	   setenv("SDL_BANANA_TOP","DSI-1",1)||setenv("SDL_RENDER_DRIVER","software",1)) return false;
++	unsetenv("GBADS_WINDOW");unsetenv("GBADS_DRM_LEASE");unsetenv("GBADS_DRM_LEASE_TEST");
++#endif
+ 	const Uint32 audioInit = SDL_INIT_AUDIO;
+ 	if (SDL_Init(SDL_INIT_VIDEO | audioInit | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
+ 		fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+@@ -799,6 +813,16 @@
+ 	trace_since("ui_init: layout", tUi);
+ 	return true;
+ #endif
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++	/* Existing native UI creates one top view and one retained software
++	 * view; no simultaneous second SDL window or compositor lease. */
++	if(strcmp(SDL_GetCurrentVideoDriver(),"evdev")||SDL_GetNumVideoDisplays()!=1||
++	   !create_view(&views[0],0,"GBA DS",false,1920,1080)||
++	   !create_software_view(&views[1],1280,960,SDL_PIXELFORMAT_ARGB8888)) return false;
++	int tw,th; SDL_GetRendererOutputSize(views[0].ren,&tw,&th);
++	if(tw!=1920||th!=1080)return false;
++	nViews=2;ui_layout();return true;
++#endif
+ 	int displays = SDL_GetNumVideoDisplays();
+ 	const char* driver = SDL_GetCurrentVideoDriver();
+ 	bool underSway = getenv("SWAYSOCK") != NULL;
+@@ -890,7 +914,9 @@
+ 	if (rumbleHaptic) SDL_HapticClose(rumbleHaptic), rumbleHaptic = NULL;
+ 	pipe_drop();
+ 	tSd = trace_since("ui_shutdown: scaling textures destroyed", tSd);
+-#ifdef GBADS_DRM_LEASE
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++	gbads_client_close(&bananaLower);
++#elif defined(GBADS_DRM_LEASE)
+ 	drmlease_close();
+ #endif
+ 	for (int i = 0; i < nViews; ++i) {
+@@ -1548,8 +1574,25 @@
+ }
+ 
+ bool ui_events(void) {
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++	/* Owner publishes only physical lower-panel coordinates after real
++	 * lower flip. The non-Android dual-view layout maps screen 1 to view
++	 * 1 at (0,0,1280,960). Do not replay SDL's duplicate touch events.
++	 * Preserve ordered up, including epoch cancellation; overflow exits. */
++	struct gbads_touch touch;
++	while(gbads_client_touch(&bananaLower,&touch)) {
++		if(nScreens!=2||screens[1].view!=1||screens[1].rect.x||screens[1].rect.y||
++		   screens[1].rect.w!=1280||screens[1].rect.h!=960){uiQuit=1;break;}
++		int next=(pqTail+1)%PQ;
++		if(next==pqHead){uiQuit=1;break;}
++		pq[pqTail]=(Pointer){(int)touch.kind,1,(int)touch.x,(int)touch.y};
++		pqTail=next;
++	}
++	if(!gbads_lower_live(bananaLower.transport,bananaLower.generation))uiQuit=1;
++#else
+ 	evdev_touch_poll();
+ 	evdev_volume_poll();
++#endif
+ 	SDL_Event ev;
+ 	while (SDL_PollEvent(&ev)) {
+ 		switch (ev.type) {
+@@ -1654,7 +1697,7 @@
+ 			if (!ev.key.repeat) raw_push('k', -1, ev.key.keysym.scancode, 1);
+ 			static int keysLogged;
+ 			if (debug || keysLogged++ < 6) fprintf(stderr, "key %s\n", SDL_GetKeyName(ev.key.keysym.sym));
+-#if defined(__linux__) && !defined(__ANDROID__) && !defined(__wasi__)
++#if defined(__linux__) && !defined(__ANDROID__) && !defined(__wasi__) && !defined(GBADS_BANANA_DUOLITE_COMPILE_ONLY)
+ 			/* the volume keys, where the system leaves them to us */
+ 			SDL_Scancode sc = ev.key.keysym.scancode;
+ 			if ((sc == SDL_SCANCODE_VOLUMEUP || sc == SDL_SCANCODE_VOLUMEDOWN) && evVolFd < 0) volume_key(sc == SDL_SCANCODE_VOLUMEUP);
+@@ -1664,6 +1707,9 @@
+ 		case SDL_FINGERDOWN:
+ 		case SDL_FINGERUP:
+ 		case SDL_FINGERMOTION:
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++			break; /* physical lower pointer is owner-only */
++#endif
+ #if defined(__linux__) && !defined(__ANDROID__) && !defined(__wasi__)
+ 			if (evTouchFd >= 0) break; /* (touch_device: read there) */
+ #endif
+@@ -1678,6 +1724,9 @@
+ 			break;
+ 		case SDL_MOUSEBUTTONDOWN:
+ 		case SDL_MOUSEBUTTONUP: {
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++			break;
++#endif
+ 			static int clicksLogged;
+ 			if (clicksLogged < 6 && ev.type == SDL_MOUSEBUTTONDOWN) {
+ 				++clicksLogged;
+@@ -1690,6 +1739,9 @@
+ 			queue_pointer(mouseDown ? 1 : 2, view_of_window(ev.button.windowID), ev.button.x, ev.button.y, false);
+ 			break;
+ 		case SDL_MOUSEMOTION:
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++			break;
++#endif
+ 			if (ev.motion.which == SDL_TOUCH_MOUSEID || !mouseDown) break;
+ 			queue_pointer(3, view_of_window(ev.motion.windowID), ev.motion.x, ev.motion.y, false);
+ 			break;
+@@ -2458,7 +2510,11 @@
+ 			 * put on the panel when the panel can take it */
+ 			bool drawn = sw_render(i);
+ 			if (drawn) lastRedraws |= 1 << i;
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++			if(i!=1||!gbads_client_present(&bananaLower,views[i].surf,drawn))uiQuit=1;
++#else
+ 			drmlease_present(views[i].surf, drawn);
++#endif
+ 		}
+ #endif
+ 		lastPresentMs[i] = (double) (SDL_GetPerformanceCounter() - vt0) * 1000.0 / (double) SDL_GetPerformanceFrequency();

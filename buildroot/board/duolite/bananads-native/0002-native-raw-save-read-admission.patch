@@ -1,0 +1,94 @@
+diff --git a/bananads/src/emu.cpp b/bananads/src/emu.cpp
+index 0dfcfad..0d2ddef 100644
+--- a/bananads/src/emu.cpp
++++ b/bananads/src/emu.cpp
+@@ -1,4 +1,5 @@
+ #include "emu.h"
++#include "duolite-raw-save.h"
+ #ifdef BANANADS_GENGIS
+ #include "gengis_renderer.h"
+ #endif
+@@ -750,7 +751,15 @@ bool Emu::load_rom(const std::string& path) {
+ 
+     std::vector<uint8_t> sav;
+     NDSCart::NDSCartArgs cart_args;
+-    if (read_file(save_path_, sav) && !sav.empty()) {
++    const RawRead raw = read_raw_save(save_path_, sav);
++    if (raw == RawRead::rejected) {
++        Log(LogLevel::Error, "[emu] cannot safely read raw save %s; keep existing data\n", save_path_.c_str());
++        if (romdata && rom_unmap(romdata.get())) (void)romdata.release();
++        return false;
++    }
++    // The melonDS retail constructor pads/truncates a mismatched file.
++    // Keep original bytes and reject the launch instead.
++    if (raw == RawRead::valid) {
+         cart_args.SRAM = std::make_unique<u8[]>(sav.size());
+         memcpy(cart_args.SRAM.get(), sav.data(), sav.size());
+         cart_args.SRAMLength = (u32)sav.size();
+@@ -765,6 +774,11 @@ bool Emu::load_rom(const std::string& path) {
+         return false;
+     }
+ 
++    if (!exact_raw_size(raw, sav.size(), cart->GetSaveMemoryLength())) {
++        Log(LogLevel::Error, "[emu] raw save size differs from the cartridge chip; keep existing data\n");
++        return false;
++    }
++
+     NDSArgs args;  // FreeBIOS and a generated firmware: no BIOS or firmware files needed, as with DraStic
+     if (dsi_) args.Firmware = Firmware(1);  // (a DSi's generated firmware)
+     args.OutputSampleRate = 48000.0;
+diff --git a/bananads/tests/tests.cpp b/bananads/tests/tests.cpp
+index 83e8636..5c225ba 100644
+--- a/bananads/tests/tests.cpp
++++ b/bananads/tests/tests.cpp
+@@ -7,6 +7,10 @@
+ #include <vector>
+ 
+ #include "config.h"
++#include "duolite-raw-save.h"
++#include "NDSCart/CartRetail.h"
++#include <memory>
++#include <unistd.h>
+ #include "ffspeed.h"
+ #include "mic.h"
+ #include "wifi.h"
+@@ -229,7 +233,39 @@ static void test_ff_speed() {
+     CHECK(ff_speed_of("fast") == 2);
+ }
+ 
++// Exercise precisely the linked melonDS CartRetail implementation, not a ROM run.
++static void test_native_raw_save() {
++    using namespace melonDS;
++    static const size_t sizes[] = {512,8192,65536,131072,262144,524288,1048576};
++    for (unsigned type=1; type<=7; ++type) {
++        size_t n=sizes[type-1];
++        auto rom=std::make_unique<u8[]>(65536);
++        auto save=std::make_unique<u8[]>(n);
++        for(size_t i=0;i<n;++i) save[i]=(i*31+type)&255;
++        ROMListEntry entry{0,65536,type};
++        NDSCart::CartRetail c(std::move(rom),65536,0,false,entry,std::move(save),n,nullptr);
++        CHECK(c.GetSaveMemoryLength()==n);
++        for(size_t i=0;i<n;++i) if(c.GetSaveMemory()[i]!=((i*31+type)&255)) { CHECK(false); break; }
++        CHECK(exact_raw_size(RawRead::valid,n,c.GetSaveMemoryLength()));
++        CHECK(!exact_raw_size(RawRead::valid,n+1,c.GetSaveMemoryLength()));
++    }
++    char tmp[]="native-raw-XXXXXX";
++    char *dir=mkdtemp(tmp); CHECK(dir!=nullptr); if(!dir)return;
++    std::string path=std::string(dir)+"/game.sav";
++    std::vector<uint8_t> b;
++    CHECK(read_raw_save(path,b)==RawRead::missing);
++    FILE *f=fopen(path.c_str(),"wb");
++    if(f) { for(int i=0;i<512;i++)fputc(i&255,f); fclose(f); }
++    CHECK(read_raw_save(path,b)==RawRead::valid && b.size()==512 && b[511]==255);
++    f=fopen((path+".tmp").c_str(),"wb"); if(f)fclose(f);
++    CHECK(read_raw_save(path,b)==RawRead::rejected);
++    unlink((path+".tmp").c_str()); unlink(path.c_str());
++    CHECK(symlink("does-not-exist",path.c_str())==0);
++    CHECK(read_raw_save(path,b)==RawRead::rejected);
++    unlink(path.c_str()); rmdir(dir);
++}
+ int main() {
++    test_native_raw_save();
+     test_config();
+     test_wifi_names();
+     test_dns_frames();

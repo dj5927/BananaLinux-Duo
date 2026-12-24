@@ -1,0 +1,4 @@
+# Exact Buildroot git4 export verified in private run 51419152821.
+sha256  0f260850714f46721c0fa12322622b56698c774e1db7ec0dc4a5ecbbe307e5a7  libretro-ppsspp202-facf1f401c5fe1cf56c66463352c80ec1f2f7419-git4.tar.gz
+# Exact upstream v2.0.2 GPL notice.
+sha256  ff265754cbb2e0d3b674f90a79ef5bbaa1f7f1075aec9f5e241524520e5049fa  LICENSE.TXT

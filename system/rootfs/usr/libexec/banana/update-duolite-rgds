@@ -1,0 +1,485 @@
+#!/bin/sh
+# Dedicated RG DS-derived Duo Lite SD updater. Derived from original
+# BananaLinux updater and verified prior Duo Alpha.5 update implementation.
+# This script is gated by a new-family marker and an explicit immutable enable
+# marker. It never handles the old RG DS / Duo feeds or internal installs.
+# New port family, based on the exact published prior Duo updater.
+# Prior Alpha5 update SHA256 c602624b4d3b2678005e9296beedc229ac70587fe3612ce80a780196c64c5c5c.
+# This entry never serves RK3568 or the old Duo repository.
+# Owner-local test roots must never mutate A/B, even if an enable marker
+# were incorrectly added in a future build. The incomplete guard is retained.
+for marker in /etc/banana/owner-root-incomplete /etc/banana/owner-local-test-only; do
+    if [ -e "$marker" ] || [ -L "$marker" ]; then
+        echo "update: owner-local test or incomplete root; OTA not qualified" >&2
+        exit 1
+    fi
+done
+RUN=${BANANA_RUN:-/run/banana}
+DATA=${BANANA_DATA:-/data/banana}
+DISK=$(cat "$RUN/disk" 2>/dev/null)
+SLOT=$(cat "$RUN/slot" 2>/dev/null)
+BOARD=$(cat /etc/banana/board 2>/dev/null)
+VERSION=$(cat /etc/banana/release 2>/dev/null)
+FAMILY=duolite-rgds-v1
+FEED_PARSER="$(dirname "$0")/duolite-ota-feed"
+STATUS=$RUN/update-status
+UPDATES=$DATA/updates
+CHECK=$UPDATES/.check-duolite-rgds
+FEED=https://api.github.com/repos/dj5927/BananaLinux-DuoLite/releases?per_page=20
+CHANNEL=github; SRC=GitHub
+BETA_FEED=; BETA_USER=; BETA=; CHOSEN=
+# The on-card and installed family must both belong to the new port before
+# any write. Initial dev image intentionally lacks update-enabled.
+[ "$BOARD" = duolite ] && [ "$(cat /etc/banana/update-family 2>/dev/null)" = "$FAMILY" ] || { echo "update: wrong hardware or family" >&2; exit 1; }
+case ${1:-} in
+    beta-*|boot-trial|install-emmc|reinstall-emmc)
+        echo "update: unsupported on Duo Lite" >&2; exit 2 ;;
+    check|download|apply|switch|cancel)
+        if [ "$(cat /etc/banana/update-enabled 2>/dev/null)" != "$FAMILY" ]; then
+            if [ "$1" = check ]; then
+                mkdir -p "$UPDATES" "$RUN"
+                printf 'state=error\nerror=New Duo development OTA is not enabled\nboard=%s\ncurrent=%s\nchannel=github\n' "$BOARD" "$VERSION" > "$CHECK.new" && mv -f "$CHECK.new" "$CHECK"
+                cat "$CHECK"
+            fi
+            echo "update: new-family development OTA not enabled" >&2
+            exit 1
+        fi ;;
+esac
+PARTIAL=$UPDATES/.partial-duolite-rgds
+DL=$RUN/update-download
+other() { [ "$1" = a ] && echo b || echo a; }
+partition() { [ "$1" = a ] && echo ${DISK}p2 || echo ${DISK}p3; }
+status() { echo "$*" > $STATUS.new && mv -f $STATUS.new $STATUS; }
+DUOLITE_CARD_VALIDATED=0
+fail() {
+    status "failed: $*"; echo "update: $*" >&2
+    if [ "$DUOLITE_CARD_VALIDATED" = 1 ]; then
+        rm -rf "$UPDATES/.unpack"
+        mount -o remount,ro /boot 2>/dev/null
+    fi
+    exit 1
+}
+# what was just written, read back from the card and not from memory (the page cache holds what was written, so a
+# card that dropped the writes would still hash right)
+uncache() { sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null; }
+boot_rw() { mount -o remount,rw /boot || fail "the boot partition can't be written"; }
+boot_ro() { sync; mount -o remount,ro /boot 2>/dev/null; }
+default_slot() { sed -n 's/^DEFAULT *//p' /boot/extlinux/extlinux.conf 2>/dev/null | head -n 1; }
+# extlinux.conf with <slot> the default, on stdout. The kernel options for a faster boot (0.4.2: RCU grace periods
+# expedited, the CPU's top clock until the menu sets its own, the touchscreens probed beside the rest) added to every
+# APPEND line that lacks them: a card made before 0.4.2 never had them, as an update only changed DEFAULT
+extlinux_for() {
+    sed -e "s/^DEFAULT .*/DEFAULT $1/" \
+        -e '/^[[:space:]]*APPEND /{
+/rcupdate\.rcu_expedited=/!s/[[:space:]]*$/ rcupdate.rcu_expedited=1/
+/cpufreq\.default_governor=/!s/[[:space:]]*$/ cpufreq.default_governor=performance/
+/driver_async_probe=/!s/[[:space:]]*$/ driver_async_probe=Goodix-TS/
+}' "$2"
+}
+# the new extlinux.conf looks whole: <slot> the default, as many LABEL and APPEND lines as before, each APPEND still with
+# its root= (a short or empty file would leave the handheld unbootable)
+extlinux_ok() {   # extlinux_ok <slot> <new> <old>
+    [ -s "$2" ] && grep -q "^DEFAULT $1\$" "$2" &&
+        [ "$(grep -c '^LABEL ' "$2")" = "$(grep -c '^LABEL ' "$3")" ] &&
+        [ "$(grep -c 'APPEND .*root=' "$2")" = "$(grep -c 'APPEND .*root=' "$3")" ]
+}
+set_default() {   # set_default <slot>: extlinux.conf rewritten, the small file renamed over the old one
+    boot_rw
+    E=/boot/extlinux/extlinux.conf
+    extlinux_for "$1" $E > $E.new && sync && extlinux_ok "$1" $E.new $E || {
+        # (the options' edit is what could go wrong: DEFAULT alone as before)
+        sed "s/^DEFAULT .*/DEFAULT $1/" $E > $E.new && sync && extlinux_ok "$1" $E.new $E
+    } || { rm -f $E.new; fail "can't write extlinux.conf"; }
+    mv -f $E.new $E || fail "can't write extlinux.conf"
+    boot_ro
+}
+hash_of() { sha256sum "$1" | cut -d' ' -f1; }
+# one apply or switch at a time (Settings starts them; a second one over SSH, or a press that got through twice): a
+# second apply emptied the first one's unpacked package under it and wrote the same slot. The one that has to go says
+# so and leaves the status line alone: it is the running one's progress
+install_lock() {
+    mkdir -p $RUN 2>/dev/null
+    exec 7> $RUN/update-apply.lock
+    flock -n 7 || { echo "update: an update is being installed already" >&2; exit 1; }
+}
+# ---- over the air: helpers -------------------------------------------------------------------------------------
+# Settings' value of a key (banana/settings.conf: "key = value"), or the default
+conf_get() {
+    _v=$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" $DATA/settings.conf 2>/dev/null | tail -n 1 | tr -d '\r')
+    echo "${_v:-$2}"
+}
+field() { sed -n "s/^$1=//p" $CHECK 2>/dev/null | head -n 1; }    # a line of the last check's answer
+# num <value>: it when it is a number, else nothing. The times and sizes read back from the card's .check go into the
+# shell's sums: one damaged line there ("fetched=17x3", a card written badly) was an arithmetic error that ended every
+# later check before it wrote a new .check, so Check for updates failed for good
+num() { case $1 in ''|*[!0-9]*) ;; *) echo "$1" ;; esac; }
+lastchan() { _c=$(field channel); echo ${_c:-github}; }   # the channel it asked (a check from before the beta channel: GitHub)
+size_of() { ls -ln "$1" 2>/dev/null | awk '{ print $5 }'; }      # (busybox has no stat, and its wc -c reads it all)
+dl() { echo "$*" > $DL.new && mv -f $DL.new $DL; }
+dfail() { dl "failed: $*"; echo "update: $*" >&2; rm -f $DL.pid; unawake; exit 1; }
+# bananad doesn't sleep for idleness while a download runs (its pid in awake.pid, as banana-scrape does it; taken
+# only when no one alive holds it, and given back only when it is still this one's)
+awake() { _p=$(cat $RUN/awake.pid 2>/dev/null); { [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null; } || echo $$ > $RUN/awake.pid; }
+unawake() { [ "$(cat $RUN/awake.pid 2>/dev/null)" = "$$" ] && rm -f $RUN/awake.pid; :; }
+CURL="curl -sS --connect-timeout 20 --speed-limit 1024 --speed-time 60"
+# the beta channel's password, for its requests only (curl doesn't send it on to another host a redirect leads to)
+AUTH=; [ $CHANNEL = beta ] && AUTH="-K $BETA"
+# a request, tried a second time 3 s later when the name didn't resolve, the connection failed or timed out (the
+# handheld's DNS through some routers fails now and then)
+net() {
+    "$@"; _rc=$?
+    case $_rc in 6|7|28) sleep 3; "$@"; _rc=$? ;; esac
+    return $_rc
+}
+# why a curl failed, in words
+net_error() {
+    case $1 in
+    6) echo "$2's address couldn't be looked up: is Wi-Fi connected? (Or the network's DNS isn't answering: try again in a minute)" ;;
+    7) echo "couldn't connect to $2: is Wi-Fi connected?" ;;
+    28) echo "$2 didn't answer in time (a weak Wi-Fi signal?)" ;;
+    35|51|53|54|58|59|60|77|80|83|90|91) echo "the secure connection to $2 failed: is the clock right? (It says $(date '+%Y-%m-%d %H:%M'))" ;;
+    16|18|52|55|56|92) echo "the connection to $2 broke off" ;;
+    22) echo "$2 refused the download (HTTP error)" ;;
+    23) echo "the card can't be written (full?)" ;;
+    37) echo "the file isn't there" ;;
+    *) echo "the connection to $2 failed (curl error $1)" ;;
+    esac
+}
+
+# Same download, checksum and inactive-root writer; OpenABL uses BLS instead
+# of the RG DS extlinux boot entries.
+if [ "$BOARD" = duolite ]; then
+    . "${BANANA_UPDATE_BOOT_HELPER:-/usr/libexec/banana/update-duolite-boot}"
+fi
+
+case $1 in
+list)
+    mkdir -p $UPDATES 2>/dev/null
+    for p in "$UPDATES"/banana-duolite-rgds-*.update.tar; do
+        [ -e "$p" ] || continue
+        n=$(basename "$p" .tar); n=${n%.update}; n=${n#banana-}
+        # banana-<board>-<version>: the board is the part up to the first "-" (rgds, rgds-plus comes with "-")
+        case $n in
+        rgds-plus-*) b=rgds-plus; v=${n#rgds-plus-} ;;
+        universal-*) b=universal; v=${n#universal-} ;;
+        rgds-*) b=rgds; v=${n#rgds-} ;;
+        duolite-rgds-*) b=duolite; v=${n#duolite-rgds-} ;;
+        *) b=?; v=$n ;;
+        esac
+        printf '%s\t%s\t%s\n' "$p" "$v" "$b"
+    done
+    ;;
+status)
+    echo "running: $SLOT, default: $(default_slot)"
+    for s in a b; do
+        if [ -f /boot/$s/Image ]; then echo "slot $s: a system (kernel $(wc -c < /boot/$s/Image) bytes)"; else echo "slot $s: empty"; fi
+    done
+    ;;
+switch)
+    [ "$RUN" = /run/banana ] && [ "$DATA" = /data/banana ] || { echo "update: real SD runtime paths required" >&2; exit 1; }
+    install_lock
+    to=${2:-$(other $SLOT)}
+    case $to in a|b) ;; *) fail "invalid slot: $to" ;; esac
+    [ "$DISK" = /dev/mmcblk0 ] && [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
+    [ "$(cat "/boot/$to/FAMILY" 2>/dev/null)" = "$FAMILY" ] || { echo "update: target slot belongs to another family" >&2; exit 1; }
+    duolite_guard; duolite_prepare "$(other "$to")"
+    [ -f /boot/$to/Image ] || fail "slot $to holds no system"
+    set_default $to
+    status "switched $to"
+    echo "the next boot runs slot $to"
+    ;;
+apply)
+    [ "$RUN" = /run/banana ] && [ "$DATA" = /data/banana ] || { echo "update: real SD runtime paths required" >&2; exit 1; }
+    P=${2:-}
+    [ "$DISK" = /dev/mmcblk0 ] && [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
+    install_lock
+    /usr/libexec/banana/duolite-ota-preflight "$P" --newer-than "$VERSION" >/dev/null || exit 1
+    duolite_guard
+    [ -e "$P" ] || fail "no such package: $P"
+    status "checking"
+    # Extract and hash the same regular members via the strict parser.
+    # The new directory is disposable on the verified external SD only.
+    X=$UPDATES/.unpack
+    DIR=$X
+    stage_payload() {
+        rm -rf "$X"
+        /usr/libexec/banana/duolite-ota-preflight "$P" --newer-than "$VERSION" --extract "$X" >/dev/null
+    }
+    # Read back the staged files; if a faulty card corrupted a write, retry
+    # only through the strict parser. No raw tar extraction or wildcard paths.
+    checked_stage() {
+        for f in Image rootfs.squashfs VERSION board family "$DTB_NAME"; do
+            [ -f "$DIR/$f" ] && [ ! -L "$DIR/$f" ] || return 1
+            h=$(awk -v name="$f" '$2 == name {print $1}' "$DIR/sha256sums") || return 1
+            [ "${#h}" = 64 ] && [ "$(hash_of "$DIR/$f")" = "$h" ] || return 1
+        done
+    }
+    stage_payload || fail "the package cannot be verified and staged"
+    if ! checked_stage; then
+        sync
+        stage_payload && checked_stage || fail "the staged package failed read-back verification"
+    fi
+    PB=$(cat "$DIR/board"); PV=$(cat "$DIR/VERSION")
+    [ "$PB" = "$FAMILY" ] && [ "$(cat "$DIR/family")" = "$FAMILY" ] || fail "foreign update family"
+    ROOT_HASH=$(sed -n 's/ \+rootfs.squashfs$//p' "$DIR/sha256sums")
+    TO=$(other $SLOT); PART=$(partition $TO)
+    [ -b "$PART" ] || fail "no partition for slot $TO ($PART)"
+    SIZE=$(wc -c < "$DIR/rootfs.squashfs")
+    LIMIT=$(( $(cat /sys/class/block/${PART##*/}/size) * 512 ))
+    [ "$SIZE" -le "$LIMIT" ] || fail "the system ($SIZE bytes) doesn't fit the slot ($LIMIT bytes)"
+    duolite_prepare
+    boot_rw
+    printf '%s\n' "$FAMILY" > "/boot/$SLOT/FAMILY.new" &&
+        mv -f "/boot/$SLOT/FAMILY.new" "/boot/$SLOT/FAMILY" || fail "cannot record running slot family"
+    rm -f "/boot/$TO/FAMILY"
+    boot_ro
+    # the slot about to be written isn't a system until its root, kernel and device tree are whole again: not the
+    # default (a second apply before the restart writes the slot the first one made the default: cut off, the next
+    # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
+    # a slot with one: after a cut-off write it went to the half-written root)
+    [ "$(default_slot)" = "$TO" ] && set_default $SLOT
+    boot_rw; rm -f /boot/$TO/Image; boot_ro
+    # the root, in 16 MB pieces so the progress can be told
+    CHUNK=16
+    pieces=$(( (SIZE + CHUNK * 1048576 - 1) / (CHUNK * 1048576) ))
+    i=0
+    while [ $i -lt $pieces ]; do
+        status "writing $(( i * 100 / pieces ))%"
+        dd if="$DIR/rootfs.squashfs" of="$PART" bs=${CHUNK}M skip=$i seek=$i count=1 conv=fsync,notrunc 2>/dev/null || fail "writing slot $TO failed"
+        i=$((i + 1))
+    done
+    uncache
+    status "verifying"
+    [ "$(head -c "$SIZE" "$PART" | sha256sum | cut -d' ' -f1)" = "$ROOT_HASH" ] || fail "slot $TO reads back wrong"
+    # the kernel and device tree beside it, then the switch
+    boot_rw
+    mkdir -p /boot/$TO
+    for f in Image "$DTB_NAME"; do
+        cp "$DIR/$f" "/boot/$TO/$f.new" && mv -f "/boot/$TO/$f.new" "/boot/$TO/$f" || fail "can't write /boot/$TO/$f"
+        uncache
+        [ "$(hash_of "/boot/$TO/$f")" = "$(hash_of "$DIR/$f")" ] || fail "/boot/$TO/$f reads back wrong"
+    done
+    boot_ro
+    if [ "$BOARD" = duolite ]; then
+        boot_rw
+        printf '%s\n' "$PV" > /boot/$TO/VERSION.new && sync && mv -f /boot/$TO/VERSION.new /boot/$TO/VERSION || fail "can't record slot version"
+        printf '%s\n' "$FAMILY" > "/boot/$TO/FAMILY.new" &&
+            mv -f "/boot/$TO/FAMILY.new" "/boot/$TO/FAMILY" || fail "cannot record target slot family"
+        boot_ro
+    fi
+    set_default $TO
+    # Userdata is shared by both slots. Preserve display preferences for
+    # recovery rather than deleting them as part of a root update.
+    [ -d "$UPDATES/.unpack" ] && rm -rf "$UPDATES/.unpack"
+    mkdir -p $DATA/logs; echo "$(date '+%Y-%m-%d %H:%M:%S') $PV to slot $TO from $(basename "$P")" >> $DATA/logs/updates.log
+    status "done $PV"
+    echo "update $PV written to slot $TO; restart to run it"
+    ;;
+check)
+    manual=0
+    [ "$BOARD" != duolite ] || [ "$2" = --daily ] || manual=1
+    if [ "$2" = --daily ]; then
+        # Wi-Fi's hook, when it connects: only with Settings' "Check once a day" on, and a day since the last answer
+        [ "$(conf_get update_daily off)" = on ] || exit 0
+        last=$(num "$(field checked)")
+        [ -n "$last" ] && [ $(( $(date +%s) - last )) -lt 72000 ] && [ $(( $(date +%s) - last )) -ge 0 ] && exit 0
+    fi
+    mkdir -p $UPDATES $RUN 2>/dev/null
+    exec 8> $RUN/update-check.lock
+    preset=$(conf_get update_prerelease on)
+    preceding=$(field attempt)
+    if ! flock -n 8; then
+        # Join an in-flight remote result for this exact check context.
+        [ "$manual" = 1 ] || { echo "update: a check is already running" >&2; exit 1; }
+        flock 8 || { echo "update: couldn't wait for the current check" >&2; exit 1; }
+        if [ "$(field attempt)" != "$preceding" ] && [ "$(field check_source)" = network ] &&
+           [ "$(field board)" = "$BOARD" ] && [ "$(field current)" = "$VERSION" ] &&
+           [ "$(field prerelease_setting)" = "$preset" ] && [ "$(lastchan)" = "$CHANNEL" ]; then
+            cat "$CHECK"
+            [ "$(field state)" != error ]
+            exit $?
+        fi
+    fi
+    pre=$preset
+    # (the beta channel's builds are all test versions: counted whatever Test versions says)
+    [ $CHANNEL = beta ] && pre=on
+    feed=$UPDATES/.feed.json; etag=$UPDATES/.feed.etag; hdr=$RUN/update-feed.hdr
+    [ "$BOARD" != duolite ] || { feed=$UPDATES/.feed-duolite-rgds.json; etag=$UPDATES/.feed-duolite-rgds.etag; }
+    [ $CHANNEL = beta ] && { feed=$UPDATES/.feed-beta.json; etag=$UPDATES/.feed-beta.etag; }
+    now=$(date +%s); fetched=$(num "$(field fetched)"); checked=$(num "$(field checked)"); err=
+    attempt="$now-$$"; check_source=cache; code=; rc=; previous=0
+    if [ "$(lastchan)" = "$CHANNEL" ]; then
+        if [ "$BOARD" != duolite ] || { [ "$(field board)" = "$BOARD" ] && [ "$(field current)" = "$VERSION" ] &&
+             [ "$(field prerelease_setting)" = "$preset" ]; }; then
+            previous=1
+        fi
+    else
+        fetched=     # the other channel's list: asked again
+    fi
+    # GitHub answers 60 questions an hour from one address without an account (a whole household's, behind one
+    # router; an unchanged list's 304 counts too when there is no account): the list fetched less than 5 minutes ago
+    # is reused by automatic checks, not when the Duo user explicitly asks. Its ETag still allows a real 304.
+    age=$(( now - ${fetched:-0} ))
+    if [ "$manual" = 0 ] && [ -s "$feed" ] && [ -n "$fetched" ] && [ $age -ge 0 ] && [ $age -lt ${BANANA_UPDATE_REUSE:-300} ]; then
+        :
+    else
+        set -- -H "Accept: application/vnd.github+json" -H "User-Agent: BananaOS/${VERSION:-dev} ($BOARD)" -D "$hdr" -o "$feed.new" -w '%{http_code}'
+        check_source=network
+        [ "$BOARD" != duolite ] || set -- "$@" --max-time 30 -H "Cache-Control: no-cache"
+        [ -s "$feed" ] && [ -s "$etag" ] && set -- "$@" -H "If-None-Match: $(cat "$etag")"
+        rm -f "$feed.new" "$hdr"
+        code=$(net $CURL $AUTH $BANANA_UPDATE_CURL "$@" "$FEED"); rc=$?
+        code=$(printf '%s' "$code" | tail -c 3)     # (a second try: both tries' codes)
+        if [ $rc != 0 ]; then
+            err=$(net_error $rc "$SRC")
+        else
+            case $code in
+            000|200)   # (000: a file:// feed)
+                if [ -s "$feed.new" ]; then
+                    if ! "$FEED_PARSER" "$feed.new" --validate; then
+                        err="$SRC returned an invalid release list"
+                    elif mv -f "$feed.new" "$feed"; then
+                        sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$hdr" 2>/dev/null | tr -d '\r' > "$etag"
+                        fetched=$now
+                    else
+                        err="the release list couldn't be saved"
+                    fi
+                else
+                    err="$SRC's answer was empty"
+                fi ;;
+            304)
+                if [ "$BOARD" != duolite ] || { [ -s "$feed" ] && [ -s "$etag" ]; }; then
+                    fetched=$now
+                else
+                    err="$SRC returned HTTP 304 without a cached release list"
+                fi ;;
+            401) if [ "$BOARD" = duolite ]; then err="$SRC answered HTTP 401"
+                 else err="the beta server refused the password: enter it again in Settings > System > Updates > Update > Beta channel"; fi
+                 [ $CHANNEL = beta ] && rm -f $BETA $CHOSEN ;;     # (a wrong password isn't kept)
+            403|429)
+                if [ "$BOARD" = duolite ]; then
+                    remaining=$(awk 'tolower($1) == "x-ratelimit-remaining:" { gsub(/\r/, "", $2); print $2 }' "$hdr" 2>/dev/null | tail -n 1)
+                    retry=$(awk 'tolower($1) == "retry-after:" { gsub(/\r/, "", $2); print $2 }' "$hdr" 2>/dev/null | tail -n 1)
+                    if [ "$code" = 429 ] || [ "$remaining" = 0 ] || [ -n "$retry" ]; then
+                        err="$SRC temporarily limited checks (HTTP $code)"
+                        retry=$(num "$retry")
+                        [ -z "$retry" ] || err="$err: retry in $retry seconds"
+                    else
+                        err="$SRC refused the release request (HTTP $code)"
+                    fi
+                else
+                    reset=$(sed -n 's/^[Xx]-[Rr]ate[Ll]imit-[Rr]eset: *//p' "$hdr" 2>/dev/null | tr -d '\r')
+                    at=; [ -n "$reset" ] && at=$(date -d "@$reset" '+%H:%M' 2>/dev/null)
+                    err="GitHub's limit of 60 checks an hour from this network was reached: try again ${at:+after $at}"
+                    [ -n "$at" ] || err="${err}in an hour"
+                fi ;;
+            *) err="$SRC answered HTTP $code" ;;
+            esac
+        fi
+        rm -f "$feed.new" "$hdr"
+    fi
+    if [ -z "$err" ] && ! "$FEED_PARSER" "$feed" --validate; then
+        err="$SRC returned an invalid cached release list"
+    fi
+    if [ -n "$err" ]; then
+        # what was found the last time stays (the Update row keeps saying a version is out); checked isn't moved,
+        # so the next Wi-Fi connection tries again
+        { printf 'state=error\nerror=%s\nboard=%s\ncurrent=%s\nprerelease_setting=%s\nchannel=%s\n' "$err" "$BOARD" "$VERSION" "$(conf_get update_prerelease on)" $CHANNEL
+          [ "$BOARD" != duolite ] || printf 'attempted=%s\nattempt=%s\ncheck_source=%s\nhttp_code=%s\ncurl_code=%s\n' "$now" "$attempt" "$check_source" "$(num "$code")" "$(num "$rc")"
+          if [ "$BOARD" != duolite ] || [ "$previous" = 1 ]; then
+              [ -n "$checked" ] && printf 'checked=%s\n' "$checked"
+              [ -n "$fetched" ] && printf 'fetched=%s\n' "$fetched"
+          fi
+          [ "$previous" = 1 ] &&      # (what the other channel found doesn't count)
+          awk -F= '$1 == "state" && $2 != "error" { print "last_state=" $2; next }
+              $1 ~ /^(last_state|latest|tag|prerelease|file|url|size|sums|notes)$/' $CHECK 2>/dev/null
+          :
+        } > $CHECK.new && mv -f $CHECK.new $CHECK || {
+            if [ "$BOARD" = duolite ]; then
+                echo "update: couldn't save the failed check ($err)" >&2
+                exit 1
+            fi
+        }
+        cat $CHECK
+        echo "update: $err" >&2
+        exit 1
+    fi
+    # Parse real JSON, exact tag/asset pairing and normalized alpha/beta version.
+    {
+        printf 'checked=%s\nfetched=%s\nboard=%s\ncurrent=%s\nprerelease_setting=%s\nchannel=%s\n' "$now" "$fetched" "$BOARD" "$VERSION" "$preset" "$CHANNEL"
+        printf 'attempted=%s\nattempt=%s\ncheck_source=%s\nhttp_code=%s\ncurl_code=%s\n' "$now" "$attempt" "$check_source" "$(num "$code")" "$(num "$rc")"
+        "$FEED_PARSER" "$feed" --current "$VERSION" --prerelease "$pre"
+    } > "$CHECK.new" && mv -f "$CHECK.new" "$CHECK" || {
+        rm -f "$CHECK.new"; echo "update: can't select or write release check" >&2; exit 1;
+    }
+    cat $CHECK
+    ;;
+download)
+    mkdir -p $RUN $PARTIAL 2>/dev/null
+    exec 9> $RUN/update-download.lock
+    flock -n 9 || { echo "update: a download is already running" >&2; exit 1; }
+    echo $$ > $DL.pid
+    cpid=
+    F=$(field file); URL=$(field url); SUMS=$(field sums); TOTAL=$(num "$(field size)"); TOTAL=${TOTAL:-0}
+    [ "$(field state)" = newer ] || [ "$(field last_state)" = newer ] || dfail "there is no newer version to download: Check for updates first"
+    [ "$(field board)" = "$BOARD" ] || dfail "that check was for the $(field board), this is the $BOARD"
+    case $F in banana-duolite-rgds-*.update.tar) ;; *) dfail "the release's package has an odd name ($F)" ;; esac
+    case "$URL" in https://github.com/dj5927/BananaLinux-DuoLite/releases/download/*/"$F") ;; *) dfail "foreign release URL" ;; esac
+    case "$SUMS" in https://github.com/dj5927/BananaLinux-DuoLite/releases/download/*/SHA256SUMS-duolite-rgds.txt) ;; *) dfail "foreign checksum URL" ;; esac
+    case $F in */*|.*) dfail "the release's package has an odd name ($F)" ;; esac
+    # what an earlier download of another version left goes
+    for f in "$PARTIAL"/*; do [ -e "$f" ] && [ "${f##*/}" != "$F" ] && rm -f "$f"; done
+    T=$PARTIAL/$F
+    [ -f "$UPDATES/$F" ] && T=$UPDATES/$F      # already here (a download that finished, or copied over): checked again
+    have=$(size_of "$T"); have=${have:-0}
+    [ "$TOTAL" -gt 0 ] && [ "$have" -gt "$TOTAL" ] && { rm -f "$T"; have=0; }
+    # room for the rest of it, and for the copy apply unpacks beside it while it installs, and 32 MB to spare
+    free=${BANANA_UPDATE_FREE_KB:-$(df -Pk "$UPDATES" 2>/dev/null | awk 'NR == 2 { print $4 }')}
+    need=$(( (TOTAL - have + TOTAL) / 1024 + 32768 ))
+    [ -n "$free" ] && [ "$free" -lt "$need" ] &&
+        dfail "not enough space on the card: the update needs $(( need / 1024 )) MB free (the download, and its unpacked copy while it installs); there are $(( free / 1024 )) MB"
+    dl "downloading $have $TOTAL"
+    # the release's checksum first (small): the package isn't fetched if it can't be checked
+    [ "$(lastchan)" = $CHANNEL ] || dfail "the update channel changed since the check: Check for updates again"
+    sum=$(net $CURL -fL $AUTH $BANANA_UPDATE_CURL "$SUMS") || dfail "$(net_error $? "$SRC") (fetching SHA256SUMS-duolite-rgds.txt)"
+    sum=$(printf '%s\n' "$sum" | awk -v f="$F" '$2 == f || $2 == "*" f { print $1; exit }')
+    [ ${#sum} = 64 ] || dfail "the release's SHA256SUMS-duolite-rgds.txt doesn't list $F"
+    trap 'trap - TERM INT HUP; [ -n "$cpid" ] && kill $cpid 2>/dev/null; dl "cancelled $(size_of "$T") $TOTAL"; rm -f $DL.pid; unawake; exit 130' TERM INT HUP
+    if [ "$TOTAL" = 0 ] || [ "$have" -lt "$TOTAL" ]; then
+        for again in 1 2; do
+            # resumed from what is there (-C -): GitHub's file host answers ranges
+            $CURL -fL $AUTH $BANANA_UPDATE_CURL -C - -o "$T" "$URL" 2>/dev/null &
+            cpid=$!
+            while kill -0 $cpid 2>/dev/null; do dl "downloading $(size_of "$T") $TOTAL"; awake; sleep 1; done
+            wait $cpid; rc=$?; cpid=
+            got=$(size_of "$T"); got=${got:-0}
+            [ $rc = 0 ] && break
+            [ "$TOTAL" -gt 0 ] && [ "$got" = "$TOTAL" ] && { rc=0; break; }
+            # 33: the server wouldn't resume; 22 with a range it didn't like: from the start, once
+            [ $again = 1 ] && { [ $rc = 33 ] || [ $rc = 36 ] || [ $rc = 22 ]; } && { rm -f "$T"; continue; }
+            break
+        done
+        [ $rc = 0 ] || dfail "$(net_error $rc "$SRC"). What came ($(( got / 1048576 )) MB) is kept: Download again carries on from there"
+    fi
+    got=$(size_of "$T"); got=${got:-0}
+    [ "$TOTAL" = 0 ] || [ "$got" = "$TOTAL" ] ||
+        dfail "the download stopped at $(( got / 1048576 )) of $(( TOTAL / 1048576 )) MB: Download again carries on from there"
+    dl verifying
+    if [ "$(hash_of "$T")" != "$sum" ]; then
+        rm -f "$T"
+        dfail "the download is damaged: its SHA-256 doesn't match the release's SHA256SUMS, so it was deleted. Download it again"
+    fi
+    [ "$T" = "$UPDATES/$F" ] || mv -f "$T" "$UPDATES/$F" || dfail "can't move the download into banana/updates"
+    trap - TERM INT HUP
+    mkdir -p $DATA/logs; echo "$(date '+%Y-%m-%d %H:%M:%S') downloaded $F (SHA-256 checked)" >> $DATA/logs/updates.log
+    dl "ready $UPDATES/$F"
+    rm -f $DL.pid; unawake
+    echo "$UPDATES/$F"
+    ;;
+cancel)
+    p=$(cat $DL.pid 2>/dev/null)
+    if [ -n "$p" ] && grep -q update /proc/$p/cmdline 2>/dev/null && kill "$p" 2>/dev/null; then echo "cancelled"; else echo "no download running"; fi
+    ;;
+*) echo "usage: update list | apply <package> | switch [a|b] | status | check [--daily] | download | cancel" >&2; exit 2 ;;
+esac
+exit 0

@@ -1,0 +1,45 @@
+#!/bin/sh
+# Native source-built EasyRPG only. A package marker alone never authorizes launch.
+set -eu
+[ "$#" -eq 2 ] && [ "$1" = easyrpg ] || exit 2
+signature=duolite-easyrpg-owner-v1
+runtime=/usr/lib/banana/duolite-easyrpg
+owner=/etc/banana/duolite-easyrpg-owner-qualified
+receipt=/etc/banana/duolite-easyrpg-package-qualified.json
+[ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] &&
+[ "$(cat /etc/banana/update-family 2>/dev/null)" = duolite-rgds-v1 ] &&
+[ "$(cat /usr/share/banana/duolite/easyrpg-pilot 2>/dev/null)" = duolite-easyrpg-stock-sdl-v1 ] &&
+[ -f "$owner" ] && [ ! -L "$owner" ] && [ "$(cat "$owner")" = "$signature" ] &&
+[ -f "$receipt" ] && [ ! -L "$receipt" ] &&
+[ "${BANANA_DUO_EASYRPG_SESSION:-}" = "$signature" ] &&
+[ -x "$runtime/easyrpg/easyrpg-player" ] &&
+awk '$5=="/" && $6 ~ /(^|,)ro(,|$)/ {yes=1} END {exit !yes}' /proc/self/mountinfo || {
+    echo "EasyRPG Lite: immutable qualified runtime and parent session required" >&2
+    exit 3
+}
+. /usr/libexec/banana/duolite-launch-hardware
+duo_top_lease &&
+[ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+[ "${BANANA_SA_PAUSE_FILE:-}" = "/run/banana/rpg-pause-$$" ] &&
+[ "${BANANA_TOUCH_TOP:-}" = 4a88000.i2c ] && [ "${BANANA_TOUCH:-}" = 4c80000.i2c ] || {
+    echo "EasyRPG Lite: exact top lease, control FIFO, pause identity and touch split required" >&2
+    exit 4
+}
+# Read-only native lease check before the shared launcher touches settings.
+# This existing probe queries the inherited descriptor, makes no modeset,
+# and never opens another card. SDL independently verifies the same lease.
+unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH DISPLAY WAYLAND_DISPLAY SDL_BANANA_READBACK SDL_KMSDRM_FIRST
+BANANAFRONT_DUOLITE_PORTRAIT=1 /usr/bin/bananafront --duo-display-probe >&2 || {
+    echo "EasyRPG Lite: inherited DRM ownership rejected" >&2
+    exit 4
+}
+export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1
+. /usr/libexec/banana/emulator-defaults
+SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
+if [ "$(BANANA_FACE_SETTINGS=/data/banana/settings.conf face_layout)" = xbox ]; then
+    SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite-xbox.txt
+fi
+export SDL_GAMECONTROLLERCONFIG_FILE
+unset SDL_GAMECONTROLLERCONFIG
+export BANANA_RPG_RUNTIME="$runtime" BANANA_RPG_DATA=/data BANANA_SA_LAUNCHER=/usr/libexec/banana/run-rpg-duolite
+exec /usr/libexec/banana/run-rpg "$@"

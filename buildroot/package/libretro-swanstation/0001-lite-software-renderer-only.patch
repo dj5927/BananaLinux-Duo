@@ -1,0 +1,61 @@
+diff --git a/Makefile.libretro b/Makefile.libretro
+index bd88a2f..4c602c7 100644
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -709,0 +710,6 @@ $(SRC_LIBRETRO_DIR)/version.h:
++# Lite candidate must never acquire a hardware render context, even when
++# a persisted frontend option requests one. All other boards unchanged.
++ifeq ($(BANANA_LITE_SOFTWARE_ONLY),1)
++$(SRC_LIBRETRO_DIR)/libretro_host_interface.o $(SRC_LIBRETRO_DIR)/libretro_settings_interface.o: CXXFLAGS += -DBANANA_LITE_SOFTWARE_ONLY=1
++endif
++
+diff --git a/src/libretro/libretro_core_options.h b/src/libretro/libretro_core_options.h
+index b96b983..e08760f 100644
+--- a/src/libretro/libretro_core_options.h
++++ b/src/libretro/libretro_core_options.h
+@@ -288,0 +289 @@ struct retro_core_option_v2_definition option_defs_us[] = {
++#ifndef BANANA_LITE_SOFTWARE_ONLY
+@@ -297,0 +299 @@ struct retro_core_option_v2_definition option_defs_us[] = {
++#endif
+@@ -300,0 +303,3 @@ struct retro_core_option_v2_definition option_defs_us[] = {
++#ifdef BANANA_LITE_SOFTWARE_ONLY
++   "Software"},
++#else
+@@ -301,0 +307 @@ struct retro_core_option_v2_definition option_defs_us[] = {
++#endif
+@@ -821,0 +828 @@ struct retro_core_option_v2_definition option_defs_us[] = {
++#ifndef BANANA_LITE_SOFTWARE_ONLY
+@@ -825,0 +833 @@ struct retro_core_option_v2_definition option_defs_us[] = {
++#endif
+diff --git a/src/libretro/libretro_host_interface.cpp b/src/libretro/libretro_host_interface.cpp
+index 6f97a84..b664c5a 100644
+--- a/src/libretro/libretro_host_interface.cpp
++++ b/src/libretro/libretro_host_interface.cpp
+@@ -759,0 +760,3 @@ void HostInterface::ApplyGameSettings()
++#ifdef BANANA_LITE_SOFTWARE_ONLY
++  g_settings.gpu_renderer = GPURenderer::Software;
++#endif
+@@ -2185,0 +2189,5 @@ bool HostInterface::RequestHardwareRendererContext()
++#ifdef BANANA_LITE_SOFTWARE_ONLY
++  Log_InfoPrint("Banana Lite software-only renderer");
++  m_hw_render_callback_valid = false;
++  return false;
++#endif
+@@ -2260,0 +2269,4 @@ void HostInterface::SwitchToHardwareRenderer()
++#ifdef BANANA_LITE_SOFTWARE_ONLY
++  m_hw_render_callback_valid = false;
++  return;
++#endif
+diff --git a/src/libretro/libretro_settings_interface.cpp b/src/libretro/libretro_settings_interface.cpp
+index 3932a14..6abd697 100644
+--- a/src/libretro/libretro_settings_interface.cpp
++++ b/src/libretro/libretro_settings_interface.cpp
+@@ -4,0 +5 @@
++#include <cstring>
+@@ -56,0 +58,6 @@ std::string LibretroSettingsInterface::GetStringValue(const char* section, const
++#ifdef BANANA_LITE_SOFTWARE_ONLY
++  if (std::strcmp(section, "GPU") == 0 && std::strcmp(key, "Renderer") == 0)
++    return "Software";
++  if (std::strcmp(section, "MemoryCards") == 0 && std::strcmp(key, "Card1Type") == 0)
++    return "Libretro";
++#endif

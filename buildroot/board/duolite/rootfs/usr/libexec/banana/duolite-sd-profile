@@ -1,0 +1,31 @@
+#!/bin/sh
+# Read-only gate shared by first boot and A/B update. Only the Duo's external
+# SD can use this layout, even if an internal disk has a similarly named slot.
+set -eu
+fail() { printf 'Duo Lite SD layout: %s\n' "$*" >&2; exit 1; }
+S=/sys/class/block
+compatible=$(tr '\000' '\n' < /sys/firmware/devicetree/base/compatible 2>/dev/null) || fail "device tree missing"
+printf '%s\n' "$compatible" | grep -Fxq 'retroidpocket,duolite' || fail "not a Retroid Pocket Duo Lite"
+printf '%s\n' "$compatible" | grep -Fxq 'qcom,sm6125' || fail "not the Qualcomm SM6125 profile"
+[ "$(cat "$S/mmcblk0/device/type" 2>/dev/null)" = SD ] || fail "mmcblk0 is not an SD card"
+major=$(awk '$5 == "/" {print $3; exit}' /proc/self/mountinfo)
+[ -n "$major" ] || fail "running root device is unknown"
+root=$(readlink -f "/sys/dev/block/$major") || fail "running root link is absent"
+case "$root" in
+    */mmcblk0/mmcblk0p2) slot=a ;;
+    */mmcblk0/mmcblk0p3) slot=b ;;
+    *) fail "running root is not on the expected external SD" ;;
+esac
+for spec in "1:boot" "2:banana-root-a" "3:banana-root-b"; do
+    p=$S/mmcblk0p${spec%%:*}
+    grep -Fqx "PARTNAME=${spec#*:}" "$p/uevent" || fail "unexpected label on ${p##*/}"
+done
+[ "$(cat "$S/mmcblk0p1/start")" = 32768 ] && [ "$(cat "$S/mmcblk0p1/size")" = 524288 ] ||
+    fail "boot offset or size does not match the tested FAT16 layout"
+for n in 2 3; do
+    [ "$(cat "$S/mmcblk0p$n/size")" = 2097152 ] || fail "root slot is not 1 GiB"
+done
+if [ -d "$S/mmcblk0p4" ]; then
+    grep -Eq '^PARTNAME=banana-(data|new)$' "$S/mmcblk0p4/uevent" || fail "unexpected writable partition label"
+fi
+printf '%s\n' "$slot"

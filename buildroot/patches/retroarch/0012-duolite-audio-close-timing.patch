@@ -1,0 +1,43 @@
+diff --git a/audio/common/alsa.c b/audio/common/alsa.c
+index 7f6ba13..346631d 100644
+--- a/audio/common/alsa.c
++++ b/audio/common/alsa.c
+@@ -13,6 +13,8 @@
+  *  You should have received a copy of the GNU General Public License along with RetroArch.
+  *  If not, see <http://www.gnu.org/licenses/>.
+  */
++#include <stdlib.h>
++#include <features/features_cpu.h>
+ #include <lists/string_list.h>
+ #include <string/stdstring.h>
+ 
+@@ -310,6 +312,9 @@ void alsa_free_pcm(snd_pcm_t *pcm)
+    if (pcm)
+    {
+       int errnum = 0;
++      const char *portrait = getenv("BANANA_TOP_ROTATION");
++      const bool trace = portrait && string_is_equal(portrait,"270");
++      retro_time_t started=cpu_features_get_time_usec(), dropped;
+ 
+       if ((errnum = snd_pcm_drop(pcm)) < 0)
+       {
+@@ -319,13 +324,13 @@ void alsa_free_pcm(snd_pcm_t *pcm)
+                snd_strerror(errnum));
+       }
+ 
++      dropped=cpu_features_get_time_usec();
+       if ((errnum = snd_pcm_close(pcm)) < 0)
+-      {
+-         RARCH_WARN("[ALSA] Failed to close %s stream \"%s\": %s.\n",
+-               snd_pcm_stream_name(snd_pcm_stream(pcm)),
+-               snd_pcm_name(pcm),
+-               snd_strerror(errnum));
+-      }
++         RARCH_WARN("[ALSA] Failed to close stream: %s.\n", snd_strerror(errnum));
++      if (trace)
++         RARCH_LOG("[ALSA] Duo audio drop_ms=%.0f close_ms=%.0f\n",
++               (double)(dropped-started)/1000.0,
++               (double)(cpu_features_get_time_usec()-dropped)/1000.0);
+    }
+ }
+ 

@@ -1,0 +1,225 @@
+--- a/core/stdclass.cpp
++++ b/core/stdclass.cpp
+@@ -2,6 +2,7 @@
+ #include <vector>
+ #include <sys/stat.h>
+ #include "types.h"
++#include "banana-save-path.h"
+
+ #ifdef _MSC_VER
+ #include <io.h>
+@@ -32,14 +33,8 @@
+
+ std::string get_writable_data_path(const std::string& filename)
+ {
+-   extern char game_dir_no_slash[1024];
+-   return std::string(game_dir_no_slash + 
+-#ifdef _WIN32
+-         std::string("\\")
+-#else
+-         std::string("/")
+-#endif
+-         + filename);
++   extern char vmu_dir_no_slash[PATH_MAX];
++   return flycast_banana::join(vmu_dir_no_slash,filename);
+ }
+
+ std::string get_writable_vmu_path(const char *logical_port)
+@@ -47,23 +42,7 @@
+    extern char vmu_dir_no_slash[PATH_MAX];
+    extern char content_name[PATH_MAX];
+    extern unsigned per_content_vmus;
+-   char filename[512];
+-
+-   if ((per_content_vmus == 1 && !strcmp("A1", logical_port)) ||
+-       (per_content_vmus == 2))
+-   {
+-      sprintf(filename, "%s.%s.bin", content_name, logical_port);
+-      return std::string(vmu_dir_no_slash +
+-#ifdef _WIN32
+-         std::string("\\")
+-#else
+-         std::string("/")
+-#endif
+-         + filename);
+-   }
+-   else
+-   {
+-      sprintf(filename, "vmu_save_%s.bin", logical_port);
+-      return get_writable_data_path(filename);
+-   }
++   if ((per_content_vmus == 1 && !strcmp("A1", logical_port)) || per_content_vmus == 2)
++      return flycast_banana::join(vmu_dir_no_slash,std::string(content_name)+"."+logical_port+".bin");
++   return get_writable_data_path(std::string("vmu_save_")+logical_port+".bin");
+ }
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -2,6 +2,7 @@
+ #include <cstdarg>
+ #include <math.h>
+ #include "types.h"
++#include "banana-save-path.h"
+ #ifndef _WIN32
+ #include <sys/time.h>
+ #endif
+@@ -1880,6 +1881,7 @@
+    char slash = '/';
+ #endif
+
++   if (!game || !game->path) return false;
+    extract_basename(g_base_name, game->path, sizeof(g_base_name));
+    extract_directory(game_dir, game->path, sizeof(game_dir));
+
+@@ -1889,17 +1891,15 @@
+    if (environ_cb(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumble) && log_cb)
+         log_cb(RETRO_LOG_DEBUG, "Rumble interface supported!\n");
+
+-   if (!(environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &dir) && dir))
+-      dir = game_dir;
+-
++   // Never fall back to the ROM folder or write a VMU/flash into BIOS.
++   if (!environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &dir) ||
++       !environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &vmu_dir) ||
++       !flycast_banana::directories(dir,vmu_dir)) {
++      if(log_cb) log_cb(RETRO_LOG_ERROR,"Flycast needs separate explicit BIOS and writable save directories\n");
++      return false;
++   }
+    snprintf(game_dir, sizeof(game_dir), "%s%cdc%c", dir, slash, slash);
+    snprintf(game_dir_no_slash, sizeof(game_dir_no_slash), "%s%cdc", dir, slash);
+-
+-   // Per-content VMU additions START
+-   // > Get save directory
+-   if (!(environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &vmu_dir) && vmu_dir))
+-      vmu_dir = game_dir;
+-
+    snprintf(vmu_dir_no_slash, sizeof(vmu_dir_no_slash), "%s", vmu_dir);
+
+    // > Get content name
+@@ -1907,6 +1907,10 @@
+
+    if (content_name[0] == '\0')
+       snprintf(content_name, sizeof(content_name), "vmu_save");
++   if(!flycast_banana::profile(vmu_dir_no_slash,content_name)) {
++      if(log_cb) log_cb(RETRO_LOG_ERROR,"Flycast save preflight rejected corrupt or linked VMU/flash\n");
++      return false;
++   }
+    // Per-content VMU additions END
+
+    settings.dreamcast.cable = 3;
+@@ -1998,7 +2002,7 @@
+    {
+       char data_dir[1024];
+
+-      snprintf(data_dir, sizeof(data_dir), "%s%s", game_dir, "data");
++      snprintf(data_dir, sizeof(data_dir), "%s", get_writable_data_path("data").c_str());
+
+       INFO_LOG(COMMON, "Creating dir: %s", data_dir);
+       struct stat buf;
+--- a/core/hw/holly/sb_mem.cpp
++++ b/core/hw/holly/sb_mem.cpp
+@@ -1,4 +1,5 @@
+ #include "types.h"
++#include "banana-save-path.h"
+ #include "hw/sh4/sh4_mem.h"
+
+ #include "sb_mem.h"
+@@ -200,8 +201,19 @@
+    {
+       case DC_PLATFORM_DREAMCAST:
+       case DC_PLATFORM_DEV_UNIT:
+-         sys_nvmem_flash.Load(root, get_rom_prefix(), s1.c_str(), s2);
+-        	return true;
++      {
++         const std::string path=get_writable_data_path(std::string(get_rom_prefix())+"nvmem.bin");
++         struct stat st{};
++         if(!lstat(path.c_str(),&st)) {
++            if(!flycast_banana::card_or_absent(path))return false;
++            return sys_nvmem_flash.Load(path);
++         }
++         if(errno!=ENOENT)return false;
++         // Existing BIOS flash can seed a fresh profile read-only. No VMU
++         // migration or write into the user's BIOS directory.
++         sys_nvmem_flash.Load(root,get_rom_prefix(),s1.c_str(),s2);
++         return true;
++      }
+       case DC_PLATFORM_ATOMISWAVE:
+          return sys_nvmem_sram.Load(nvmem_file) && sys_nvmem_flash.Load(nvmem_file2);
+       case DC_PLATFORM_NAOMI:
+@@ -228,8 +240,8 @@
+ 	  else
+ 		 bios_loaded = true;
+    }
+-   nvmem_load(root, "%nvmem.bin;%flash_wb.bin;%flash.bin;%flash.bin.bin", "nvram");
+-
++   const bool loaded=nvmem_load(root, "%nvmem.bin;%flash_wb.bin;%flash.bin;%flash.bin.bin", "nvram");
++   if(settings.System==DC_PLATFORM_DREAMCAST||settings.System==DC_PLATFORM_DEV_UNIT)return loaded;
+    return true;
+ }
+
+@@ -271,6 +283,7 @@
+ bool LoadHle(const std::string& root) {
+ 	if (!nvmem_load(root, "%nvmem.bin;%flash_wb.bin;%flash.bin;%flash.bin.bin", "nvram")) {
+ 		WARN_LOG(FLASHROM, "No nvmem loaded\n");
++        if(settings.System==DC_PLATFORM_DREAMCAST||settings.System==DC_PLATFORM_DEV_UNIT)return false;
+ 	}
+
+    reios_reset(sys_rom.data, &sys_nvmem_flash);
+--- a/core/libretro/libretro_core_options.h
++++ b/core/libretro/libretro_core_options.h
+@@ -725,7 +725,7 @@
+       CORE_OPTION_NAME "_per_content_vmus",
+       "Per-Game Visual Memory Units/Systems (VMU)",
+       "Per-Game VMUs",
+-      "When disabled, all games share 4 VMU save files (A1, B1, C1, D1) located in RetroArch's system directory. The 'VMU A1' setting creates a unique VMU 'A1' file in RetroArch's save directory for each game that is launched. The 'All VMUs' setting creates 4 unique VMU files (A1, B1, C1, D1) for each game that is launched.",
++      "When disabled, all games share 4 VMU save files (A1, B1, C1, D1) located in RetroArch's save directory. The 'VMU A1' setting creates a unique VMU 'A1' file in RetroArch's save directory for each game that is launched. The 'All VMUs' setting creates 4 unique VMU files (A1, B1, C1, D1) for each game that is launched.",
+       NULL,
+       "vmu",
+       {
+--- /dev/null
++++ b/core/banana-save-path.h
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Lite pilot: a writable console profile is independent of user BIOS.
++#pragma once
++#include <cerrno>
++#include <cstring>
++#include <string>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <stdlib.h>
++namespace flycast_banana {
++inline std::string join(const std::string& dir,const std::string& file) {
++    return dir + (dir.empty() || dir.back()!='/' ? "/" : "") + file;
++}
++inline bool directories(const char* system,const char* save) {
++    if(!system||!save||system[0]!='/'||save[0]!='/'||strlen(system)>380||strlen(save)>380) return false;
++    char* sys=realpath(system,nullptr);
++    char* dst=realpath(save,nullptr);
++    bool ok=false;
++    if(sys&&dst) {
++        struct stat st{}, ss{};
++        std::string s(sys),d(dst),given(save);
++        while(given.size()>1&&given.back()=='/')given.pop_back();
++        // Canonical existing directory, with no symlink traversal and no BIOS writes.
++        ok=d==given && d!=s && d.find(s+"/")!=0 && s.find(d+"/")!=0 &&
++           !lstat(d.c_str(),&st) && S_ISDIR(st.st_mode) &&
++           !stat(s.c_str(),&ss) && S_ISDIR(ss.st_mode) && !access(d.c_str(),W_OK|X_OK);
++    }
++    free(sys);free(dst);return ok;
++}
++inline bool card_or_absent(const std::string& path) {
++    struct stat st{};
++    if(lstat(path.c_str(),&st))return errno==ENOENT;
++    return S_ISREG(st.st_mode) && st.st_size==128*1024 && !access(path.c_str(),R_OK|W_OK);
++}
++inline bool profile(const std::string& dir,const std::string& name) {
++    if(name.empty() || name.size()>240 || name.find('/')!=name.npos || name=="." || name=="..")return false;
++    if(!card_or_absent(join(dir,"dc_nvmem.bin")) || !card_or_absent(join(dir,"hkt_nvmem.bin")))return false;
++    for(char c='A';c<='D';++c)for(char n='1';n<='2';++n){
++        std::string port{c,n};
++        if(!card_or_absent(join(dir,"vmu_save_"+port+".bin"))||
++           !card_or_absent(join(dir,name+"."+port+".bin")))return false;
++    }
++    return true;
++}
++}

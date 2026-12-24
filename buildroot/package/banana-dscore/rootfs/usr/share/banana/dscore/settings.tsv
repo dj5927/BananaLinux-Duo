@@ -1,0 +1,196 @@
+video	화면	video.gpu3d	Vulkan 3D (libMali)	true	e:false|true	Vulkan 3D (libMali); falls back to Software if Vulkan cannot start.
+video	화면	video.render_scale	Vulkan 3D 내부 해상도	2	e:1|2|3|4|5	Vulkan 3D internal integer resolution; not used with software 3D.
+video	화면	video.rga_scaling	RGA 2D 스케일링	true	e:false|true	Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.
+video	화면	video.screen_shader	셰이더	sharp_bilinear	e:off|sharp_bilinear|bilinear|nearest	Scales both screens before output. Overrides Screen filter; integer scaling takes priority.
+video	화면	video.panel_filter	화면 필터	auto	e:auto|linear|nearest|lcd	Linear is bilinear. Integer scale uses nearest SDL; LCD adds a light scanline.
+video	화면	video.ds_2d_effect	2D 합성 효과	off	e:off|sharp|smooth|crisp	Original DSCore effect for text and sprites on the enhanced screen; Vulkan 2x+, integer scaling off.
+video	화면	video.bezel	화면 테두리	off	e:off|thin|classic	Decorates the edge of the game picture on both panels.
+video	화면	video.adaptive	자동 3D 해상도	true	e:false|true	RG DS: at 2x-5x, a run of frames over budget while composition waits on
+video	화면	video.aa	3D 안티앨리어싱	false	e:false|true	3D anti-aliasing: on the CPU raster the hardware's edge blend (edge
+video	화면	video.screen	주 화면	top	e:top|bottom	top | bottom: the screen shown alone (single), large (pip) or dominant;
+video	화면	video.integer_scale	정수 배율	off	e:off|under|over	off | under | over: whole panel pixels per DS pixel -- under letterboxes at the
+video	화면	video.fps_overlay	속도 표시	false	e:false|true	BananaOS on-screen emulation speed (% of normal).
+emu	게임	emu.frameskip	프레임 생략	0	n:0:3:1	skip drawing up to N frames in a row (0 = off). The game runs
+emu	게임	emu.frameskip_mode	생략 방식	adaptive	e:adaptive|fixed	adaptive: skip only while behind real time, up to `frameskip` |
+emu	게임	emu.ff_speed	빨리감기 배속	2	e:0|2|3|4|5|6|8	fast forward runs at least this many times real time (a floor,
+emu	게임	emu.limiter	속도 제한	auto	e:auto|off|30|60|120|144|240	the rate the emulator is held to: auto (the console's own
+emu	게임	emu.speed	게임 속도 (%)	100	n:25:400:5	percent of that rate the game runs at (25..400)
+emu	게임	emu.dsi_enhanced	DSi 향상 모드	false	e:false|true	-
+audio	소리	audio.enabled	소리 출력	true	e:false|true	-
+audio	소리	audio.volume	게임 음량	100	n:0:100:5	0..100
+audio	소리	audio.mic	마이크	true	e:false|true	open the microphone
+audio	소리	audio.mic_gain	마이크 증폭	0.25	n:0:4:0.05	-
+audio	소리	audio.buffer_size	오디오 버퍼 (ms)	auto	t	how much sound is held ahead: auto, or milliseconds (20..200).
+input	조작	pad.stick_dpad	스틱을 방향키로	left	e:none|left|right	left | right | none: a stick that also works the d-pad
+input	조작	pad.stick_face	스틱을 버튼으로	none	e:none|left|right	none | left | right: a stick that also works the face buttons,
+input	조작	pad.stick_deadzone	스틱 데드존	12000	n:0:32767:500	-
+input	조작	pad.stylus_axis	터치 펜 스틱	right	e:none|left|right	right | left | none: the stick that moves the pen over the
+input	조작	pad.stylus_button	터치 입력 버튼	rightstick	t	touches at the pen's position; mod+<it> is free for a hotkey
+input	조작	pad.stylus_speed	터치 펜 속도	4.0	n:0.5:20:0.5	pen pixels per frame at full tilt
+input	조작	pad.stylus_size	터치 펜 크기	2	n:1:16:1	crosshair scale: arm width and centre dot, DS pixels (scaled up by the
+input	조작	pad.stylus_hide	터치 펜 숨김 대기	90	n:0:600:5	frames idle before the crosshair hides (0 = never shown)
+system	본체	user.language	본체 언어	1	e:0|1|2|3|4|5|6|7	0 Japanese, 1 English, 2 French, 3 German, 4 Italian, 5 Spanish
+system	본체	user.nickname	본체 닉네임	DSperate	t	up to 10 characters
+system	본체	user.message	본체 메시지		t	up to 26 characters
+system	본체	user.birthday_month	생일 월	1	n:1:12:1	-
+system	본체	user.birthday_day	생일 일	1	n:1:31:1	-
+system	본체	user.colour	본체 색상 번호	0	n:0:15:1	0 grey, 1 brown, 2 red, 3 pink, 4 orange, 5 yellow, 6 lime,
+system	본체	net.mode	통신 방식	off	e:off|auto|host|guest|twin|internet	Online mode
+system	본체	cheevos.enabled	도전과제 켜기	false	e:false|true	-
+advanced	고급	paths.bios9	파일 경로 · bios9		t	unset or missing, a built-in replacement BIOS (FreeBIOS) runs
+advanced	고급	paths.bios7	파일 경로 · bios7		t	games, with a note at start; it cannot boot the DS menu and
+advanced	고급	paths.firmware	파일 경로 · firmware		t	unset or missing, a generated firmware carrying [user] above
+advanced	고급	paths.bios9i	파일 경로 · bios9i		t	the DSi BIOS pair: DSiWare (a .nds/.dsi/.srl/.cia, loose or zipped,
+advanced	고급	paths.bios7i	파일 경로 · bios7i		t	marked [DSi] in the game list or named on the command line) runs on
+advanced	고급	paths.dsi_nand	파일 경로 · dsi nand		t	--dsi-mode's NAND (a dump with its nocash footer) when --dsi-nand
+advanced	고급	paths.dsi_firmware	파일 경로 · dsi firmware		t	the DSi's firmware, used instead of firmware above
+advanced	고급	paths.dsi_font	파일 경로 · dsi font		t	--dsi-mode without a NAND: a console's DSi system font
+advanced	고급	paths.dsi_sd	파일 경로 · dsi sd		t	the DSi's SD card: this folder, as a card the size of its contents
+advanced	고급	paths.firmware_override	파일 경로 · firmware override		t	-
+advanced	고급	paths.games	파일 경로 · games		t	the library the loader card lists on a firmware boot (.nds and .zip,
+advanced	고급	paths.dsi_games	파일 경로 · dsi games		t	the DSi games folder (e.g. a frontend's own DSiWare folder): where
+advanced	고급	paths.screenshots	파일 경로 · screenshots		t	the screenshot hotkey. Default: the states directory
+advanced	고급	paths.cheats	파일 경로 · cheats		t	Action Replay database (the file, or a directory holding
+advanced	고급	loader.title	펌웨어 메뉴 · title	Game Menu	t	first banner line
+advanced	고급	loader.subtitle	펌웨어 메뉴 · subtitle	Dariragan! Dagozuban!	t	second line; empty for one line
+advanced	고급	loader.card	펌웨어 메뉴 · card	true	e:false|true	false boots the firmware with the slot empty
+advanced	고급	video.linear	선형 보간 (자동 필터)	false	e:false|true	bilinear filter instead of nearest (on the A30 display-engine tier: the
+advanced	고급	video.lcd_grid	격자 강도 (자동 필터)	0	n:0:1:0.1	LCD pixel grid: one dark seam per DS pixel, strength 0 (off) .. 1 (black)
+advanced	고급	video.seam	화면 · GPU · seam	dark	e:dark|blend|blend_linear	dark: the grid above | blend: only the panel pixel straddling two DS
+advanced	고급	video.chunky	화면 · GPU · chunky	false	e:false|mean|extreme|mode|tl|min|max	draw blocks of DS pixels as one flat cell, for panels at odd scales:
+advanced	고급	video.chunky_threshold	화면 · GPU · chunky threshold	180	n:0:255:5	extreme only: luma distance (0..255) an outlier needs to win over the mean
+advanced	고급	video.chunky_cell	화면 · GPU · chunky cell	auto	t	panel pixels per cell: auto (4..16, whatever divides the screen) | pair
+advanced	고급	video.vsync	수직 동기화	true	e:false|true	-
+advanced	고급	video.pace	프레임 페이싱	auto	e:auto|display|free	auto | display | free: display locks the frame pacer to the panel's page
+advanced	고급	audio.native_rate	기기 출력 주파수	true	e:false|true	open the device at its own rate and resample here (false: 32768 Hz,
+advanced	고급	audio.mic_dev	오디오 · 마이크 · mic dev	plughw:0,0	t	ALSA capture device
+advanced	고급	audio.mic_gate	마이크 노이즈 차단	5	n:0:30:1	-
+advanced	고급	cart.cache_mb	압축 ROM 캐시 한도 (MB)	2048	n:0:16384:128	unpacked zipped games kept per directory, in MB; the least recently
+advanced	고급	cart.cache	압축 ROM 보존	keep	e:keep|session	keep: unpacked games stay for the next launch | session: deleted at
+advanced	고급	cart.preload	ROM 메모리 선로딩	auto	e:auto|true|false	auto | true | false: read the whole ROM into memory when it loads
+advanced	고급	emu.realtime	에뮬레이션 · realtime	rr	e:off|rr|fifo	rr | fifo | off: real-time scheduling for the emulator's threads
+advanced	고급	emu.rt_priority	에뮬레이션 · rt priority	5	n:1:20:1	-
+advanced	고급	emu.rt_relief	에뮬레이션 · rt relief	true	e:false|true	with realtime on: the kernel caps the real-time class at
+advanced	고급	emu.pacing	에뮬레이션 · pacing	auto	e:auto|sleep|busy	auto | sleep | busy: how the wait for the next frame is spent.
+advanced	고급	emu.host_cores	에뮬레이션 · host cores	0	n:0:4:1	cores the emulator's threads size themselves for; 0 = detect
+advanced	고급	emu.thread_layout	에뮬레이션 · thread layout	auto	e:auto|off	auto (on with 4+ cores) | off: pin each thread role to a core --
+advanced	고급	emu.jit	CPU JIT	true	e:false|true	false = interpreter (much slower; for comparison)
+advanced	고급	emu.timing	CPU 타이밍	fast	e:fast|exact	CPU cycle model: fast (the default: a constant cost per memory access
+advanced	고급	emu.idle_skip	CPU 유휴 루프 생략	1	n:0:2:1	skip a CPU busy-wait: 0 = never | 1 = only the GXSTAT swap poll |
+advanced	고급	emu.dsi_nand_shortcuts	에뮬레이션 · dsi nand shortcuts	false	e:false|true	a <title>.dspr.nds file in paths.dsi_games (else paths.games) for
+advanced	고급	emu.dsi_hide_installed	에뮬레이션 · dsi hide installed	false	e:false|true	--dsi-mode: hide the NAND dump's own DSiWare from the DSi Menu for
+advanced	고급	emu.fast_forward	시작 시 빨리감기	false	e:false|true	start fast-forwarding (the hotkeys toggle it)
+advanced	고급	emu.ff_skip	빨리감기 화면 생략	3	n:0:10:1	while fast-forwarding, present one frame in ff_skip+1
+advanced	고급	emu.frameskip_capture	캡처 프레임 생략	true	e:false|true	INEXACT, and on by default: skip display-capture frames too. The
+advanced	고급	keys.a	키보드 조작 · a	x	t	-
+advanced	고급	keys.b	키보드 조작 · b	z	t	-
+advanced	고급	keys.x	키보드 조작 · x	s	t	-
+advanced	고급	keys.y	키보드 조작 · y	a	t	-
+advanced	고급	keys.l	키보드 조작 · l	q	t	-
+advanced	고급	keys.r	키보드 조작 · r	w	t	-
+advanced	고급	keys.start	키보드 조작 · start	Return	t	-
+advanced	고급	keys.select	키보드 조작 · select	Right Shift	t	-
+advanced	고급	keys.up	키보드 조작 · up	Up	t	-
+advanced	고급	keys.down	키보드 조작 · down	Down	t	-
+advanced	고급	keys.left	키보드 조작 · left	Left	t	-
+advanced	고급	keys.right	키보드 조작 · right	Right	t	-
+advanced	고급	pad.a	게임패드 · 터치 · a	b	t	-
+advanced	고급	pad.b	게임패드 · 터치 · b	a	t	-
+advanced	고급	pad.x	게임패드 · 터치 · x	y	t	-
+advanced	고급	pad.y	게임패드 · 터치 · y	x	t	-
+advanced	고급	pad.l	게임패드 · 터치 · l	leftshoulder	t	-
+advanced	고급	pad.r	게임패드 · 터치 · r	rightshoulder	t	-
+advanced	고급	pad.start	게임패드 · 터치 · start	start	t	-
+advanced	고급	pad.select	게임패드 · 터치 · select	back	t	-
+advanced	고급	pad.up	게임패드 · 터치 · up	dpup	t	-
+advanced	고급	pad.down	게임패드 · 터치 · down	dpdown	t	-
+advanced	고급	pad.left	게임패드 · 터치 · left	dpleft	t	-
+advanced	고급	pad.right	게임패드 · 터치 · right	dpright	t	-
+advanced	고급	pad.face_fix	게임패드 · 터치 · face fix	off	e:off|auto	auto: if the controller's SDL mapping has a/b or x/y swapped against
+advanced	고급	pad.axis_leftx	게임패드 · 터치 · axis leftx	leftx	t	Axis remapping, for a pad whose mapping reports a stick rotated,
+advanced	고급	pad.axis_lefty	게임패드 · 터치 · axis lefty	lefty	t	mirrored or on the wrong axis: each axis names the physical one
+advanced	고급	pad.axis_rightx	게임패드 · 터치 · axis rightx	rightx	t	that feeds it, with a leading - to invert it, or none. E.g. a left
+advanced	고급	pad.axis_righty	게임패드 · 터치 · axis righty	righty	t	stick turned a quarter: axis_leftx = lefty, axis_lefty = -leftx.
+advanced	고급	pad.axis_lefttrigger	게임패드 · 터치 · axis lefttrigger	lefttrigger	t	Everything else here (bindings, stick_dpad, the pen) sees the
+advanced	고급	pad.axis_righttrigger	게임패드 · 터치 · axis righttrigger	righttrigger	t	remapped axes. The Controls page sets a row by pushing the stick
+advanced	고급	pad.stylus_button.alt	게임패드 · 터치 · stylus button.alt	none	t	-
+advanced	고급	hotkeys.modifier	키보드 단축키 · modifier	none	t	keyboard modifier, e.g. "Left Ctrl"
+advanced	고급	hotkeys.quit	키보드 단축키 · quit	Escape	t	-
+advanced	고급	hotkeys.quit.alt	키보드 단축키 · quit (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.pause	키보드 단축키 · pause	p	t	-
+advanced	고급	hotkeys.pause.alt	키보드 단축키 · pause (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.fast_forward	키보드 단축키 · fast forward	Tab	t	-
+advanced	고급	hotkeys.fast_forward.alt	키보드 단축키 · fast forward (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.fast_forward_toggle	키보드 단축키 · fast forward toggle	none	t	-
+advanced	고급	hotkeys.fast_forward_toggle.alt	키보드 단축키 · fast forward toggle (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.save_state	키보드 단축키 · save state	F5	t	-
+advanced	고급	hotkeys.save_state.alt	키보드 단축키 · save state (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.load_state	키보드 단축키 · load state	F7	t	-
+advanced	고급	hotkeys.load_state.alt	키보드 단축키 · load state (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.slot_next	키보드 단축키 · slot next	F3	t	-
+advanced	고급	hotkeys.slot_next.alt	키보드 단축키 · slot next (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.slot_prev	키보드 단축키 · slot prev	F2	t	-
+advanced	고급	hotkeys.slot_prev.alt	키보드 단축키 · slot prev (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.volume_up	키보드 단축키 · volume up	=	t	-
+advanced	고급	hotkeys.volume_up.alt	키보드 단축키 · volume up (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.volume_down	키보드 단축키 · volume down	-	t	-
+advanced	고급	hotkeys.volume_down.alt	키보드 단축키 · volume down (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.mute	키보드 단축키 · mute	0	t	-
+advanced	고급	hotkeys.mute.alt	키보드 단축키 · mute (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.screen_swap	키보드 단축키 · screen swap	F6	t	which screen is alone / large / dominant (or first)
+advanced	고급	hotkeys.screen_swap.alt	키보드 단축키 · screen swap (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.screenshot	키보드 단축키 · screenshot	F9	t	-
+advanced	고급	hotkeys.screenshot.alt	키보드 단축키 · screenshot (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.lid	키보드 단축키 · lid	l	t	-
+advanced	고급	hotkeys.lid.alt	키보드 단축키 · lid (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.mic	키보드 단축키 · mic	m	t	-
+advanced	고급	hotkeys.mic.alt	키보드 단축키 · mic (2)	none	t	Optional second binding.
+advanced	고급	hotkeys.fps	키보드 단축키 · fps	none	t	the on-screen frames-per-second counter
+advanced	고급	hotkeys.fps.alt	키보드 단축키 · fps (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.fast_forward	게임패드 단축키 · fast forward	none	t	-
+advanced	고급	padhotkeys.fast_forward.alt	게임패드 단축키 · fast forward (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.save_state	게임패드 단축키 · save state	mod++righttrigger	t	-
+advanced	고급	padhotkeys.save_state.alt	게임패드 단축키 · save state (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.load_state	게임패드 단축키 · load state	mod++lefttrigger	t	-
+advanced	고급	padhotkeys.load_state.alt	게임패드 단축키 · load state (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.slot_next	게임패드 단축키 · slot next	mod+dpright	t	-
+advanced	고급	padhotkeys.slot_next.alt	게임패드 단축키 · slot next (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.slot_prev	게임패드 단축키 · slot prev	mod+dpleft	t	-
+advanced	고급	padhotkeys.slot_prev.alt	게임패드 단축키 · slot prev (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.volume_up	게임패드 단축키 · volume up	none	t	-
+advanced	고급	padhotkeys.volume_up.alt	게임패드 단축키 · volume up (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.volume_down	게임패드 단축키 · volume down	none	t	-
+advanced	고급	padhotkeys.volume_down.alt	게임패드 단축키 · volume down (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.screen_swap	게임패드 단축키 · screen swap	mod+y	t	-
+advanced	고급	padhotkeys.screen_swap.alt	게임패드 단축키 · screen swap (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.screenshot	게임패드 단축키 · screenshot	none	t	-
+advanced	고급	padhotkeys.screenshot.alt	게임패드 단축키 · screenshot (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.mic	게임패드 단축키 · mic	leftstick	t	-
+advanced	고급	padhotkeys.mic.alt	게임패드 단축키 · mic (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.fps	게임패드 단축키 · fps	mod+leftshoulder	t	-
+advanced	고급	padhotkeys.fps.alt	게임패드 단축키 · fps (2)	none	t	Optional second binding.
+advanced	고급	cheevos.username	도전과제 · username		t	who to sign in as (--cheevos-user overrides it for one run). The password is never stored in plaintext;
+advanced	고급	cheevos.token_file	도전과제 · token file		t	a token file another program wrote, in PPSSPP's format (the token
+advanced	고급	cheevos.use_system_login	도전과제 · use system login	true	e:false|true	when DSperate has no sign-in of its own, use the one the CFW's front
+advanced	고급	cheevos.toasts	도전과제 · toasts	true	e:false|true	show a panel at the bottom of the screen when an achievement unlocks,
+advanced	고급	cheevos.encore	도전과제 · encore	false	e:false|true	allow achievements to be triggered again even if already achieved.
+advanced	고급	cheevos.auto_screenshot	도전과제 · auto screenshot	false	e:false|true	take a screenshot when an achievement is acquired. Goes to the
+advanced	고급	net.dns	통신 DNS	wiimmfi	e:wiimmfi|wiilink|host	DNS preset
+advanced	고급	audio.latency_frames	오디오 · 마이크 · latency frames	0	n:0:16:1	-
+advanced	고급	cheevos.badges	도전과제 · badges		t	-
+advanced	고급	emu.dsi_camera_image	에뮬레이션 · dsi camera image		t	-
+advanced	고급	keys.strum	키보드 조작 · strum	Return	t	-
+advanced	고급	net.input_delay	통신 · input delay	3	n:0:20:1	-
+advanced	고급	net.twin_wait_ms	통신 · twin wait ms	60000	n:1000:120000:1000	-
+advanced	고급	pad.analog	게임패드 · 터치 · analog	auto	e:auto|off|left|right|dual	-
+advanced	고급	pad.analog_deadzone	게임패드 · 터치 · analog deadzone	6000	n:0:30000:500	-
+advanced	고급	pad.analog_invert_y	게임패드 · 터치 · analog invert y	false	e:false|true	-
+advanced	고급	pad.analog_layout	게임패드 · 터치 · analog layout	auto	e:auto|packed|extended	-
+advanced	고급	pad.analog_sensitivity_left	게임패드 · 터치 · analog sensitivity left	100	n:10:300:5	-
+advanced	고급	pad.analog_sensitivity_right	게임패드 · 터치 · analog sensitivity right	100	n:10:300:5	-
+advanced	고급	pad.stylus_hold	게임패드 · 터치 · stylus hold	none	t	-
+advanced	고급	paths.dsi_photos	파일 경로 · dsi photos		t	-
+advanced	고급	padhotkeys.fast_forward_toggle	게임패드 단축키 · fast forward toggle	mod+rightshoulder	t	-
+advanced	고급	padhotkeys.fast_forward_toggle.alt	게임패드 단축키 · fast forward toggle (2)	none	t	Optional second binding.
+advanced	고급	padhotkeys.mute	게임패드 단축키 · mute	none	t	-
+advanced	고급	padhotkeys.mute.alt	게임패드 단축키 · mute (2)	none	t	Optional second binding.

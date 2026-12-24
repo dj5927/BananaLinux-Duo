@@ -1,0 +1,54 @@
+Use the already-tested compact Kairo menu list for every verified Duo
+BananaFront session. This only changes the owner's pause renderer and its
+matching navigation; it does not introduce another DRM owner.
+--- a/src/main.c
++++ b/src/main.c
+@@ -528,5 +528,7 @@
+ bool bf_kairo98_pause_style(void)
+ {
++    const char* duo = getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    if (duo && !strcmp(duo, "1")) return true;
+     if (!A.system || strcmp(A.system, "pc98") || !A.core) return false;
+     const char* leaf = strrchr(A.core, '/');
+     return !strcmp(leaf ? leaf + 1 : A.core, "kairo98_libretro.so");
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -907,7 +907,8 @@
+ static void draw_compact_pc98_main(canvas *c) {
+     const int x0 = S(16), x1 = c->w - S(16), bw = S(2) < 1 ? 1 : S(2);
+     char sub[120]; snprintf(sub, sizeof sub, "%s", gtitle);
+-    draw_header(c, "PC-98", sub, 0);
++    const char* duo = getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    draw_header(c, duo && !strcmp(duo, "1") ? "Game settings" : "PC-98", sub, 0);
+     box(c, x0, S(62), x0+S(146), S(96), S(6), bw, C_LIGHT, C_BLUE);
+     text(c, &F_MED, "Paused", x0+S(73), S(71), S(16), C_ONSEL, S(124), 1);
+     for (int i = 0; i < 6; ++i) {
+--- a/tests/test_menu_cjk.c
++++ b/tests/test_menu_cjk.c
+@@ -70,5 +70,25 @@
+     check(all_glyphs(&F_MED, "ポケットモンスター 金", 26), "a Japanese name: kana and kanji have glyphs");
+-
++
++    // Physical Duo upper scanout is portrait, but the menu canvas is the
++    // native owner's landscape buffer. All action hitboxes must remain visible.
++    setenv("BANANAFRONT_DUOLITE_PORTRAIT", "1", 1);
++    strcpy(gtitle, hangul);
++    uint32_t* pixels = calloc(1920 * 1080, sizeof *pixels);
++    if (!pixels) return 1;
++    canvas wide = { pixels, 1920, 1080, 2.25f };
++    draw_compact_pc98_main(&wide);
++    int visible = 1;
++    for (int i = 0; i < 6; ++i) {
++        visible &= R_TILE[i].x0 >= 0 && R_TILE[i].x1 <= wide.w &&
++                   R_TILE[i].y0 >= 0 && R_TILE[i].y1 <= wide.h;
++        if (i) visible &= R_TILE[i-1].y1 < R_TILE[i].y0;
++    }
++    check(visible && R_MBRI.y1 <= wide.h, "Duo compact actions and brightness fit the logical upper panel");
++    H.compact_pc98_pause = 1; scr = SC_MAIN; sel_main = 0;
++    for (int i=0; i<6; i++) nav(0,1);
++    check(sel_main==MAIN_BRI, "Duo one-column pad navigation reaches brightness");
++    nav(0,-1); check(sel_main==5, "Duo navigation returns to Quit");
++    free(pixels);
+     printf("%s\n", fails ? "FAILED" : "all passed");
+     return fails ? 1 : 0;
+ }

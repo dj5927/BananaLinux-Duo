@@ -1,0 +1,145 @@
+{
+  "firmware": [
+    {
+      "bytes": 26444,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/ath10k/WCN3990/hw1.0/retroid-duolite/board-2.bin",
+      "sha256": "c861166873ea4b85d4197376ae17e457cf3fc8d3ca38becfd99d3d8b7ee391b6",
+      "uid": 0
+    },
+    {
+      "bytes": 60,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/ath10k/WCN3990/hw1.0/retroid-duolite/firmware-5.bin",
+      "sha256": "80daf4f3a89e6ea8222e45387bb362c854fcd30c02e9da59ca723b39b269cdd2",
+      "uid": 0
+    },
+    {
+      "bytes": 23691,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qca/cmbtfw13.tlv",
+      "sha256": "1718c71da53cf632d5286153cf2e0dd58e06847a48ac236ba2cfc5621d297bd3",
+      "uid": 0
+    },
+    {
+      "bytes": 1619,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qca/retroid-duolite/cmnv13.bin",
+      "sha256": "662acb70b59b70a3c0d9b135abc1fe55968930802b990b0f44577c2065cedd23",
+      "uid": 0
+    },
+    {
+      "bytes": 34188,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/a630_sqe.fw",
+      "sha256": "1c21b527d9183487cc550dabbb3f43e555df5a977a461934fc61f0635a9aa90c",
+      "uid": 0
+    },
+    {
+      "bytes": 14384,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/a610_zap.mbn",
+      "sha256": "459852aab2294e882daba1f7bdffe9ba440e9f7134b138b8d058de170fc83b95",
+      "uid": 0
+    },
+    {
+      "bytes": 13987840,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/adsp.mbn",
+      "sha256": "08ef83a77e5b5dc8a8f8732c0acf78c3c1a879f456e01ed532e366e916ceb7ab",
+      "uid": 0
+    },
+    {
+      "bytes": 403,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/adspr.jsn",
+      "sha256": "4781dc9312fa017b0e611c752dae2183c0f205af8300b28417a496dae511b0a5",
+      "uid": 0
+    },
+    {
+      "bytes": 405,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/adsps.jsn",
+      "sha256": "9723d9873223f83464246a234bef61569c3d6a07112448e4e7da870d4ce5972a",
+      "uid": 0
+    },
+    {
+      "bytes": 555,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/adspua.jsn",
+      "sha256": "d6c6376f53e5449eb4f7b9e5a30679ebc2a9afaad28c13ff171f979e7b1af1f6",
+      "uid": 0
+    },
+    {
+      "bytes": 144920,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/aw883xx_acf.bin",
+      "sha256": "507e4639b3e59f364d6a35cf0060232d124d30fa2d5eb6f5bd3111f4b2ba9afd",
+      "uid": 0
+    },
+    {
+      "bytes": 5086088,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/modem.mbn",
+      "sha256": "daea862e11278773122756f6e8fb62adc1c55ac02b6a6c6b3d66d72cc5ec5e4d",
+      "uid": 0
+    },
+    {
+      "bytes": 405,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/modemr.jsn",
+      "sha256": "44ebb965dd299e798c69914718ae23525db343b5f2169b81e686bdd7db841e3d",
+      "uid": 0
+    },
+    {
+      "bytes": 713,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/modemuw.jsn",
+      "sha256": "e75d94b61df3e86c5b3f7a976d93f726cb85f2b897a8ea80a0924b9bb9c1a3bf",
+      "uid": 0
+    },
+    {
+      "bytes": 3732208,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/qcom/sm6125/wlanmdsp.mbn",
+      "sha256": "f77b060bbc8dbf0c5e72a91c3c6cd036f8bc3a3756ff282131ba2145e04212e2",
+      "uid": 0
+    },
+    {
+      "bytes": 6380,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/regulatory.db",
+      "sha256": "2fb33ca0074db573e05ef7dd50bb45b63c0ff98b7e852e1105ebad536fae8e6b",
+      "uid": 0
+    },
+    {
+      "bytes": 1085,
+      "gid": 0,
+      "mode": "644",
+      "path": "lib/firmware/regulatory.db.p7s",
+      "sha256": "c941c08f51c93e46722293b85631604c3740d86c3de0c75f79aef50d2e919179",
+      "uid": 0
+    }
+  ],
+  "format": "duolite-owner-alpha6-firmware-policy-v1",
+  "owner_bytes": 143532032,
+  "owner_sha256": "9be5060fbad5327e05940a47d8ae0e28a1065033cbee214bc72425390f9b51a2",
+  "owner_version": "0.8.0.41-duo-alpha.6",
+  "source_commit": "e05814a010be52a0eeb84ad674ca0f11498a9e53"
+}

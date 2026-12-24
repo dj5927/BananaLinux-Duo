@@ -1,0 +1,14 @@
+config BR2_PACKAGE_BANANA_GBADS
+	bool "GBA DS 1.9.1 (Duo Lite compile qualification only)"
+	depends on BR2_BANANA_DUOLITE && BR2_aarch64
+	depends on BR2_TOOLCHAIN_HAS_THREADS && !BR2_STATIC_LIBS
+	depends on BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_BANANA_GBADS_MGBA
+	help
+	  Builds the same native source version used by RG DS Store, with
+	  its original menu. No target installation or runtime admission.
+	  The Lite dual-panel owner, native lower transport and shared raw
+	  save format/identity must be independently qualified.
+
+config BR2_PACKAGE_BANANA_GBADS_MGBA
+	bool

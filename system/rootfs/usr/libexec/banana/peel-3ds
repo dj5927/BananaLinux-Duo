@@ -1,0 +1,509 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Optional pinned Peel app and session-private mounts of the two shared 3DS folders."""
+import fcntl
+import hashlib
+import os
+from pathlib import Path, PurePosixPath
+import runpy
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import tarfile
+import zipfile
+
+SCRIPT = Path(__file__).resolve()
+STORAGE = runpy.run_path(str(SCRIPT.with_name("azahar-storage.py")))
+DATA = Path("/data")
+RUN = Path("/run/banana")
+BIN_DIR = "banana/emulators/peel3ds"
+TITLE = "Peel 3DS (BananaOS)"
+TAG = "v0.3.0"
+UPSTREAM_RECEIPT_SHA = "d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389"
+FALLBACKS = (
+    ("v0.2.10", "49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5"),
+    ("v0.2.9", "3fbb16a62347b329d55c05671a7e90dacd23838ed5dc559cda6776d104c9a661"),
+    ("v0.2.8", "9c187c2a2c89e1c841a6a2c2cb868e86ccf69281609cf3194bbad30a5c01bed3"),
+    ("v0.2.7", "17a9050e8e9f8296cdf883971c2d8561265156f2ef5e67c7f71c4850ae0df578"),
+    ("v0.2.4", "8dd28f5955dff612809b21a6d49ae2e592d78595a9aee999f06f5bf4a1578b17"),
+    ("v0.2.3", "a638133cda9757c07afe4e405bb7ca020fe539ccc992ea2e8f284b2cb3636d8e"),
+    ("v0.2.0", "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"),
+    ("v0.1.10", "cba79019f503d27e5bf3831a09b36d9a7ca293d73b5615d71bbdc86c84a4c194"),
+    ("v0.1.8", "387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b"),
+    ("v0.1.7", "fc693cd0bb88092e612614c32c6960c701781c3b1a2b597e7a8c8300248ce7a7"),
+    ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
+    ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
+)
+UNPACKED_LIMIT = 172 * 1024 * 1024
+RG_OPENGL_RECEIPT = "rgds-opengl-only-v1"
+PREFIX = ("store", "apps", "peel3ds")
+OFFLINE_FILE = "Peel-3DS-v0.3.0-rgds-opengl-offline-only.zip"
+OFFLINE_SIZE = 64810398
+OFFLINE_SHA = "e939d57d941f164796292bbd3a03dfeb4d5c4167787f70469127b34d49fcae52"
+BUNDLED = Path("/usr/share/banana/peel3ds") / OFFLINE_FILE
+FONT_SIZE = 1416704
+FONT_SHA = "e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e"
+FONT_NAME = "BananaOS-UX-BX-e4994bf8.bin"
+FONT_ARCHIVE = Path("/usr/share/banana/offline-runtimes/banana-nintendo-3ds-r19.tar.gz")
+
+REQUIRED = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/azahar_libretro.so",
+            "runtime/azahar_dynamic_libretro.so", "runtime/core-options.cfg", "probe.3dsx"}
+CURRENT_REQUIRED = REQUIRED | {"manage.py", "vendor/qrcodegen.py", "runtime/peel-cia", "runtime/opendsp.cdc",
+                               "VERSION", "runtime/peel-runtime.json"}
+PACKAGE_REQUIRED = CURRENT_REQUIRED | {"runtime/menutrim", "runtime/pinyin.bin", "runtime/cheats.db", "runtime/licenses/Sharkive-GPL-3.0.txt", "runtime/whats-new.tsv", "runtime/mesa/libgallium-26.3.1.so"}
+OFFLINE_REQUIRED = PACKAGE_REQUIRED - {"runtime/peel-cia"}
+EXECUTABLE = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/peel-cia", "runtime/menutrim"}
+WRAPPER = """#!/bin/sh
+exec /usr/libexec/banana/peel-3ds game "$@"
+"""
+UPDATER = """# Updates for the integrated build come only from BananaOS OTA.
+import sys
+if len(sys.argv) > 1 and sys.argv[1] == "check":
+    print("current @TAG@")
+else:
+    print("error managed-by-bananaos-ota")
+    raise SystemExit(1)
+""".replace("@TAG@", TAG)
+
+
+def checked(path):
+    return STORAGE["checked"](path)
+
+
+def directory(path):
+    path = checked(path)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def register(data=DATA):
+    tiles = directory(data / "store/tiles")
+    target = checked(tiles / f"{TITLE}.sh")
+    if target.exists():
+        return
+    body = '#!/bin/sh\nexec /usr/libexec/banana/peel-3ds library\n'
+    # Do not replace an existing manual Peel installation or any of its files.
+    with tempfile.NamedTemporaryFile(dir=tiles, prefix=".banana-peel-tile-", delete=False) as fp:
+        tmp = Path(fp.name)
+        try:
+            fp.write(body.encode())
+            fp.flush()
+            os.fsync(fp.fileno())
+            tmp.chmod(0o755)
+            if not target.exists():
+                tmp.rename(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def app_path(data):
+    return checked(data / BIN_DIR / f"runtime-{TAG}")
+
+
+def verify_offline(path):
+    with checked(path).open("rb") as f:
+        if os.fstat(f.fileno()).st_size != OFFLINE_SIZE or hashlib.file_digest(f, "sha256").hexdigest() != OFFLINE_SHA:
+            raise ValueError("The bundled Peel OpenGL seed does not match its offline checksum.")
+
+
+def patch_launcher(text):
+    # This OTA qualifies Panfrost OpenGL only. Steam/Adreno stacks and the
+    # kernel-specific Arm Vulkan blobs are not installed or invoked.
+    renderer = 'if [ "$(peel_setting peel_renderer \'^(opengl|vulkan)$\')" = vulkan ]; then'
+    if text.count(renderer) != 1:
+        raise ValueError("Unexpected Peel v0.3.0 renderer selection")
+    text = text.replace(renderer,
+                        'if false; then # integrated RG DS trial uses OpenGL only', 1)
+    # Pin the launcher shape. If upstream changes, fail instead of falling back
+    # to an unrelated save directory or passing the old folder to the core.
+    for name in ("save", "system", "mesa"):
+        fragment = next((s for s in text.splitlines() if s.startswith(f'[ ! -d "$legacy/{name}" ]')), "")
+        if not fragment or text.count(fragment) != 1:
+            raise ValueError("Unexpected stock Peel launcher")
+        text = text.replace(fragment+"\n", "", 1)
+    legacy_config = '[ ! -f "$legacy/core-options.cfg" ] || PEEL_OPTS=$legacy/core-options.cfg'
+    option = '    [ -z "$resolution" ] || add_override citra_resolution_factor "$resolution"'
+    if text.count(legacy_config) != 1 or text.count(option) != 1:
+        raise ValueError("Unexpected stock Peel options")
+    fail = 'echo "Could not apply Peel settings to $PEEL_OPTS" >&2'
+    needle = '                '+fail+'\n            fi\n        fi'
+    if text.count(needle)!=1:
+        raise ValueError("Unexpected Peel option-file failure path")
+    text=text.replace(needle,'                '+fail+'\n                exit 1\n            fi\n        else\n            exit 1\n        fi',1)
+    # The shared BananaOS choice is a launch-only override for the official core.
+    # Stock per-game choices remain in the original Peel profile.
+    start = '# No global font override. APT validates the selected name, size and contents.'
+    end = 'if [ -r "$settings" ]; then'
+    before, sep, rest = text.partition(start)
+    orig, sep2, after = rest.partition(end)
+    if not sep or not sep2 or 'unset PEEL_SHARED_FONT' not in orig:
+        raise ValueError("Unexpected stock Peel font handling")
+    override = (
+        'case "${PEEL_BANANA_FONT:-}" in\n'
+        '    fonts/BananaOS-UX-BX-e4994bf8.bin) export PEEL_SHARED_FONT="$PEEL_BANANA_FONT" ;;\n'
+        'esac\n'
+        'unset PEEL_BANANA_FONT\n'
+    )
+    text = before + sep + orig + override + sep2 + after
+    return text.replace(legacy_config+"\n","",1).replace(
+        option, '    add_override citra_use_libretro_save_path "LibRetro Default"\n'
+                '    add_override citra_use_virtual_sd enabled\n'+option, 1)
+
+
+def extract(zip_path, dest):
+    with zipfile.ZipFile(zip_path) as z:
+        if sum(m.file_size for m in z.infolist()) > UNPACKED_LIMIT:
+            raise ValueError("Unexpected Peel archive size")
+        seen = set()
+        for member in z.infolist():
+            p = PurePosixPath(member.filename)
+            if p.parts[:3] != PREFIX:
+                continue
+            tail = p.parts[3:]
+            if (not tail or ".." in tail or p.is_absolute() or "\\" in member.filename
+                    or member.is_dir() or stat.S_ISLNK(member.external_attr >> 16)):
+                raise ValueError("Unexpected Peel archive path")
+            name = "/".join(tail)
+            if name in seen:
+                raise ValueError("Duplicate Peel archive entry")
+            seen.add(name)
+            if name in {"runtime/vulkan.sh", "runtime/peel-cia", "runtime/azahar_vulkan_libretro.so"} or name.startswith("runtime/vulkan/"):
+                raise ValueError("Unapproved file in the offline Peel ZIP")
+            dest_file = dest.joinpath(*tail)
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(member) as src, dest_file.open("xb") as out:
+                shutil.copyfileobj(src, out)
+            dest_file.chmod(0o755 if name in EXECUTABLE else 0o644)
+        if not OFFLINE_REQUIRED <= seen:
+            raise ValueError("Incomplete Peel app package")
+    upstream = dest / "run-peel.banana-pinned"
+    upstream.write_text(patch_launcher((dest/"run-peel").read_text(encoding="utf-8")),encoding="utf-8")
+    (dest/"run-peel").write_text(WRAPPER)
+    (dest/"update.py").write_text(UPDATER)
+    (dest/".banana-ready").write_text(OFFLINE_SHA+"\n"+RG_OPENGL_RECEIPT+"\n")
+
+
+def installed(path, sha=None, required=None):
+    if sha is None:
+        # Keep an already verified .39 install, but never install an official
+        # package or obtain anything from the network in this version.
+        return (installed(path, OFFLINE_SHA, OFFLINE_REQUIRED) or
+                installed(path, UPSTREAM_RECEIPT_SHA, PACKAGE_REQUIRED))
+    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha in {OFFLINE_SHA, UPSTREAM_RECEIPT_SHA} else sha
+    return (path.is_dir() and checked(path/".banana-ready").is_file()
+            and (path/".banana-ready").read_text().strip() == expected
+            and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
+
+
+class OfflineSeedUnavailable(OSError):
+    pass
+
+
+def prior_runtime(base):
+    for tag, sha in FALLBACKS:
+        previous = checked(base / f"runtime-{tag}")
+        required = CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED
+        if installed(previous, sha, required):
+            print(f"Peel update unavailable; using installed Peel {tag}", flush=True)
+            return previous
+    return None
+
+
+def provision(data=DATA, run=RUN, board=None, offline=None):
+    if board is None:
+        board = Path("/etc/banana/board").read_text().strip()
+    if board not in {"rgds", "rgds-plus"}:
+        raise OSError("This Peel package is only for the RG DS family.")
+    base = directory(data / BIN_DIR)
+    app = app_path(data)
+    with checked(run/"peel-install.lock").open("ab") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if installed(app):
+            return app
+        if os.path.lexists(app):
+            previous = prior_runtime(base)
+            if previous:
+                return previous
+            raise OSError("An incomplete Peel runtime already exists; it was not overwritten.")
+        bundle = checked(BUNDLED if offline is None else offline)
+        try:
+            verify_offline(bundle)
+        except (OSError, ValueError) as error:
+            previous = prior_runtime(base)
+            if previous:
+                return previous
+            raise OfflineSeedUnavailable("The offline Peel files are missing or damaged.") from error
+        with tempfile.TemporaryDirectory(prefix=".peel-offline-", dir=base) as tmp:
+            dest=directory(Path(tmp)/"app")
+            try:
+                extract(bundle,dest)
+            except (OSError, ValueError, zipfile.BadZipFile):
+                previous = prior_runtime(base)
+                if previous:
+                    return previous
+                raise
+            os.sync()
+            dest.rename(app)
+            os.sync()
+        return app
+
+
+def plan(data=DATA):
+    _, saves, _ = STORAGE["roots"](data)
+    private = directory(data/"peel/save/Azahar")
+    return [(directory(saves/name), directory(private/name)) for name in ("nand", "sdmc")]
+
+
+def installed_app(data, path):
+    app = checked(Path(path))
+    base = checked(data / BIN_DIR)
+    if app == base / f"runtime-{TAG}" and installed(app):
+        return app
+    for tag, sha in FALLBACKS:
+        required = CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED
+        if app == base / f"runtime-{tag}" and installed(app, sha, required):
+            return app
+    raise OSError("Peel's selected runtime is not installed.")
+
+
+def checked_lock(fd):
+    if not os.path.samestat(os.fstat(fd), checked(RUN/"nintendo-3ds-session.lock").stat()):
+        raise OSError("The shared 3DS save lock was not inherited.")
+    # This succeeds for the inherited open file description, and cannot break another session's lock.
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def mounted_save_view(ancestor_ns, lock_fd, data):
+    if os.stat("/proc/self/ns/mnt").st_ino == ancestor_ns:
+        raise OSError("Could not isolate Peel's filesystem view.")
+    checked_lock(lock_fd)
+    for source, target in plan(data):
+        subprocess.run(["/bin/mount", "-o", "bind", str(source), str(target)], check=True)
+        if not os.path.samefile(source, target):
+            raise OSError("Peel save mount did not resolve to the selected BananaOS data.")
+    # Library and manage.py independently consult this stock legacy location.
+    # Hide it only in this private namespace, never rename/delete any user files.
+    legacy = checked(data/"3ds-dev")
+    if legacy.is_dir():
+        subprocess.run(["/bin/mount", "-t", "tmpfs", "-o", "ro,nosuid,nodev,noexec,size=64k",
+                        "tmpfs", str(legacy)], check=True)
+        if (legacy/"save").exists():
+            raise OSError("Peel's independent legacy storage is still visible.")
+
+
+def valid_font(path):
+    with checked(path).open("rb") as f:
+        st=os.fstat(f.fileno())
+        return stat.S_ISREG(st.st_mode) and st.st_size==FONT_SIZE and hashlib.file_digest(f,"sha256").hexdigest()==FONT_SHA
+
+
+def installed_uxbx(data, archive=None):
+    # Reuse the exact existing BananaOS asset, never copy or change shared NAND.
+    # Stock BananaOS already bundles the original archive on clean installs.
+    app, _, _ = STORAGE["roots"](data)
+    cache = data/"peel/font-cache/banana-uxbx.font"
+    candidates=[cache, app/"fonts/bx.bin", data/"store/skull-azahar-sa-b3/fonts/bx.bin"]
+    for path in candidates:
+        try:
+            if valid_font(path):
+                return path
+        except OSError:
+            continue
+    runtimes=checked(data/"banana/emulators/azahar/runtime")
+    if runtimes.is_dir():
+        for root in sorted(runtimes.glob("r19-*")):
+            try:
+                if valid_font(root/"fonts/bx.bin"):
+                    return root/"fonts/bx.bin"
+            except OSError:
+                continue
+    try:
+        with tarfile.open(checked(archive or FONT_ARCHIVE),"r:gz") as bundle:
+            item=bundle.getmember("fonts/bx.bin")
+            if not item.isfile() or item.size!=FONT_SIZE:
+                return None
+            with bundle.extractfile(item) as src:
+                blob=src.read(FONT_SIZE+1)
+        if len(blob)!=FONT_SIZE or hashlib.sha256(blob).hexdigest()!=FONT_SHA:
+            return None
+        directory(cache.parent)
+        with tempfile.NamedTemporaryFile(dir=cache.parent,prefix=".uxbx-",delete=False) as fp:
+            tmp=Path(fp.name)
+            try:
+                fp.write(blob)
+                fp.flush()
+                os.fsync(fp.fileno())
+                checked(cache)
+                tmp.replace(cache)
+            finally:
+                tmp.unlink(missing_ok=True)
+        return cache
+    except (OSError,KeyError,tarfile.TarError):
+        pass
+    return None
+
+
+def stage_uxbx(data, font):
+    """Reuse the original bytes without changing a user-provided font or profile."""
+    fonts = directory(data / "peel/save/Azahar/sysdata/fonts")
+    target = checked(fonts / FONT_NAME)
+    if os.path.lexists(target):
+        if valid_font(target):
+            return "fonts/" + FONT_NAME
+        raise ValueError("Reserved BananaOS font name already exists")
+    with checked(font).open("rb") as src:
+        blob = src.read(FONT_SIZE + 1)
+    if len(blob) != FONT_SIZE or hashlib.sha256(blob).hexdigest() != FONT_SHA:
+        raise ValueError("Unexpected BananaOS font content")
+    # The 3DS session lock serializes all integrated launches. An atomic rename
+    # keeps an interrupted write from leaving an incomplete font in the picker.
+    with tempfile.NamedTemporaryFile(dir=fonts, prefix=".banana-font-", delete=False) as fp:
+        tmp = Path(fp.name)
+        try:
+            fp.write(blob)
+            fp.flush()
+            os.fsync(fp.fileno())
+            if os.path.lexists(target):
+                raise ValueError("Reserved BananaOS font name already exists")
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return "fonts/" + FONT_NAME
+
+
+def launch_game(rom, app, data, env):
+    options = runpy.run_path(str(SCRIPT.with_name("sa-settings-lizahar.py")))
+    if not env.get("PEEL_GAME_SETTINGS"):
+        env["PEEL_GAME_SETTINGS"] = str(options["peel_profile"](data/"banana", rom))
+    launch = app/"run-peel.banana-pinned"
+    for key in ("PEEL_BANANA_FONT", "PEEL_BANANA_SHARED_FONT",
+                "PEEL_BANANA_FIXED_CORE", "PEEL_BANANA_DYNAMIC_CORE"):
+        env.pop(key, None)
+    if app.name in {f"runtime-{TAG}", "runtime-v0.2.10", "runtime-v0.2.9", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
+        try:
+            if options["peel_font_choice"](data/"banana", rom) == "uxbx":
+                font = installed_uxbx(data)
+                if font is None:
+                    raise ValueError("BananaOS font unavailable")
+                env["PEEL_BANANA_FONT"] = stage_uxbx(data, font)
+        except (OSError, ValueError):
+            print("Peel: UX/BX unavailable; using the native Peel font setting", file=sys.stderr)
+    os.execve("/bin/sh", ["/bin/sh", str(launch), rom], env)
+
+
+# A first-party rebuilt frontend changes only hotkeys. Bind it inside the
+# existing private session so rollback immediately restores the official
+# executable; neither existing installs nor the pinned ZIP need rewriting.
+HOTKEYS_FRONTEND = Path("/usr/lib/banana/peel3ds/hotkey-0210/peel")
+
+
+def mount_standard_hotkeys(app, source=HOTKEYS_FRONTEND):
+    if app.name != "runtime-v0.2.10" or not source.is_file():
+        return False
+    source = checked(source)
+    target = checked(app/"runtime/peel")
+    if not os.access(source, os.X_OK) or not target.is_file():
+        return False
+    try:
+        subprocess.run(["/bin/mount", "-o", "bind", str(source), str(target)], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        print("Peel: updated hotkey frontend unavailable; using the official frontend", file=sys.stderr)
+        return False
+    if not os.path.samefile(source, target):
+        raise OSError("Peel hotkey frontend did not resolve to the firmware file")
+    print("Peel: standard shoulder hotkeys (native frontend 0.2.10)", flush=True)
+    return True
+
+
+def mounted_launch(mode, rom, ancestor_ns, lock_fd, app, data=DATA):
+    app = installed_app(data, app)
+    mounted_save_view(ancestor_ns, lock_fd, data)
+    mount_standard_hotkeys(app)
+    env = dict(os.environ, PEEL_MENU_TRIM="0", PEEL_BANANA_LOCK_FD=str(lock_fd),
+               PEEL_BANANA_MOUNT_NS=str(os.stat("/proc/self/ns/mnt").st_ino),
+               PEEL_BANANA_HOST_MOUNT_NS=str(ancestor_ns),
+               PEEL_BANANA_RUNTIME=str(app), PEEL_SAVE=str(data/"peel/save"))
+    os.chdir(app)
+    if mode == "library":
+        os.execve(str(app/"library"), [str(app/"library")], env)
+    else:
+        launch_game(rom, app, data, env)
+
+
+def game(rom):
+    source = Path(rom)
+    if not source.is_file():
+        raise ValueError("Peel requires an existing game file")
+    # The integrated picker hands off to a game in the same isolated session.
+    # Acquiring a second independent lock here would deadlock on the picker.
+    fd = int(os.environ.get("PEEL_BANANA_LOCK_FD", "-1"))
+    if fd >= 0:
+        # Upstream recovery may create a nested private namespace for a single
+        # launch without mods. Reject the host namespace and verify the mounts
+        # below instead of requiring the session namespace ID to stay identical.
+        ns = os.stat("/proc/self/ns/mnt").st_ino
+        host_ns = int(os.environ.get("PEEL_BANANA_HOST_MOUNT_NS", "-1"))
+        session_ns = int(os.environ.get("PEEL_BANANA_MOUNT_NS", "-1"))
+        if session_ns < 0 or (ns == host_ns or (host_ns < 0 and ns != session_ns)):
+            raise OSError("Peel game is not in an isolated mount namespace.")
+        checked_lock(fd)
+        for shared, target in plan(DATA):
+            if not os.path.samefile(shared, target):
+                raise OSError("Peel game lost its shared save mount.")
+        app = installed_app(DATA, os.environ["PEEL_BANANA_RUNTIME"])
+        launch_game(str(source.resolve()), app, DATA, dict(os.environ, PEEL_MENU_TRIM="0"))
+    return session("direct", str(source.resolve()), provision())
+
+
+def session(mode, rom, app):
+    if mode == "direct" and not Path(rom).is_file():
+        raise ValueError("Peel requires an existing game file")
+    with STORAGE["session"](RUN) as fd:
+        ns = os.stat("/proc/self/ns/mnt").st_ino
+        command = ["/usr/bin/unshare", "--mount", "--propagation", "private",
+                   "/usr/bin/python3", "-B", str(SCRIPT), "_mounted", mode, rom,
+                   str(ns), str(fd), str(app)]
+        proc = subprocess.Popen(command, pass_fds=(fd,))
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda s,_: proc.send_signal(s) if proc.poll() is None else None)
+        return proc.wait()
+
+
+def main(args):
+    if args == ["register"]:
+        register()
+        return 0
+    if args == ["library"] or (len(args)==2 and args[0]=="direct"):
+        checked(RUN/"peel-3ds.error").unlink(missing_ok=True)
+        logs=directory(DATA/"peel")
+        with checked(logs/"banana-integration.log").open("w",buffering=1) as log:
+            os.dup2(log.fileno(),1)
+            os.dup2(log.fileno(),2)
+            app=provision()
+            return session(args[0], args[1] if args[0]=="direct" else "", app)
+    if len(args)==2 and args[0]=="game":
+        return game(args[1])
+    if len(args)==6 and args[0]=="_mounted" and args[1] in {"library", "direct"}:
+        mounted_launch(args[1], args[2], int(args[3]), int(args[4]), args[5])
+    return 64
+
+
+if __name__=="__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError,ValueError,zipfile.BadZipFile,subprocess.CalledProcessError) as e:
+        print(f"Peel 3DS: {e}",file=sys.stderr)
+        if sys.argv[1:2] in (["library"],["direct"]):
+            try:
+                if isinstance(e, OfflineSeedUnavailable):
+                    notice = "Peel 3DS 오프라인 설치 파일이 없거나 손상됐어요. BananaOS 업데이트 파일을 확인하세요."
+                else:
+                    notice = "Peel 3DS 설치 또는 실행에 실패했어요. 저장공간과 설치 파일을 확인하세요."
+                checked(RUN/"peel-3ds.error").write_text(
+                    notice + " peel/banana-integration.log를 확인하세요.\n", encoding="utf-8")
+            except OSError:
+                pass
+        raise SystemExit(69)

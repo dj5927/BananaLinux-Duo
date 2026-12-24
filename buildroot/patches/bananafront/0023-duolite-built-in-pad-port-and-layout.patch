@@ -1,0 +1,227 @@
+From: BananaOS development <source-qa@example.invalid>
+Subject: [PATCH] Keep the verified Duo Lite gamepad on player one
+
+--- a/src/input.c
++++ b/src/input.c
+@@ -21,6 +21,7 @@
+ typedef struct {
+     int fd;
+     bool guest_mouse;
++    bool joypad;  // only these consume a numbered gameplay port
+     char name[128];
+     struct input_absinfo ax[ABS_CNT > 0x40 ? 0x40 : ABS_CNT];
+     bool has_abs[0x40];
+@@ -86,6 +87,7 @@
+ 
+ void bf_input_set_job_mask(uint32_t mask) { job_mask = mask; }
+ static bool pad_swap_ab, pad_swap_xy, pad_stick_dpad;
++static bool lite_pad_profile, pad_force_face;
+ static bool pad_map_set, pad_analog_requested;
+ static int pad_map[16];
+ enum { PAD_ANALOG_LEGACY, PAD_ANALOG_OFF, PAD_ANALOG_LEFT, PAD_ANALOG_RIGHT,
+@@ -126,6 +128,15 @@
+ }
+ void bf_input_set_pad(bool swap_ab, bool swap_xy, bool stick_dpad) { pad_swap_ab = swap_ab; pad_swap_xy = swap_xy; pad_stick_dpad = stick_dpad; }
+ 
++void bf_input_set_face_layout(const char* layout)
++{
++    /* Lite follows the physical letters in forced modes; an old per-game
++     * RetroPad remap must not apply a second face swap. Individual stays
++     * editable, and RG DS / generic installs keep the original semantics. */
++    pad_force_face = lite_pad_profile && layout &&
++        (!strcmp(layout, "nintendo") || !strcmp(layout, "xbox"));
++}
++
+ #define BIT(a, i) (((a)[(i) / (8 * sizeof(long))] >> ((i) % (8 * sizeof(long)))) & 1)
+ 
+ // ---- a computer's keyboard (VICE, Fuse): the keys held as RETROK_*, for the core's callback and RETRO_DEVICE_KEYBOARD
+@@ -277,6 +288,50 @@
+ }
+ static bool is_hotkey(int code) { return code == BTN_MODE || code == KEY_F1; }
+ 
++static bool is_lite_builtin_pad(int fd, const char* name)
++{
++    struct input_id id = { 0 };
++    /* Exact RSInput identity from the Duo Lite DTS, not an event index,
++     * partial device name, VID family match or SDL enumeration hint. */
++    return lite_pad_profile && !strcmp(name, "Retroid Pocket Duo Lite Gamepad") &&
++        ioctl(fd, EVIOCGID, &id) == 0 && id.bustype == BUS_USB &&
++        id.vendor == 0x2f24 && id.product == 0x0001 && id.version == 0x0001;
++}
++
++static int open_player_port(const bool used[NPORT], int first)
++{
++    for (int p = first; p < NPORT; ++p)
++        if (!used[p]) return p;
++    return NPORT;
++}
++
++static void lite_promote_builtin(dev_t_* incoming, const bool used[NPORT])
++{
++    /* Retroid pad may enumerate (or return) after an external controller.
++     * Give it P1 without sharing a port or leaving old buttons held on P1. */
++    for (int i = 0; i < ndevs - 1; ++i) {
++        dev_t_* prev = &devs[i];
++        if (prev->joypad && prev->port == 0) {
++            const int next = open_player_port(used, 1);
++            prev->port = next;
++            if (next < NPORT) {
++                pbuttons[next] = pbuttons[0];
++                game_buttons[next] = game_buttons[0];
++                memcpy(paxes[next], paxes[0], sizeof paxes[0]);
++                bf_log("input: %s moved to player %d (built-in Lite pad)", prev->name, next + 1);
++            }
++            else bf_log("input: %s has no free player port (built-in Lite pad)", prev->name);
++            pbuttons[0] = game_buttons[0] = 0;
++            memset(paxes[0], 0, sizeof paxes[0]);
++            hat_x = hat_y = 0;
++            hotkey_down = false;
++            hotkey_used = true;
++            break;
++        }
++    }
++    incoming->port = 0;
++}
++
+ // a device opened (fd, its name and key/axis bits): kept as a pad or keyboard, else closed (tests: a pipe for its fd)
+ static void add_dev(int fd, const char* name, const unsigned long* keys, const unsigned long* abs)
+ {
+@@ -302,15 +357,28 @@
+     d->guest_mouse = mouse;
+     // players: the built-in pad first; another pad (USB, Bluetooth) the next free player; keyboards, the volume keys:
+     // player 1
+-    const bool joypad = BIT(keys, BTN_SOUTH) || BIT(keys, BTN_DPAD_UP) || BIT(abs, ABS_HAT0X);
++    d->joypad = !keyboard && !mouse &&
++        (BIT(keys, BTN_SOUTH) || BIT(keys, BTN_DPAD_UP) || BIT(abs, ABS_HAT0X));
+     d->port = 0;
+-    if (joypad && !keyboard && !mouse && !strstr(d->name, "retrogame")) {
++    if (lite_pad_profile && d->joypad) {
+         bool used[NPORT] = { false };
+-        for (int i = 0; i < ndevs - 1; i++) if (!devs[i].keyboard && !devs[i].guest_mouse) used[devs[i].port] = true;
+-        bool builtin = false;
+-        for (int i = 0; i < ndevs - 1; i++) if (strstr(devs[i].name, "retrogame")) builtin = true;
+-        // (with no built-in pad found yet, e.g. on a PC, the first pad is player 1)
+-        for (int p = builtin || used[0] ? 1 : 0; p < NPORT; p++) if (!used[p] || p == NPORT - 1) { d->port = p; break; }
++        for (int i = 0; i < ndevs - 1; ++i)
++            if (devs[i].joypad && devs[i].port < NPORT)
++                used[devs[i].port] = true;
++        /* The volume/GPIO devices remain available but don't own a port. */
++        if (is_lite_builtin_pad(fd, d->name))
++            lite_promote_builtin(d, used);
++        else
++            d->port = open_player_port(used, 0);
++    } else if (d->joypad && !strstr(d->name, "retrogame")) {
++        /* Keep RG DS and generic device ordering as before. */
++        bool used[NPORT] = { false }, builtin = false;
++        for (int i = 0; i < ndevs - 1; ++i) {
++            if (!devs[i].keyboard && !devs[i].guest_mouse) used[devs[i].port] = true;
++            if (strstr(devs[i].name, "retrogame")) builtin = true;
++        }
++        const int next = open_player_port(used, builtin || used[0] ? 1 : 0);
++        d->port = next == NPORT ? NPORT - 1 : next;
+     }
+     for (int a = 0; a < 0x40; a++)
+         if (BIT(abs, a) && ioctl(fd, EVIOCGABS(a), &d->ax[a]) == 0) d->has_abs[a] = true;
+@@ -328,9 +396,15 @@
+     ioctl(fd, EVIOCGNAME(sizeof name), name);
+     const int before = ndevs;
+     add_dev(fd, name, keys, abs);
+-    if (ndevs > before)
+-        bf_log("input: %s (%s)%s", name, path, devs[ndevs - 1].onscreen ? ": the on-screen keyboard, typing for the game"
+-                                              : devs[ndevs - 1].keyboard ? ": a keyboard" : "");
++    if (ndevs > before) {
++        const dev_t_* d = &devs[ndevs - 1];
++        bf_log("input: %s (%s)%s", name, path, d->onscreen ? ": the on-screen keyboard, typing for the game"
++                                              : d->keyboard ? ": a keyboard" : "");
++        if (lite_pad_profile && d->joypad) {
++            if (d->port < NPORT) bf_log("input: %s -> player %d", name, d->port + 1);
++            else bf_log("input: %s has no free player port", name);
++        }
++    }
+ }
+ 
+ // pads that come and go (USB, Bluetooth) while a game runs: /dev/input watched with inotify; a new event node is
+@@ -342,6 +416,8 @@
+ void bf_input_open(bf_input_hotkey_fn fn)
+ {
+     on_hotkey = fn;
++    const char* lite = getenv("BANANAFRONT_DUOLITE_PAD");
++    lite_pad_profile = lite && !strcmp(lite, "1");
+     if (!getenv("BANANAFRONT_INPUT")) {
+         ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+         if (ino >= 0 && inotify_add_watch(ino, "/dev/input", IN_CREATE) < 0) { close(ino); ino = -1; }
+@@ -403,6 +479,7 @@
+     // F1, BananaFront's menu
+     if (d->keyboard && !is_hotkey(code)) kb_key(code, down);
+     if (is_hotkey(code)) {
++        if (lite_pad_profile && d->joypad && cur_port != 0) return;
+         // F alone opens the menu only as a TAP: pressed and let go here, in the game, with no other button held or
+         // pressed in between. A release whose press wasn't seen in the game is ignored: the menu closes on F's press
+         // (raw mode takes it), and that F's release used to reach the game and open the menu again - QA, 0.5.1: "shows
+@@ -475,6 +552,7 @@
+         while ((r = read(fd, ev, sizeof ev)) > 0) {
+             for (size_t k = 0; k < (size_t)r / sizeof *ev; k++) {
+                 const struct input_event* e = &ev[k];
++                if (d->port >= NPORT) continue; // keep overflow pads drained, no shared port
+                 if (d->guest_mouse) {
+                     if (e->type == EV_KEY && (e->code == BTN_LEFT || e->code == BTN_RIGHT))
+                         guest_buttons[e->code == BTN_RIGHT] = e->value != 0 && !raw_mode;
+@@ -501,7 +579,9 @@
+                         *h = e->value;
+                         set_button(neg, e->value < 0);
+                         set_button(pos, e->value > 0);
+-                        if (hotkey_down && e->value && on_hotkey) { hotkey_used = true; on_hotkey(e->value < 0 ? neg : pos, true, true); }
++                        if ((!lite_pad_profile || cur_port == 0) && hotkey_down && e->value && on_hotkey) {
++                            hotkey_used = true; on_hotkey(e->value < 0 ? neg : pos, true, true);
++                        }
+                     } else {
+                         const int slot = e->code == ABS_X ? 0 : e->code == ABS_Y ? 1 : e->code == ABS_RX ? 2 : e->code == ABS_RY ? 3 : -1;
+                         if (slot >= 0) paxes[d->port][slot] = scale_axis(&d->ax[e->code], e->value);
+@@ -514,6 +594,11 @@
+                 guest_buttons[0] = guest_buttons[1] = false;
+                 guest_dx = guest_dy = 0;
+             }
++            if (lite_pad_profile && d->joypad && d->port < NPORT) {
++                pbuttons[d->port] = game_buttons[d->port] = 0;
++                memset(paxes[d->port], 0, sizeof paxes[d->port]);
++                if (d->port == 0) hotkey_down = hotkey_used = false;
++            }
+             close(fd);
+             if (d->keyboard) kb_release_all();  // (no key left held down in the game)
+             devs[i] = devs[--ndevs];
+@@ -537,9 +622,13 @@
+         b |= bf_stick_dpad(paxes[0][2], paxes[0][3]);
+     b = bf_swap_pad(b, pad_swap_ab, pad_swap_xy);
+     if (pad_map_set) {
+-        uint32_t out = 0;
++        const uint32_t faces = pad_force_face ?
++            (1u << RETRO_DEVICE_ID_JOYPAD_A) | (1u << RETRO_DEVICE_ID_JOYPAD_B) |
++            (1u << RETRO_DEVICE_ID_JOYPAD_X) | (1u << RETRO_DEVICE_ID_JOYPAD_Y) : 0;
++        uint32_t out = b & faces;
+         for (int id = 0; id < 16; id++)
+-            if ((b >> id & 1u) && pad_map[id] >= 0) out |= 1u << pad_map[id];
++            if ((b >> id & 1u) && !(faces >> id & 1u) && pad_map[id] >= 0)
++                out |= 1u << pad_map[id];
+         b = out;
+     }
+     return b;
+--- a/src/input.h
++++ b/src/input.h
+@@ -23,6 +23,7 @@
+ // player 1's pad as Settings > Other systems > Buttons > the system has it (run-retroarch gives RetroArch the same):
+ // Swap A and B, Swap X and Y (the game's A on the pad's B ...; the hotkeys stay on the buttons as printed), and the left stick as the d-pad
+ void bf_input_set_pad(bool swap_ab, bool swap_xy, bool stick_dpad);
++void bf_input_set_face_layout(const char* layout);
+ void bf_input_set_profile(const char* map, const char* analog);
+ // the menu: raw evdev key events (code, value 1 down / 0 up; the hat as BTN_DPAD_*) queued instead of played
+ void bf_input_raw(bool on);
+--- a/src/main.c
++++ b/src/main.c
+@@ -710,6 +710,7 @@
+     bf_log("face layout: %s", layout ? layout : "individual");
+     const bool stick = A.system && *A.system && strcmp(A.system, "n64");
+     bf_input_set_pad(ab, xy, stick);
++    bf_input_set_face_layout(layout);
+     bf_input_set_profile(getenv("BANANA_RA_GAMEPAD_MAP"), getenv("BANANA_RA_GAMEPAD_ANALOG"));
+     if (ab || xy || stick) bf_log("pad:%s%s%s", ab ? " A/B swapped" : "", xy ? " X/Y swapped" : "", stick ? " left stick as d-pad" : "");
+ }

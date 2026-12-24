@@ -1,0 +1,100 @@
+{
+  "base_tree": "39852458a81d876552e8e200cc719bae72277b25",
+  "core_sources": {
+    "mednafen_ngp": {
+      "commit": "a50d5ac288a81f2104ddf43195a4efdd15c72227",
+      "notices": {
+        "COPYING": {
+          "sha256": "a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
+          "source": "COPYING"
+        }
+      },
+      "package": "libretro-beetle-ngp",
+      "shelves": [
+        "ngp",
+        "ngpc"
+      ]
+    },
+    "mednafen_pce_fast": {
+      "commit": "2e08e70fdb558ad865b738d48ffab5b03c4716e7",
+      "iso_patch_sha256": "e182e1cca05bc53db21f704b91a2126b35ddeb74b8b16935f12afa7cf11abb8f",
+      "notices": {
+        "COPYING": {
+          "sha256": "a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
+          "source": "COPYING"
+        },
+        "LIBCHDR-LICENSE": {
+          "sha256": "e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+          "source": "deps/libchdr/LICENSE.txt"
+        },
+        "LZMA-LICENSE": {
+          "sha256": "06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+          "source": "deps/lzma-19.00/LICENSE"
+        },
+        "TREMOR-COPYING": {
+          "sha256": "d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814",
+          "source": "mednafen/tremor/COPYING"
+        },
+        "ZSTD-LICENSE": {
+          "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+          "source": "deps/zstd/LICENSE"
+        }
+      },
+      "package": "libretro-beetle-pce-fast",
+      "shelves": [
+        "pcengine",
+        "pcenginecd"
+      ]
+    },
+    "mednafen_wswan": {
+      "commit": "4b01295838ea89e3f1355bbe4cb5cf98aa6108cd",
+      "notices": {
+        "COPYING": {
+          "sha256": "a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
+          "source": "COPYING"
+        }
+      },
+      "package": "libretro-beetle-wswan",
+      "shelves": [
+        "wonderswan",
+        "wonderswancolor"
+      ]
+    },
+    "pcsx_rearmed": {
+      "commit": "739260736b4d6ab22921ffd2391762476199c434",
+      "git_submodule": {
+        "commit": "a2697389e76744cfa0c56c13a172845c45ede719",
+        "path": "frontend/libpicofe"
+      },
+      "notices": {
+        "COPYING": {
+          "sha256": "0efb4db8000c609bd2f06e61fcbc59af05519d122f5b3597b7c493224946c61d",
+          "source": "COPYING"
+        },
+        "LIBCHDR-LICENSE": {
+          "sha256": "e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+          "source": "deps/libchdr/LICENSE.txt"
+        },
+        "LZMA-LICENSE": {
+          "sha256": "06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+          "source": "deps/libchdr/deps/lzma-26.02/LICENSE"
+        },
+        "MINIZ-LICENSE.h": {
+          "sha256": "b53b62ed122e559b8f679e3cb787a0b0035fe87a58f909da0e44931678f4e85f",
+          "source": "deps/libchdr/deps/miniz-3.1.2/miniz.h"
+        },
+        "ZSTD-ATTRIBUTION.h": {
+          "sha256": "9b4bc8245565c98ccfc61c07749928b57e7c0f6fddb0530c4f6aa1971893d88b",
+          "source": "deps/libchdr/deps/zstd-1.5.7/zstd.h"
+        }
+      },
+      "package": "libretro-pcsx-rearmed",
+      "shelves": [
+        "psx"
+      ]
+    }
+  },
+  "qualification_parent": "3f5ba69a61985b2513e32a33ee659afae8cedefa",
+  "schema": 1,
+  "scope": "Duo Lite optional portable core qualification only"
+}

@@ -1,0 +1,12 @@
+sha256  a7da357d6eea94b5b88c0cbb8d6d55980d027af34eac96fcd88496ec11202852  libretro-swanstation-631f0fb31b809e0f889d7c551fe695788e39c1d3.tar.gz
+sha256  8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  LICENSE
+sha256  e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539  dep/libchdr/LICENSE.txt
+sha256  06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5  dep/libchdr/deps/lzma-25.01/LICENSE
+sha256  7f0f73b4ac76924b1af90519d89f0c3866fa0b56de5bc70a95bba1dc1c8fe6d2  dep/libchdr/deps/miniz-3.1.1/miniz.h
+sha256  9b4bc8245565c98ccfc61c07749928b57e7c0f6fddb0530c4f6aa1971893d88b  dep/libchdr/deps/zstd-1.5.7/zstd.h
+sha256  72e0fb9a2bb11045572f6909948148225b7ce1f6e8eabc6a553f130b0f2ddd61  dep/openbios/LICENSE.txt
+sha256  d1232885ea9a3505f477726ee3ef5d2c1687b6058fe3c447721a36767377eb27  dep/vixl/src/aarch64/cpu-aarch64.cc
+sha256  0c9cf416e9eb2ef666ef01b06474f5db4e6aac03e2b656ac2736b9595dc34517  dep/vulkan-loader/src/vulkan_loader.cpp
+sha256  ca3ca9945fb4e5de49e1f1d975b5f12c3ca87961fbba8f33185b8f516e70cbd9  dep/xxhash/LICENSE
+sha256  1c681961aedef6b4439799262d7751a71563ae515cea510d9ece535b950f9835  dep/glad/include/glad.h
+sha256  951c20c2e74b4e1cdfac69b702acb499902e8988e86de973d0922e23f50270ca  dep/libretro-common/include/libretro.h

@@ -1,0 +1,25 @@
+From 3bfb4a96cd0643949e9281e857e8ec06283b82b4 Mon Sep 17 00:00:00 2001
+From: BananaOS <integration@localhost>
+Date: Thu, 3 Dec 2026 21:26:52 +0900
+Subject: [PATCH] 0002-global-face-layout
+
+---
+ src/main.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/main.c b/src/main.c
+index d839c4c..b3692aa 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -593,6 +593,11 @@ static void load_jobs(void)
+     // left stick as the d-pad on every system but N64 (#142)
+     bool ab, xy;
+     bf_pad_swaps(DATA, ETC, A.system, &ab, &xy);
++    // Global Nintendo/Xbox selection overrides both individually configurable pairs.
++    const char *layout = getenv("BANANA_FACE_LAYOUT");
++    if (layout && !strcmp(layout, "xbox")) ab = xy = true;
++    else if (layout && !strcmp(layout, "nintendo")) ab = xy = false;
++    bf_log("face layout: %s", layout ? layout : "individual");
+     const bool stick = A.system && *A.system && strcmp(A.system, "n64");
+     bf_input_set_pad(ab, xy, stick);
+     if (ab || xy || stick) bf_log("pad:%s%s%s", ab ? " A/B swapped" : "", xy ? " X/Y swapped" : "", stick ? " left stick as d-pad" : "");

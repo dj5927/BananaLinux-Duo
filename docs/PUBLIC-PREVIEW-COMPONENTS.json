@@ -1,0 +1,322 @@
+{
+  "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "cores": {
+    "libretro-banananes": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "Copying"
+        ],
+        "SITE": [
+          "$(call github,Bananalinux,BananaNES,$(LIBRETRO_BANANANES_VERSION))"
+        ],
+        "VERSION": [
+          "314422eb4d52f054d4ffce39f3bfac87e8502bcc"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-banananes/libretro-banananes.mk",
+      "recipe_sha256": "159b159b20118f46677e586286ba34c19ad52292529903a1373897b89a29ef39",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/Bananalinux/BananaNES"
+      ]
+    },
+    "libretro-beetle-ngp": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "COPYING"
+        ],
+        "SITE": [
+          "$(call github,libretro,beetle-ngp-libretro,$(LIBRETRO_BEETLE_NGP_VERSION))"
+        ],
+        "VERSION": [
+          "a50d5ac288a81f2104ddf43195a4efdd15c72227"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-beetle-ngp/libretro-beetle-ngp.mk",
+      "recipe_sha256": "f83e89defe17d9c19d20407e1d5c2e3a61163007546d143adab46cd16105037b",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/beetle-ngp-libretro"
+      ]
+    },
+    "libretro-beetle-pce-fast": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "COPYING",
+          "mednafen/tremor/COPYING deps/libchdr/LICENSE.txt deps/zstd/LICENSE deps/lzma-19.00/LICENSE"
+        ],
+        "SITE": [
+          "$(call github,libretro,beetle-pce-fast-libretro,$(LIBRETRO_BEETLE_PCE_FAST_VERSION))"
+        ],
+        "VERSION": [
+          "2e08e70fdb558ad865b738d48ffab5b03c4716e7"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-beetle-pce-fast/libretro-beetle-pce-fast.mk",
+      "recipe_sha256": "af1b1539071105ca32447296662258a731b37f2c00e62673bb23276b31c6efde",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/beetle-pce-fast-libretro"
+      ]
+    },
+    "libretro-beetle-wswan": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "COPYING"
+        ],
+        "SITE": [
+          "$(call github,libretro,beetle-wswan-libretro,$(LIBRETRO_BEETLE_WSWAN_VERSION))"
+        ],
+        "VERSION": [
+          "4b01295838ea89e3f1355bbe4cb5cf98aa6108cd"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-beetle-wswan/libretro-beetle-wswan.mk",
+      "recipe_sha256": "1dd97d5a12fd6d5eface098b0c931870cd2fe159139c78dd6766e6b1b7c7a046",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/beetle-wswan-libretro"
+      ]
+    },
+    "libretro-fceumm": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "Copying"
+        ],
+        "SITE": [
+          "$(call github,libretro,libretro-fceumm,$(LIBRETRO_FCEUMM_VERSION))"
+        ],
+        "VERSION": [
+          "fb919fb6fa881aaa6279b765d480220579e5c606"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-fceumm/libretro-fceumm.mk",
+      "recipe_sha256": "54a26cc245fe0ae6473f58a56acca4037b4b43c20be859469a2a3ceb5a41f693",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/libretro-fceumm"
+      ]
+    },
+    "libretro-gambatte": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "COPYING"
+        ],
+        "SITE": [
+          "$(call github,libretro,gambatte-libretro,$(LIBRETRO_GAMBATTE_VERSION))"
+        ],
+        "VERSION": [
+          "b14881d382d251c75dcf465ccc9e0f1e1bb39ca9"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-gambatte/libretro-gambatte.mk",
+      "recipe_sha256": "240f6349a9f852062b330b65f79bf56d197ed305b4d7e32ad1518853bb4dc5dd",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/gambatte-libretro"
+      ]
+    },
+    "libretro-genesis-plus-gx": {
+      "metadata": {
+        "LICENSE": [
+          "Genesis-Plus-GX (noncommercial)"
+        ],
+        "LICENSE_FILES": [
+          "LICENSE.txt"
+        ],
+        "SITE": [
+          "$(call github,libretro,Genesis-Plus-GX,$(LIBRETRO_GENESIS_PLUS_GX_VERSION))"
+        ],
+        "VERSION": [
+          "51348f65738b0c75f4b8b4488fbc67645e3769af"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-genesis-plus-gx/libretro-genesis-plus-gx.mk",
+      "recipe_sha256": "46b41f57cf06a4e5780458b5c8e2fb4fb7177a1d14cb19cd1317531253cffbe6",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/Genesis-Plus-GX"
+      ]
+    },
+    "libretro-gpsp": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "COPYING"
+        ],
+        "SITE": [
+          "$(call github,libretro,gpsp,$(LIBRETRO_GPSP_VERSION))"
+        ],
+        "VERSION": [
+          "5819380c2ffb0900219d700a382ee68c464ebb99"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-gpsp/libretro-gpsp.mk",
+      "recipe_sha256": "84476174fe01a07aa1397954cb66a22f0af364463b3637b279dd3045a7ca492f",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/gpsp"
+      ]
+    },
+    "libretro-kairo98": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0-or-later, BSD-2-Clause, BSD-3-Clause, MIT, public domain, Unlicense, MIT-0"
+        ],
+        "LICENSE_FILES": [
+          "COPYING LICENSE.md shared/COPYING docs/source-import.md third_party/shinonome/AUTHORS third_party/np21w/LICENSES/LICENSE.TXT third_party/ymfm/LICENSE third_party/spleen/LICENSE third_party/shinonome/LICENSE docs/licensing.md \\"
+        ],
+        "SITE": [
+          "$(BR2_EXTERNAL_BANANA_PATH)/../system/kairo98"
+        ],
+        "SOURCE": [
+          "kairo98-banana-native-$(LIBRETRO_KAIRO98_VERSION).tar.gz"
+        ],
+        "VERSION": [
+          "1.6.3-1"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-kairo98/libretro-kairo98.mk",
+      "recipe_sha256": "718c3aefb831a2bc96ab9ed7438f7050a984ec1588d05d70b646efe53e01bc1a",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "$(BR2_EXTERNAL_BANANA_PATH)/../system/kairo98"
+      ]
+    },
+    "libretro-mgba": {
+      "metadata": {
+        "LICENSE": [
+          "MPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "LICENSE"
+        ],
+        "SITE": [
+          "$(call github,libretro,mgba,$(LIBRETRO_MGBA_VERSION))"
+        ],
+        "VERSION": [
+          "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-mgba/libretro-mgba.mk",
+      "recipe_sha256": "2fe83aad1ee41f5e2ae185c731733c9004fb7f8a0397bb28a146b24da4015e85",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/mgba"
+      ]
+    },
+    "libretro-pcsx-rearmed": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-2.0"
+        ],
+        "LICENSE_FILES": [
+          "COPYING",
+          "deps/libchdr/LICENSE.txt deps/libchdr/deps/lzma-26.02/LICENSE deps/libchdr/deps/zstd-1.5.7/zstd.h deps/libchdr/deps/miniz-3.1.2/miniz.h"
+        ],
+        "SITE": [
+          "https://github.com/libretro/pcsx_rearmed.git"
+        ],
+        "VERSION": [
+          "739260736b4d6ab22921ffd2391762476199c434"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-pcsx-rearmed/libretro-pcsx-rearmed.mk",
+      "recipe_sha256": "402a99ab6a5e731ce9bedeb2eae436d43aedc138c87975fb211bcb247c4c202e",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/pcsx_rearmed.git"
+      ]
+    },
+    "libretro-picodrive": {
+      "metadata": {
+        "LICENSE": [
+          "MAME-like (non-commercial)"
+        ],
+        "LICENSE_FILES": [
+          "COPYING"
+        ],
+        "SITE": [
+          "https://github.com/libretro/picodrive.git"
+        ],
+        "VERSION": [
+          "1890c2932234c9d30f4cd3851d02228baae8f09e"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-picodrive/libretro-picodrive.mk",
+      "recipe_sha256": "8fda733ed267449c276e1fb027afbfa4a64232ddf25cbbe5c77ca73c215eaec1",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/picodrive.git"
+      ]
+    },
+    "libretro-snes9x": {
+      "metadata": {
+        "LICENSE": [
+          "Snes9x (non-commercial)"
+        ],
+        "LICENSE_FILES": [
+          "LICENSE"
+        ],
+        "SITE": [
+          "$(call github,libretro,snes9x,$(LIBRETRO_SNES9X_VERSION))"
+        ],
+        "VERSION": [
+          "f79edacc82d318420d463403b02bd7f4c2582566"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-snes9x/libretro-snes9x.mk",
+      "recipe_sha256": "209053df61e958e77c6ae6f2a7a581ad3d56bd5da6cd4f6ed6fb626121d22203",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/snes9x"
+      ]
+    },
+    "libretro-swanstation": {
+      "metadata": {
+        "LICENSE": [
+          "GPL-3.0 (main), bundled component notices"
+        ],
+        "LICENSE_FILES": [
+          "LICENSE dep/libchdr/LICENSE.txt dep/libchdr/deps/lzma-25.01/LICENSE dep/libchdr/deps/miniz-3.1.1/miniz.h dep/libchdr/deps/zstd-1.5.7/zstd.h dep/openbios/LICENSE.txt dep/vixl/src/aarch64/cpu-aarch64.cc dep/vulkan-loader/src/vulkan_loader.cpp dep/xxhash/LICENSE dep/glad/include/glad.h dep/libretro-common/include/libretro.h"
+        ],
+        "SITE": [
+          "$(call github,libretro,swanstation,$(LIBRETRO_SWANSTATION_VERSION))"
+        ],
+        "VERSION": [
+          "631f0fb31b809e0f889d7c551fe695788e39c1d3"
+        ]
+      },
+      "recipe": "buildroot/package/libretro-swanstation/libretro-swanstation.mk",
+      "recipe_sha256": "14c7f6b933c437a8c0077603ab9a6925f9eec2c9ae205ea4355e7189274a8799",
+      "rights": "not final public build clearance",
+      "source_sites": [
+        "https://github.com/libretro/swanstation"
+      ]
+    }
+  },
+  "final_rights_status": "pending",
+  "kairo_source_repack_sha256": "021ec5c90847c8cd5732bb048728b17f5043176932de7232d4e27da6d0050843",
+  "scope": "owner-independent source preview; configured cores, not installed or verified",
+  "source_lock_status": "pending"
+}

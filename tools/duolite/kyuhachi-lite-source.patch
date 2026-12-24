@@ -1,0 +1,219 @@
+diff --git a/kyuhachi-x-0.8.1-linux/src/app/boot.h b/kyuhachi-x-0.8.1-linux/src/app/boot.h
+index 851faea..da65a24 100755
+--- a/kyuhachi-x-0.8.1-linux/src/app/boot.h
++++ b/kyuhachi-x-0.8.1-linux/src/app/boot.h
+@@ -29,0 +30,3 @@ static std::string gh_disk_dir(void) { return gApp.savedir + "\\" + std::string(
++#ifdef BANANA_KYUHACHI_LITE
++#include "kh_lite_working_disk.h"
++#endif
+@@ -30,0 +34,5 @@ static std::string gh_workpath(const std::string & name) {
++#ifdef BANANA_KYUHACHI_LITE
++    // Never fall back to original: direct DOS imgmount can otherwise
++    // reopen the original with write access after copy failure.
++    return kh_lite_disk::direct_working_path(gApp.imgdir + "\\" + name);
++#else
+@@ -45,0 +54 @@ static std::string gh_workpath(const std::string & name) {
++#endif
+@@ -47 +56,6 @@ static std::string gh_workpath(const std::string & name) {
+-static int gh_reset_disks(const std::string & id) {   /* 「원본 디스크로 초기화」: 작품 저장폴더의 디스크 작업 사본을 지운다(다음 실행 때 원본에서 다시 만든다) */
++static int gh_reset_disks(const std::string & id) {
++#ifdef BANANA_KYUHACHI_LITE
++    gh_log("Lite: disk reset unavailable; preserve working copy");
++    return 0;
++#else
++   /* 「원본 디스크로 초기화」: 작품 저장폴더의 디스크 작업 사본을 지운다(다음 실행 때 원본에서 다시 만든다) */
+@@ -53,0 +68 @@ static int gh_reset_disks(const std::string & id) {   /* 「원본 디스크로
++#endif
+@@ -56,0 +72,3 @@ static bool gh_attach(int idx, const char * name, bool replace = false) {
++#ifdef BANANA_KYUHACHI_LITE
++    if (path.empty() || !iscopy) { gh_log("Lite: unsafe or unsupported disk working copy refused"); return false; }
++#endif
+diff --git a/kyuhachi-x-0.8.1-linux/src/app/kh_lite_working_disk.h b/kyuhachi-x-0.8.1-linux/src/app/kh_lite_working_disk.h
+new file mode 100644
+index 0000000..67d1da0
+--- /dev/null
++++ b/kyuhachi-x-0.8.1-linux/src/app/kh_lite_working_disk.h
+@@ -0,0 +1,132 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Lite native Kyuhachi direct disk; same atomic receipt policy as Kairo but independent namespace.
++#pragma once
++#include <cerrno>
++#include <algorithm>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <string>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <linux/fs.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/file.h>
++namespace kh_lite_disk {
++namespace fs = std::filesystem;
++struct Fd {
++ int n=-1;
++ explicit Fd(int fd=-1):n(fd){}
++ ~Fd(){if(n>=0)::close(n);}
++ Fd(const Fd&)=delete;
++ Fd& operator=(const Fd&)=delete;
++ int take(){int out=n;n=-1;return out;}
++ void reset(int fd){if(n>=0)::close(n);n=fd;}
++};
++inline bool write_all(int fd,const char *p,size_t n) {
++ while(n){ssize_t k=::write(fd,p,n);if(k<0&&errno==EINTR)continue;if(k<=0)return false;p+=k;n-=size_t(k);}
++ return true;
++}
++inline int existing_dir(const fs::path& path) {
++ if(!path.is_absolute()||path.lexically_normal()!=path)return -1;
++ Fd dir(::open("/",O_RDONLY|O_CLOEXEC|O_DIRECTORY));
++ for(const auto& c:path.relative_path()){
++  if(c.empty()||c=="."||c=="..")return -1;
++  int fd=::openat(dir.n,c.c_str(),O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
++  if(fd<0)return -1;
++  dir.reset(fd);
++ }
++ return dir.take();
++}
++inline int subdir(int parent,const char *name) {
++ if(::mkdirat(parent,name,0700)!=0&&errno!=EEXIST)return -1;
++ return ::openat(parent,name,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
++}
++inline bool regular_single(int fd,struct stat& s) {
++ return fd>=0&&::fstat(fd,&s)==0&&S_ISREG(s.st_mode)&&s.st_nlink==1;
++}
++inline bool publish(int parent,const std::string& tmp,const char *name) {
++ // No fallback to overwrite on a file system without atomic no-replace.
++ return ::syscall(SYS_renameat2,parent,tmp.c_str(),parent,name,RENAME_NOREPLACE)==0;
++}
++inline bool same_id(int parent,const std::string& id) {
++ Fd f(::openat(parent,".rom-path",O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
++ struct stat st{};
++ if(!regular_single(f.n,st)||st.st_size!=static_cast<off_t>(id.size()))return false;
++ std::string got(id.size(),'\0');size_t n=0;
++ while(n<got.size()){auto k=::read(f.n,got.data()+n,got.size()-n);if(k<0&&errno==EINTR)continue;if(k<=0)return false;n+=size_t(k);}
++ return got==id;
++}
++inline bool seal_id(int parent,const std::string& id) {
++ const std::string tmp=".path-"+std::to_string(::getpid());
++ Fd f(::openat(parent,tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600));
++ if(f.n<0)return false;
++ bool ok=write_all(f.n,id.data(),id.size())&&::fsync(f.n)==0&&publish(parent,tmp,".rom-path");
++ if(!ok)::unlinkat(parent,tmp.c_str(),0);
++ return ok&&::fsync(parent)==0;
++}
++inline fs::path open_copy(const fs::path& source,const fs::path& save,const std::string& id,
++                          const std::string& hash,const std::string& ext,int& lock) {
++ if(id.empty()||id.size()>4096||lock!=-1||hash.size()!=64||hash.find_first_not_of("0123456789abcdef")!=std::string::npos)return {};
++ Fd src(::open(source.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
++ struct stat srcst{};
++ if(src.n<0||::fstat(src.n,&srcst)||!S_ISREG(srcst.st_mode)||srcst.st_size<=0)return {};
++ Fd dir(existing_dir(save)); if(dir.n<0)return {};
++ for(const auto& component:{std::string("pc98"),std::string("kyuhachi"),hash}) {
++  int child=subdir(dir.n,component.c_str());if(child<0)return {};dir.reset(child);
++ }
++ Fd guard(::openat(dir.n,".lock",O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600));
++ struct stat lockst{};
++ if(!regular_single(guard.n,lockst)||::flock(guard.n,LOCK_EX|LOCK_NB))return {};
++ const std::string name="disk"+ext;
++ Fd disk(::openat(dir.n,name.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
++ const int disk_errno=errno;
++ if(disk.n>=0){
++  struct stat st{};
++  if(!regular_single(disk.n,st)||st.st_size<=0||
++     (st.st_dev==srcst.st_dev&&st.st_ino==srcst.st_ino)||!same_id(dir.n,id))return {};
++ }else {
++  if(disk_errno!=ENOENT)return {};
++  struct stat receipt{};
++  if(::fstatat(dir.n,".rom-path",&receipt,AT_SYMLINK_NOFOLLOW)==0){
++   if(!same_id(dir.n,id))return {};
++  }else if(errno!=ENOENT||!seal_id(dir.n,id))return {};
++  const std::string tmp=".disk-"+std::to_string(::getpid());
++  Fd out(::openat(dir.n,tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600));
++  if(out.n<0)return {};
++  char bytes[65536];off_t copied=0;bool ok=true;
++  for(;;){
++   auto k=::read(src.n,bytes,sizeof bytes);if(k<0&&errno==EINTR)continue;
++   if(k<0){ok=false;break;}if(k==0)break;
++   if(!write_all(out.n,bytes,size_t(k))){ok=false;break;}copied+=k;
++  }
++  struct stat after{};
++  if(ok)ok=(copied==srcst.st_size&&!::fstat(src.n,&after)&&after.st_size==srcst.st_size&&
++             after.st_mtim.tv_sec==srcst.st_mtim.tv_sec&&after.st_mtim.tv_nsec==srcst.st_mtim.tv_nsec&&
++             ::fsync(out.n)==0&&publish(dir.n,tmp,name.c_str()));
++  if(!ok){::unlinkat(dir.n,tmp.c_str(),0);return {};}
++  if(::fsync(dir.n)!=0)return {};
++ }
++ lock=guard.take();
++ return save/"pc98"/"kyuhachi"/hash/name;
++}
++inline std::string direct_working_path(std::string source) {
++ const char* session=std::getenv("BANANA_KYUHACHI_LITE_SESSION");
++ const char* selected=std::getenv("BANANA_KYUHACHI_LITE_SOURCE");
++ const char* root=std::getenv("BANANA_KYUHACHI_LITE_SAVE_ROOT");
++ const char* rom_id=std::getenv("BANANA_KYUHACHI_LITE_ROM_ID");
++ if(!session||std::strcmp(session,"kyuhachi-lite-private-v1")||!selected||!root||!rom_id)return {};
++ std::replace(source.begin(),source.end(),'\\','/');
++ const fs::path input=fs::path(source).lexically_normal();
++ if(!input.is_absolute()||input.string()!=selected)return {}; // only the explicit ROM; no profile swaps
++ static int lock=-1;
++ static std::string held_source,held_copy;
++ if(lock>=0)return held_source==selected?held_copy:std::string();
++ std::string ext=input.extension().string();
++ if(ext.empty()||ext.size()>8||ext.find_first_not_of(".abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=std::string::npos)return {};
++ auto copy=open_copy(input,fs::path(root),selected,rom_id,ext,lock);
++ if(copy.empty())return {};
++ held_source=selected;held_copy=copy.string();return held_copy;
++}
++}
+diff --git a/kyuhachi-x-0.8.1-linux/src/app/main_core.h b/kyuhachi-x-0.8.1-linux/src/app/main_core.h
+index f8aa198..801f7dd 100644
+--- a/kyuhachi-x-0.8.1-linux/src/app/main_core.h
++++ b/kyuhachi-x-0.8.1-linux/src/app/main_core.h
+@@ -363,0 +364,4 @@ static void gh_main_devinit() {
++#ifdef BANANA_KYUHACHI_LITE
++            if(gApp.prof_.kv.count("kind") && gApp.prof_.kv.at("kind")=="tool") { gh_log("Lite: tool mounts unavailable"); gh_finish(5); }
++            if(!gApp.prof_.cd.empty() || (gApp.prof_.kv.count("doshdd") && gApp.prof_.kv["doshdd"]=="1")) { gh_log("Lite: CD/host directory mounts unavailable"); gh_finish(5); }
++#endif
+@@ -365 +369,7 @@ static void gh_main_devinit() {
+-                auto qp = [&](const std::string & n) { return std::string("\"") + gh_workpath(n) + "\""; };   /* t43h: 내장 DOS 의 FD 장착도 작업 사본 */
++                auto qp = [&](const std::string & n) {
++                    auto path=gh_workpath(n);
++#ifdef BANANA_KYUHACHI_LITE
++                    if(path.empty()) { gh_log("Lite: direct DOS refuses unsafe/unqualified media"); gh_finish(5); }
++#endif
++                    return std::string("\"")+path+"\"";
++                };   /* t43h: 내장 DOS 의 FD 장착도 작업 사본 */
+diff --git a/kyuhachi-x-0.8.1-linux/src/app/main_front.h b/kyuhachi-x-0.8.1-linux/src/app/main_front.h
+index 4a5fa22..b304d07 100644
+--- a/kyuhachi-x-0.8.1-linux/src/app/main_front.h
++++ b/kyuhachi-x-0.8.1-linux/src/app/main_front.h
+@@ -141,0 +142,10 @@ static void gh_main_logsdl(const std::string & exedir, const bool & ui_mode, std
++#ifdef BANANA_KYUHACHI_LITE
++    // Fail before SDL_Init unless this is the real parent-owned direct route.
++    const auto exact_env=[](const char* name,const char* value){const char* v=getenv(name);return v&&std::strcmp(v,value)==0;};
++    if(gApp.headless || !exact_env("BANANA_KYUHACHI_LITE_SESSION","kyuhachi-lite-private-v1") ||
++       !kh_banana_panel::enabled() || !exact_env("SDL_VIDEODRIVER","dummy") ||
++       !exact_env("SDL_BANANA_PANELS","top") || !exact_env("SDL_BANANA_TOP","DSI-1")) {
++        fprintf(stderr,"Kyuhachi Lite: exact inherited software top lease required\n");
++        gh_finish(5);
++    }
++#endif
+diff --git a/kyuhachi-x-0.8.1-linux/src/app/main_setup.h b/kyuhachi-x-0.8.1-linux/src/app/main_setup.h
+index 06d22a0..8173a19 100755
+--- a/kyuhachi-x-0.8.1-linux/src/app/main_setup.h
++++ b/kyuhachi-x-0.8.1-linux/src/app/main_setup.h
+@@ -259,0 +260,5 @@ static void gh_main_window(const std::string & exedir) {
++#ifdef BANANA_KYUHACHI_LITE
++            // The current stock Lite SDL dummy backend owns the one rotated
++            // lease and presents CPU pixels. No donor KMS/GLES renderer.
++            SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
++#else
+@@ -260,0 +266 @@ static void gh_main_window(const std::string & exedir) {
++#endif
+@@ -266,0 +273,3 @@ static void gh_main_window(const std::string & exedir) {
++#ifdef BANANA_KYUHACHI_LITE
++            gApp.ren = SDL_CreateRenderer(gApp.win, -1, SDL_RENDERER_SOFTWARE);
++#else
+@@ -267,0 +277 @@ static void gh_main_window(const std::string & exedir) {
++#endif

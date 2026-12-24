@@ -1,0 +1,48 @@
+#!/bin/sh
+# Explicit diagnostic for the verified SM6125 Duo Lite only. No mixer,
+# ALSA PCM, firmware, power state or network operation.
+set -eu
+[ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] || exit 78
+[ "$(tr '\000' '\n' </sys/firmware/devicetree/base/compatible 2>/dev/null)" = "$(printf 'retroidpocket,duolite\nqcom,sm6125')" ] || exit 78
+case "$(uname -r)" in 7.3.5-banana-duolite) ;; *) echo 'Unsupported audio trace kernel' >&2; exit 78;; esac
+case "${1:-capture}" in
+trace-on)
+    [ "$#" = 1 ] || exit 2
+    control=/sys/kernel/debug/dynamic_debug/control
+    [ -w "$control" ] || { echo 'Dynamic debug unavailable' >&2; exit 78; }
+    # These are existing exact-source callsites. Only enable printk of
+    # phase/length messages, not register contents or per-sample logs.
+    for func in aw88166_dev_fw_update aw_dev_dsp_update_cfg aw_dev_dsp_update_fw aw88166_start_pa; do
+        printf 'file sound/soc/codecs/aw88166.c func %s +p\n' "$func" > "$control"
+    done
+    for func in dpcm_fe_dai_shutdown dpcm_fe_dai_hw_free dpcm_be_dai_hw_free; do
+        printf 'file sound/soc/soc-pcm.c func %s +p\n' "$func" > "$control"
+    done
+    printf '%s\n' 'Enabled temporary audio phase logs only. Reboot restores default log flags.'
+    ;;
+capture)
+    [ "$#" -le 1 ] || exit 2
+    printf 'Duo Lite audio evidence\nkernel=%s\n' "$(uname -r)"
+    # Route type only; never print Bluetooth address or ALSA configuration.
+    if grep -q 'pcm_type\.banana_eq' /run/banana/asound.conf 2>/dev/null; then
+        echo 'playback_route=speaker-eq'
+    elif grep -q 'playback.pcm.*bluealsa' /run/banana/asound.conf 2>/dev/null; then
+        echo 'playback_route=bluetooth'
+    elif grep -q 'playback.pcm.*hw:[0-9][0-9]*,1' /run/banana/asound.conf 2>/dev/null; then
+        echo 'playback_route=headphones'
+    elif grep -q 'playback.pcm.*hw:[0-9][0-9]*,0' /run/banana/asound.conf 2>/dev/null; then
+        echo 'playback_route=speaker'
+    else
+        echo 'playback_route=unknown-or-null'
+    fi
+    # Preserve kernel monotonic timestamps, exact phase lengths and errors.
+    # awk only emits enumerated audio-related messages, not general dmesg.
+    log="$(dmesg)" || { echo 'Cannot read kernel log' >&2; exit 78; }
+    printf '%s\n' "$log" | awk '
+    /aw88166/ && /start update|scene no change|dsp config len:|dsp firmware len:|pa stop check fail|device start failed|pll check failed|sysst check failed|fw update failed|dsp status check failed|start success/ {print; next}
+    /ASoC: (hw_free (FE|BE)|close FE)/ {print; next}
+    /(q6afe|q6adm|q6asm|q6routing|apr)/ && /timedout|timed out|timeout|DSP returned error|Failed to (close|unmap)|stream reg failed|failed to send|Error queuing playback buffer/ {print}
+    ' | tail -n 180
+    ;;
+*) echo 'Usage: duolite-audio-evidence [capture|trace-on]' >&2; exit 2;;
+esac

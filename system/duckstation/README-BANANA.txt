@@ -1,0 +1,2 @@
+Upstream: https://github.com/stenzek/duckstation/tree/bfa792ddbff11c102521124f235ccb310cac6e6a (GPLv3 legacy)
+Complete modified NoGUI sources; v26 DRM lease/panel integration plus v27 SDL audio and Vulkan scanout. The patch is already applied. Build script records the compiler, target SDK libraries and CMake options; adjust paths for your checkout. The separate existing Mali driver/runtime is distributed unchanged with v24.

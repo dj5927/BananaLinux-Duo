@@ -1,0 +1,20 @@
+From: BananaOS package qualification
+Subject: [PATCH] retain pinned v2.0.2 identity in git-less Buildroot export
+
+This package is intentionally built only from the exact v2.0.2 commit.
+Do not call it unknown solely because Buildroot exports without .git.
+
+--- a/git-version.cmake
++++ b/git-version.cmake
+@@ -1,9 +1,9 @@
+ set(GIT_VERSION_FILE "${OUTPUT_DIR}/git-version.cpp")
+-set(GIT_VERSION "unknown")
++set(GIT_VERSION "v2.0.2-facf1f4")
+ set(GIT_VERSION_UPDATE "1")
+ 
+ find_package(Git)
+-if(GIT_FOUND AND EXISTS "${SOURCE_DIR}/.git/")
++if(GIT_FOUND AND EXISTS "${SOURCE_DIR}/.git/HEAD")
+ 	execute_process(COMMAND ${GIT_EXECUTABLE} describe --always
+ 		WORKING_DIRECTORY ${SOURCE_DIR}
+ 		RESULT_VARIABLE exit_code

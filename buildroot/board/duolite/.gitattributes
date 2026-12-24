@@ -1,0 +1,2 @@
+linux-patches/*.patch -text -whitespace
+banana-kernel-patches/*.patch -text -whitespace

@@ -1,0 +1,86 @@
+name: Duo Lite public owner-clean root qualification
+on:
+  workflow_dispatch:
+    inputs:
+      intent:
+        description: Confirm rootfs-only qualification (not firmware or release)
+        required: true
+        type: choice
+        options: [owner-clean-rootfs-only]
+permissions:
+  contents: read
+concurrency:
+  group: public-owner-clean-rootfs
+  cancel-in-progress: false
+jobs:
+  rootfs:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && inputs.intent == 'owner-clean-rootfs-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Verify reviewed public source lock before downloading anything
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-rootfs"
+          [[ ! -e "$work" && ! -L "$work" ]]
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp" "$work/dl" "$work/cache" "$work/ccache"
+          env -i PATH=/usr/bin:/bin HOME="$work/home" LC_ALL=C.UTF-8 \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https \
+            python3 -B tools/duolite/public-build-gate.py stage "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$work"
+      - name: Install standard Ubuntu build prerequisites
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils squashfs-tools util-linux
+      - name: Cold fetch, offline license audit, and incomplete rootfs only
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-rootfs"
+          src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 ]]
+          # Conservative cold-build capacity, not a promise about standard runners.
+          (( $(df -Pk "$work" | awk 'NR==2{print $4}') >= 80*1024*1024 ))
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC=/dev/null
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          clean git clone --quiet --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot.git "$br"
+          [[ $(clean git -C "$br" rev-parse HEAD) == 679b9ead7620bbf193620d1ebf56f53c1764d37a ]]
+          clean python3 -B "$src/tools/duolite/prepare-public-owner-clean-config.py" --out "$out"
+          clean make -s "${make_args[@]}" BR2_DEFCONFIG="$out/owner-clean.defconfig" defconfig
+          clean python3 -B "$src/tools/duolite/prepare-public-owner-clean-config.py" --verify "$out/.config"
+          grep -Fx BR2_DOWNLOAD_FORCE_CHECK_HASHES=y "$out/.config"
+          clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
+          clean python3 -B "$src/tools/duolite/public-build-gate.py" graph "$work"
+          [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
+          clean make "${make_args[@]}" source
+          clean python3 -B "$src/tools/duolite/public-build-gate.py" downloads "$work"
+          oldns=$(readlink /proc/self/ns/net)
+          offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
+          offline make "${make_args[@]}" legal-info > "$work/legal-info.log" 2>&1
+          clean python3 -B "$src/tools/duolite/public-build-gate.py" legal "$work"
+          clean python3 -B "$src/tools/duolite/prepare-public-owner-clean-config.py" --verify "$out/.config"
+          clean python3 -B "$src/tools/duolite/public-build-gate.py" downloads "$work"
+          offline make "${make_args[@]}" rootfs-squashfs > "$work/rootfs.log" 2>&1
+          clean python3 -B "$src/tools/duolite/public-build-gate.py" rootfs "$work"
+          echo 'Incomplete owner-clean root only. Not a bootable firmware, hardware qualification, OTA, or release.'

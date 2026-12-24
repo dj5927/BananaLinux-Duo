@@ -1,0 +1,223 @@
+#!/bin/sh
+# Standalone RPG engines; never execute a Game.exe or Libretro core.
+set -eu
+export LANG=C.UTF-8 LC_CTYPE=C.UTF-8
+sys="$1"; entry="$2"
+# The new Lite stock EasyRPG route is the verified parent-owned adapter.
+# Keep the original RG DS path unchanged; do not let a stale card choose
+# a donor runtime or unleased KMS on Lite.
+if [ "$sys" = easyrpg ] && [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
+    [ "${BANANA_DUO_EASYRPG_SESSION:-}" = duolite-easyrpg-owner-v1 ] &&
+    [ "${BANANA_RPG_RUNTIME:-}" = /usr/lib/banana/duolite-easyrpg ] &&
+    [ "${BANANA_SA_LAUNCHER:-}" = /usr/libexec/banana/run-rpg-duolite ] &&
+    [ "$(cat /etc/banana/duolite-easyrpg-owner-qualified 2>/dev/null)" = duolite-easyrpg-owner-v1 ] &&
+    [ "${BANANA_SA_PAUSE_FILE:-}" = "/run/banana/rpg-pause-$$" ] &&
+    [ "${SDL_VIDEODRIVER:-}" = dummy ] && [ "${SDL_BANANA_PANELS:-}" = top ] || {
+        echo "EasyRPG Lite: qualified parent launcher required" >&2; exit 4;
+    }
+fi
+case "$sys" in
+    easyrpg) exe=easyrpg-player ;;
+    mkxp) exe=mkxp-z ;;
+    *) echo "Unknown RPG system: $sys" >&2; exit 2 ;;
+esac
+case "$entry" in /*) ;; *) echo "Project entry must be absolute" >&2; exit 2 ;; esac
+case "$sys" in
+    easyrpg) case "$(basename "$entry" | tr '[:upper:]' '[:lower:]')" in rpg_rt.ldb|*.zip|*.easyrpg) ;; *) exit 2 ;; esac ;;
+    mkxp) case "$(basename "$entry" | tr '[:upper:]' '[:lower:]')" in game.ini|mkxp.json|*.rxproj|*.rvproj|*.rvproj2) ;; *) exit 2 ;; esac ;;
+esac
+D=${BANANA_RPG_DATA:-/data}
+helperdir=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)
+. "$helperdir/emulator-defaults"
+layout=$(BANANA_FACE_SETTINGS="$D/banana/settings.conf" face_layout)
+export BANANA_FACE_LAYOUT="$layout"
+face_sdl_mapping "$layout"
+if [ -n "${BANANA_RPG_RUNTIME:-}" ]; then
+    R=$BANANA_RPG_RUNTIME
+elif [ -x /usr/lib/banana/rpg/"$sys"/"$exe" ]; then
+    R=/usr/lib/banana/rpg
+else
+    R=$("$(dirname "$0")/rpg-runtime" mount) || exit 127
+fi
+game=$(dirname "$entry")
+key=${BANANA_GAME_KEY:-$sys/$game}
+hex=$(printf '%s' "$key" | od -An -tx1 | tr -d ' \n')
+id=$(printf '%s' "$key" | sha256sum | cut -d ' ' -f1)
+cfg="$D/banana/rpg/$sys/$id"
+mkdir -p "$cfg" "$D/banana/logs" "$D/bios/easyrpg-player/Font" "$D/bios/easyrpg-player/Soundfont" "$D/bios/mkxp/fonts" "$D/bios/mkxp/soundfonts" "$D/bios/mkxp/rtp"
+if [ "$sys" = mkxp ]; then
+    mkdir -p "$D/bios/mkxp/rtp/xp" "$D/bios/mkxp/rtp/vx" "$D/bios/mkxp/rtp/vxace" "$D/bios/mkxp/rtp/fonts"
+fi
+get_game_raw() {
+    awk -v k="$hex.$1" 'index($0,k " = ")==1 {v=substr($0,length(k)+4)} END{print v}' "$D/banana/rpg-per-game.conf" 2>/dev/null || :
+}
+get_raw() {
+    v=$(get_game_raw "$1")
+    if [ -z "$v" ] || [ "$v" = inherit ]; then
+        v=$(awk -v k="$sys.$1" 'index($0,k " = ")==1 {v=substr($0,length(k)+4)} END{print v}' "$D/banana/emulator-defaults.conf" 2>/dev/null || :)
+    fi
+    printf '%s' "$v"
+}
+get() {
+    v=$(get_raw "$1")
+    case "$v" in auto|inherit|'') ;; *) printf '%s' "$v" ;; esac
+}
+asset() {
+    name=$(get "$1")
+    case "$name" in ''|.*|*/*|*\\*) return 0 ;; esac
+    [ -f "$2/$name" ] && [ ! -L "$2/$name" ] && printf '%s' "$2/$name" || :
+}
+num() {
+    v=$(get "$1")
+    case "$v" in ''|*[!0-9]*) return 0 ;; esac
+    [ "${#v}" -le 2 ] && [ "$v" -ge 8 ] && [ "$v" -le 48 ] && printf '%s' "$v" || :
+}
+B="$R/$sys/$exe"
+export BANANA_SYSTEM="$sys" BANANA_RPG_ID="$id" BANANA_RPG_CONFIG="$cfg"
+export BANANA_RPG_RUNTIME="$R"
+export BANANA_SA_CMD="${BANANA_RA_CMD:-}"
+export BANANA_SA_LAUNCHER="${BANANA_SA_LAUNCHER:-/usr/libexec/banana/run-rpg}"
+export BANANA_SA_ENTRY="$entry"
+# MKXP diagnostics live beside Game.ini / the game project. If that folder
+# is read-only, retain the old per-game private location and still launch.
+log="$cfg/last-run.log"
+previous="$cfg/previous-run.log"
+if [ "$sys" = mkxp ]; then
+    candidate="$game/banana-mkxp.log"
+    old="$game/banana-mkxp.previous.log"
+    if [ ! -L "$candidate" ] && [ ! -L "$old" ] &&
+       { [ ! -e "$candidate" ] || [ -f "$candidate" ]; } &&
+       { [ ! -e "$old" ] || [ -f "$old" ]; } &&
+       ( : >> "$candidate" ) 2>/dev/null; then
+        log="$candidate"; previous="$old"
+    fi
+fi
+if [ "${BANANA_SA_RESTARTING:-}" != 1 ]; then
+    if [ -s "$log" ]; then
+        mv -f "$log" "$previous" 2>/dev/null || printf '\nWARNING: log rotation failed; appending new session\n' >> "$log"
+    fi
+    : >> "$log"
+fi
+printf '%s\n' "$log" > "$D/banana/logs/rpg-last-log-path.txt" || :
+export BANANA_MKXP_LOG_PATH="$log"
+if [ "$sys" = mkxp ] || [ "${BANANA_RPG_LOG:-1}" != 0 ]; then
+    exec >> "$log" 2>&1
+fi
+printf 'RPG %s launch %s restart=%s\n' "$sys" "$entry" "${BANANA_SA_RESTARTING:-0}"
+printf 'log=%s\n' "$log"
+[ -f "$entry" ] || { echo "Missing RPG project entry: $entry" >&2; exit 2; }
+if [ "$sys" = mkxp ]; then printf 'attempt_journal=%s\n' "$cfg/ruby-last-attempts.json"; fi
+printf 'face_layout=%s\n' "$layout"
+for opt in rgss scale encoding filename_encoding font_hint font_scale render ruby_runtime script_patches font_effects; do
+    printf '%s=%s\n' "$opt" "$(get "$opt")"
+done
+export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-kmsdrm}"
+export SDL_KMSDRM_FIRST="${BANANA_TOP:-DSI-2}"
+if [ "$SDL_VIDEODRIVER" = kmsdrm ]; then
+    case "${BANANA_DRM_LEASE_FD:-}" in ''|*[!0-9]*) echo "RPG: dedicated display lease unavailable" >&2; exit 4 ;; esac
+    [ -p "${BANANA_SA_CMD:-}" ] || { echo "RPG: dedicated control channel unavailable" >&2; exit 4; }
+fi
+export HOME="$cfg" XDG_DATA_HOME="$cfg" XDG_CONFIG_HOME="$cfg"
+export LD_LIBRARY_PATH="$R/$sys/lib:$R/common/lib"
+export BANANA_RPG_ENCODING="$(get encoding)"
+export BANANA_RPG_FILENAME_ENCODING="$(get_raw filename_encoding)"
+case "$BANANA_RPG_ENCODING" in 949|932|1252|65001|'') ;; *) BANANA_RPG_ENCODING= ;; esac
+case "$BANANA_RPG_FILENAME_ENCODING" in
+    949|932|1252|65001) ;;
+    auto) BANANA_RPG_FILENAME_ENCODING= ;;
+    *) BANANA_RPG_FILENAME_ENCODING="$BANANA_RPG_ENCODING" ;;
+esac
+cd "$game"
+if [ "$sys" = easyrpg ]; then
+    [ -x "$B" ] || { echo "Standalone RPG runtime not installed: $B" >&2; exit 3; }
+    fonts="$D/bios/easyrpg-player/Font"; midi="$D/bios/easyrpg-player/Soundfont"
+    project="$game"; save="$game"
+    case "$(basename "$entry" | tr '[:upper:]' '[:lower:]')" in
+        *.zip|*.easyrpg)
+            project="$entry"
+            # Preserve existing archive sidecars; new archives use their own
+            # identity under the media saves directory. Loose projects stay as-is.
+            save=$(/usr/bin/python3 "$helperdir/standalone_storage.py" easyrpg-archive "$D" "$entry")
+            ;;
+    esac
+    set -- --project-path "$project" --save-path "$save" --config-path "$cfg" --fullscreen --font-path "$fonts" --soundfont-path "$midi"
+    v=$(get scale); case "$v" in integer) set -- "$@" --scaling integer ;; aspect) set -- "$@" --scaling nearest ;; smooth) set -- "$@" --scaling bilinear ;; esac
+    v=$(asset font1 "$fonts"); [ -z "$v" ] || set -- "$@" --font1 "$v"
+    v=$(asset font2 "$fonts"); [ -z "$v" ] || set -- "$@" --font2 "$v"
+    v=$(num font1_size); [ -z "$v" ] || set -- "$@" --font1-size "$v"
+    v=$(num font2_size); [ -z "$v" ] || set -- "$@" --font2-size "$v"
+    v=$(asset soundfont "$midi")
+    [ -n "$v" ] || { [ ! -f "$R/assets/TimGM6mb.sf2" ] || v="$R/assets/TimGM6mb.sf2"; }
+    [ -z "$v" ] || set -- "$@" --soundfont "$v"
+    v=$(get encoding); case "$v" in 932|949|1252|65001) set -- "$@" --encoding "$v" ;; esac
+    export RPG2K_RTP_PATH="$D/bios/rtp/2000" RPG2K3_RTP_PATH="$D/bios/rtp/2003"
+    exec "$B" "$@"
+fi
+export BANANA_RPG_RGSS="$(get rgss)" BANANA_RPG_SCALE="$(get scale)"
+export BANANA_RPG_MIDI="$(asset soundfont "$D/bios/mkxp/soundfonts")"
+export BANANA_RPG_FONT="$(asset mkxp_font "$D/bios/mkxp/fonts")"
+export BANANA_RPG_FONT_HINT="$(get font_hint)"
+export BANANA_RPG_FONT_SCALE="$(get font_scale)"
+export BANANA_RPG_RENDER="$(get render)"
+export BANANA_MKXP_SCRIPT_PATCHES="$(get_raw script_patches)"
+export BANANA_MKXP_FONT_EFFECTS="$(get_raw font_effects)"
+case "$(get_game_raw performance)" in
+    on) export BANANA_MKXP_PERFORMANCE=on ;;
+    *) unset BANANA_MKXP_PERFORMANCE ;;
+esac
+printf 'performance=%s\n' "${BANANA_MKXP_PERFORMANCE:-off}"
+# Existing native MKXP remapper understands source SDL button -> replacement
+# SDL button. Emit all eight logical bindings together so that unmodified
+# actions are not silently removed when a custom assignment shares a button.
+# No custom choices: leave native keyboard/controller bindings untouched.
+unset MKXP_CONTROLLER_REMAP_FILE MKXP_GAMEPAD_PROFILE
+configure_mkxp_buttons() {
+    remap_tmp=$(mktemp "$cfg/controller-remap.XXXXXX") || return 1
+    custom=0
+    for binding in a:X b:B c:A x:Y y:L3 z:R3 l:L1 r:R1; do
+        action=${binding%:*}; original=${binding#*:}
+        button=$(get_raw "key_$action")
+        case "$button" in
+            A|B|X|Y|L1|R1|L3|R3) custom=1 ;;
+            auto|inherit|'') button="$original" ;;
+            *) printf '[MKXP] Invalid key_%s ignored: %s\n' "$action" "$button"; button="$original" ;;
+        esac
+        # Forced layout owns face actions and face destinations. SDL's mapping
+        # already performs the A/B and X/Y permutation, so do not swap twice.
+        if [ "$layout" != individual ]; then
+            case "$original:$button" in
+                A:*|B:*|X:*|Y:*|*:A|*:B|*:X|*:Y) button="$original" ;;
+            esac
+            custom=1
+        fi
+        printf '%s=%s\n' "$original" "$button" >> "$remap_tmp" || { rm -f "$remap_tmp"; return 1; }
+    done
+    if [ "$custom" = 1 ]; then
+        if ! mv -f "$remap_tmp" "$cfg/controller-remap.conf"; then rm -f "$remap_tmp"; return 1; fi
+        export MKXP_CONTROLLER_REMAP_FILE="$cfg/controller-remap.conf"
+        printf '[MKXP] Controller remap (source -> physical):\n'
+        cat "$MKXP_CONTROLLER_REMAP_FILE" || :
+    else
+        rm -f "$remap_tmp"
+        printf '[MKXP] Native default controller bindings\n'
+    fi
+}
+profile=$(get_raw pad_profile)
+if [ -n "$profile" ] && [ "$profile" != auto ] && python3 "$(dirname "$0")/mkxp-gamepad.py" "$cfg/gamepad-profile" "$profile" "$layout"; then
+    export MKXP_GAMEPAD_PROFILE="$cfg/gamepad-profile/"
+    printf '[MKXP] Using graphical gamepad profile\n'
+else
+    configure_mkxp_buttons || printf '[MKXP] Could not prepare controller remap; using native bindings\n'
+fi
+export BANANA_RPG_RESOURCE_PRELOAD="$R/mkxp/banana-filenames.rb"
+export MKXP_PORTABLE_RTP_ROOT="$D/bios/mkxp/rtp"
+[ ! -f "$R/assets/TimGM6mb.sf2" ] || export MKXP_PORTABLE_SOUNDFONT="$R/assets/TimGM6mb.sf2"
+if [ -d "$R/mkxp/ruby/stdlib" ] && [ -d "$R/mkxp/ruby/extensions" ]; then
+    export MKXP_PORTABLE_RUBY_LOADPATH="$R/mkxp/ruby/stdlib:$R/mkxp/ruby/extensions"
+fi
+case "$BANANA_RPG_RGSS" in 1|2|3|'') ;; *) BANANA_RPG_RGSS= ;; esac
+case "$BANANA_RPG_SCALE" in aspect|integer|smooth|'') ;; *) BANANA_RPG_SCALE= ;; esac
+export BANANA_MKXP_MODE="$(get_raw ruby_runtime)"
+case "$BANANA_MKXP_MODE" in ruby18|ruby19|ruby31|ruby32|auto) ;; *) BANANA_MKXP_MODE=auto ;; esac
+supervisor="$(dirname "$0")/mkxp-supervisor.py"
+exec python3 "$supervisor"

@@ -1,0 +1,10 @@
+repository=https://github.com/ROCKNIX/distribution
+commit=21d9dc6759cc3016c2e2e7244574c0e6a5a6bcd8
+linux=7.3.5
+rocknix_sm6115_patches=76
+total_base_patches=88
+banana_board_patches=10
+kernel_tarball_sha256=8f293f83d54f0b7b9be56863ebc5e4ea79d73e530b4ae55c572be97ef39f0990
+prior_banana_port_repository=https://github.com/dj5927/bananaos_duo
+prior_banana_port_commit=75082d42dae3904f8335be9c1d5361359cce4e85
+rgds_userspace_commit=c7fbeb2a728c99e79fb744cd1265351296e4b0c4

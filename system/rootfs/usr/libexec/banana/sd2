@@ -1,0 +1,218 @@
+#!/bin/sh
+# The second SD card (the RG DS Plus's second slot): mounted at /run/sd2 while it's in, and its roms folder offered
+# to the menu's library (in /run/banana/sd2/roms) when settings.conf says sd2_roms = on (the default). bananad runs
+# "sd2 scan" at boot and on every MMC block device's uevent; it looks at what's there now, so the order of events
+# doesn't matter. The card the system runs from (the one /data is on) is never the second card.
+#   sd2 scan     mount or unmount to match the slot, and update /run/banana/sd2
+# This helper was inherited by the Duo Lite common root. Its media layout
+# and second SD slot are RG DS-only; never probe or mount another disk there.
+case "$(cat /etc/banana/board 2>/dev/null)" in
+    rgds|rgds-plus) ;;
+    *) exit 0 ;;
+esac
+mkdir -p /run/banana
+M=/run/sd2
+S=/run/banana/sd2
+mkdir -p "$M" "$S"
+
+# /run/banana/disk identifies the boot disk even before all card nodes settle.
+# Never select it as removable data, including when /data fell back to tmpfs.
+read -r boot_disk < /run/banana/disk || exit 0
+data_disk=${boot_disk##*/}
+case "$data_disk" in mmcblk[0-9]*) ;; *) exit 0;; esac
+[ ! -e /run/banana/data-failed ] || exit 0
+
+# An install receipt is not enough to identify internal boot: it could
+# be on a cloned TF1. Only the actual eMMC-booted data volume may use binds.
+emmc_boot() {
+    [ "$(cat /etc/banana/board 2>/dev/null)" = rgds ] &&
+        [ -e /data/banana/emmc-install.conf ] &&
+        [ "$(cat "/sys/class/block/$data_disk/device/type" 2>/dev/null)" = MMC ]
+}
+
+get_card() {
+    card= generation=
+    for d in /sys/class/block/mmcblk[0-9]*; do
+        [ -e "$d" ] || continue
+        n=${d##*/}
+        case "$n" in *[!0-9a-z]*|*p[0-9]*) continue;; esac
+        [ "$n" != "$data_disk" ] || continue
+        read -r type 2>/dev/null < "$d/device/type" || continue
+        [ "$type" = SD ] || continue
+        # A new gendisk gets a new diskseq even if the same card goes back
+        # into the same slot and the kernel reuses mmcblkN and its device ID.
+        read -r seq 2>/dev/null < "$d/diskseq" || seq=
+        read -r cid 2>/dev/null < "$d/device/cid" || cid=
+        read -r dev 2>/dev/null < "$d/dev" || continue
+        card=$n
+        generation="$n:$seq:$dev:$cid"
+        break
+    done
+}
+current_mount() {
+    mounted=$(sed -n "s|^/dev/\([^ ]*\) $M .*|\1|p" /proc/mounts | tail -n 1)
+}
+
+roms_enabled() {
+    on=$(sed -n 's/^[[:space:]]*sd2_roms[[:space:]]*=[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' /data/banana/settings.conf 2>/dev/null | tail -n 1)
+    [ -n "$on" ] || on=$(sed -n 's/^[[:space:]]*sd2_roms[[:space:]]*=[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' /etc/banana/settings.conf 2>/dev/null | tail -n 1)
+    [ "$on" != off ]
+}
+# The games-ready state is separate from the filesystem mount. Recover if
+# the root announcement was lost, without re-mounting an already ready card.
+roms_out_of_sync() {
+    expected_root=
+    [ -n "$generation" ] || { [ -e "$S/roms" ]; return; }
+    if emmc_boot; then
+        [ -e "$S/emmc-media" ] && mountpoint -q /data/roms || return 0
+        expected_root=/data/roms
+    elif [ -e "$S/roms" ] || [ -d "$M/roms" ]; then
+        if roms_enabled; then expected_root="$M/roms"; fi
+    else
+        return 0
+    fi
+    [ "$(cat "$S/roms" 2>/dev/null)" != "$expected_root" ]
+}
+
+if [ "${1:-}" = watch ]; then
+    exec flock -n -o /run/banana/sd2-watch.lock "$0" --watch-locked
+fi
+if [ "${1:-}" = --watch-locked ]; then
+    # Catch a late boot enumeration or a missed card event. No periodic
+    # rescans when the current generation and its mount are already good.
+    # Back off on cards with unsupported or damaged filesystems.
+    previous= tries=0
+    while sleep 4; do
+        get_card
+        active=
+        [ ! -f "$S/card-generation" ] || read -r active < "$S/card-generation" || :
+        if [ "$previous" != "$generation" ]; then previous=$generation; tries=0; fi
+        if [ "$active" != "$generation" ] || [ -e "$S/error" ] || roms_out_of_sync ||
+           { [ -n "$generation" ] && ! mountpoint -q "$M"; } ||
+           { [ -z "$generation" ] && mountpoint -q "$M"; }; then
+            tries=$((tries + 1))
+            if [ "$tries" -le 4 ] || [ $((tries % 8)) -eq 0 ]; then
+                flock -n -o /run/banana/sd2.lock "$0" scan || :
+            fi
+        else
+            tries=0
+        fi
+    done
+    exit 0
+fi
+
+# All callers, including direct UI scans, serialize with whole-card formatting.
+[ "${1:-}" = --locked ] || exec flock -o /run/banana/sd-media.lock "$0" --locked
+
+data_host=$(readlink -f "/sys/class/block/$data_disk/device" 2>/dev/null | sed -n 's|.*/\(mmc[0-9]*\)/mmc[0-9]*:[^/]*$|\1|p')
+slot=
+for h in /sys/class/mmc_host/mmc*; do
+    [ -e "$h/device/of_node/cd-gpios" ] && [ "${h##*/}" != "$data_host" ] && { slot=1; break; }
+done
+if [ -n "$slot" ]; then
+    [ -e "$S/slot" ] || : > "$S/slot"
+else
+    rm -f "$S/slot"
+fi
+get_card
+current_mount
+active=
+[ ! -f "$S/card-generation" ] || read -r active < "$S/card-generation" || :
+if [ -z "$card" ]; then
+    if emmc_boot && ! /usr/libexec/banana/emmc-media detach; then
+        # Never bind a new card over a partially detached set of saves.
+        echo 'Could not detach the old SD game data' > "$S/error"
+        rm -f "$S/roms"
+        exit 1
+    fi
+    if [ -n "$mounted" ]; then
+        # file sharing stopped first (a computer with a file open on \\<address>\sd2 kept the card busy), then up
+        # again without the card's share
+        on=; pidof ksmbd.mountd >/dev/null && on=1
+        [ -n "$on" ] && /usr/libexec/banana/share down
+        umount $M 2>/dev/null || umount -l $M
+        [ -n "$on" ] && /usr/libexec/banana/share up
+    fi
+    rm -f "$S/roms" "$S/card-generation" "$S/error"
+    exit 0
+fi
+new_mount=
+if [ -z "$mounted" ] || [ "${mounted%p[0-9]*}" != "$card" ] ||
+   [ "$active" != "$generation" ]; then
+    rm -f "$S/roms" "$S/card-generation"
+    if emmc_boot && ! /usr/libexec/banana/emmc-media detach; then
+        # Never bind a new card over a partially detached set of saves.
+        echo 'Could not detach the old SD game data' > "$S/error"
+        rm -f "$S/roms"
+        exit 1
+    fi
+    if [ -n "$mounted" ]; then
+        umount "$M" 2>/dev/null || umount -l "$M" || exit 1
+    fi
+    # the menu says the card is being read while this runs (a large card's mount, and its games coming after the
+    # menu's first list, looked like an empty library)
+    : > $S/busy; trap 'rm -f $S/busy' EXIT
+    # its first partition; the disk's uevent can come before the kernel has read the partition table, so a moment
+    # for it to show up. A card without a partition table: the whole card
+    part=/dev/${card}p1
+    for i in 1 2 3 4 5 6 7 8 9 10; do [ -b $part ] && break; sleep 0.2; done
+    [ -b $part ] || part=/dev/$card
+    mount -t exfat -o rw,noatime,fmask=0000,dmask=0000,iocharset=utf8 $part $M 2>/dev/null ||
+        mount -t vfat -o rw,noatime,fmask=0000,dmask=0000,utf8=1 $part $M 2>/dev/null ||
+        /usr/libexec/banana/ntfs-mount "$part" "$M" 2>/dev/null ||
+        { echo 'SD 읽기·쓰기 실패: FAT32, exFAT 또는 NTFS 카드인지 확인하세요. NTFS는 Windows에서 드라이브 검사 후 정상 종료하고 다시 넣으세요.' > "$S/error"; rm -f $S/roms; logger -t sd2 "cannot mount $part read-write: FAT32/exFAT/NTFS; check filesystem and Windows shutdown state"; exit 1; }
+    # A card can be pulled while mount is probing its filesystem. Do not
+    # expose or bind anything unless the mounted generation is still present.
+    expected=$generation
+    get_card
+    if [ "$generation" != "$expected" ]; then
+        umount "$M" 2>/dev/null || umount -l "$M"
+        exit 1
+    fi
+    printf '%s\n' "$generation" > "$S/card-generation"
+    logger -t sd2 "the second slot's card ($part) is at $M"
+    new_mount=1
+fi
+refresh_share() {
+    # Publish the usable ROM root before restarting SMB, which can take time.
+    [ -z "$new_mount" ] || /usr/libexec/banana/share restart
+    return 0
+}
+if ! /usr/libexec/banana/media-layout "$M" /etc/banana/systems.conf; then
+    # TF2 only supplies ROMs on SD boot. Failure to create unrelated
+    # folders must not hide a ROM tree that the upstream UI could read.
+    if emmc_boot || [ ! -d "$M/roms" ]; then
+        echo 'Could not create SD folders (card full or read-only)' > "$S/error"
+        rm -f "$S/roms"
+        exit 1
+    fi
+    logger -t sd2 "could not create optional folders; using existing ROM tree"
+fi
+rm -f "$S/error"
+if emmc_boot; then
+    if [ -e "$S/emmc-media" ] && mountpoint -q /data/roms &&
+       [ "$(cat "$S/roms" 2>/dev/null)" = /data/roms ]; then
+        exit 0
+    fi
+    /usr/libexec/banana/emmc-media attach || {
+        echo 'Could not attach SD game data' > "$S/error"
+        rm -f "$S/roms"
+        exit 1
+    }
+    refresh_share
+    exit 0
+fi
+if roms_enabled && [ -d "$M/roms" ]; then
+    if [ "$(cat "$S/roms" 2>/dev/null)" != "$M/roms" ]; then
+        # Publish only a complete path; IN_MOVED_TO is the ready signal.
+        t=$(mktemp "$S/.roms.XXXXXX") || exit 1
+        if ! printf '%s\n' "$M/roms" > "$t" || ! mv -f "$t" "$S/roms"; then
+            rm -f "$t"
+            exit 1
+        fi
+        logger -t sd2 "second-card ROM library ready at $M/roms"
+    fi
+else
+    rm -f "$S/roms"
+fi
+refresh_share

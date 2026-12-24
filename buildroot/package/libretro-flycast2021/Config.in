@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LIBRETRO_FLYCAST2021
+	bool "Flycast 2021 (Duo Lite engineering candidate)"
+	depends on BR2_BANANA_DUOLITE
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_PACKAGE_HAS_LIBGLES
+	default n
+	help
+	  Exact ROCKNIX Dreamcast default source pin. Package only, never
+	  a registry or physical qualification receipt. GPL corresponding
+	  source and complete vendored notice review required before release.

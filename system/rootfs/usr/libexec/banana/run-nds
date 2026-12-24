@@ -1,0 +1,72 @@
+#!/bin/sh
+# Nintendo DS: the emulator chosen in Settings > Nintendo DS > Emulator (banana/settings.conf nds_emulator:
+# bananads, superdrastic or nanods). Retired DSCore choices fall back without changing user files.
+#   run-nds <rom>
+# A game can have its own (the library's X on a DS game): /data/banana/nds-per-game.conf, "<rom file name> = <emulator>"
+# per line, the name as on the card (a zipped game's is the .zip's), without its folder; the last line for it counts.
+# Lite must be launched by the exact dual-lease owner, never directly via DRM master.
+if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
+    if [ "${BANANA_NDS_NATIVE_LEASE:-}" != 1 ] ||
+       [ "$(cat /usr/share/banana/duolite/bananads-native-pilot 2>/dev/null)" != bananads-native-dual-lease:pilot-v1 ]; then
+        echo "Native Nintendo DS needs the Duo Lite dual-display owner pilot" >&2
+        exit 1
+    fi
+    case "${BANANA_DRM_LEASE_FD:-}" in ''|*[!0-9]*) exit 1 ;; esac
+    [ "${BANANA_DRM_LEASE_FD}" -ge 3 ] 2>/dev/null || exit 1
+fi
+# Only the dormant Duo Lite native pilot takes this common lock; all existing
+# RG DS/Plus converters and launchers retain their original behavior.
+if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] &&
+   [ "$(cat /usr/share/banana/duolite/bananads-native-pilot 2>/dev/null)" = bananads-native-dual-lease:pilot-v1 ]; then
+    if [ -z "${BANANA_NDS_LOCK_FD:-}" ]; then
+        exec python3 /usr/libexec/banana/nds-save-lock.py "$0" "$@"
+    fi
+    python3 /usr/libexec/banana/nds-save-lock.py --check "$1" || exit 42
+fi
+base=${BANANA_NDS_CONFIG_DIR:-/data/banana}
+launch=${BANANA_NDS_LAUNCHERS:-/usr/libexec/banana}
+want=$(awk -v k="${1##*/}" '/^#/ { next } match($0, / *= *[a-z]+[ \t\r]*$/) {
+	v = substr($0, RSTART); gsub(/[ =\t\r]/, "", v); if (substr($0, 1, RSTART - 1) == k) w = v } END { print w }' \
+	"$base/nds-per-game.conf" 2>/dev/null)
+case "$want" in dscore|dscorelatest) want= ;; esac
+[ -n "$want" ] && echo "run-nds: ${1##*/} has its own emulator: $want" >&2
+[ -n "$want" ] || want=$(sed -n '/^ *nds_emulator *= */{s///p;q}' "$base/settings.conf" 2>/dev/null)
+# A DSi game (DSiWare as .dsi, or as the 3DS eShop's .cia; a DSi-only cartridge's .nds, unit code 3 at 0x12): only
+# BananaDS runs them (DraStic is a DS only), whatever the setting says
+dsi=0
+case $1 in
+*.[dD][sS][iI]|*.[cC][iI][aA]) dsi=1 ;;
+*.[nN][dD][sS]) [ "$(od -An -tu1 -j18 -N1 "$1" 2>/dev/null | tr -d ' ')" = 3 ] && dsi=1 ;;
+# Classify the same ZIP member we will launch, independent of its name encoding.
+*.[zZ][iI][pP])
+    [ "$(python3 "$launch/nds-zip.py" kind "$1" 2>/dev/null)" = dsi ] && dsi=1 ;;
+# a 7z'd one, the same (7zz streams the first .nds; od stops it there)
+*.7[zZ])
+    if 7zz l -slt -ba -p -- "$1" </dev/null 2>/dev/null | grep -qiE '^Path = .*\.(dsi|cia)$'; then dsi=1
+    elif [ "$(7zz e -so -p -r -ssc- -- "$1" '*.nds' </dev/null 2>/dev/null | od -An -tu1 -j18 -N1 2>/dev/null | tr -d ' ')" = 3 ]; then dsi=1; fi ;;
+esac
+if [ $dsi = 1 ] && [ "$want" != bananads ]; then
+    echo "run-nds: ${1##*/} is a DSi game: BananaDS" >&2; want=bananads
+fi
+if [ "${BANANA_NDS_NATIVE_LEASE:-}" = 1 ]; then
+    case "$want" in ''|bananads) ;; *)
+        echo "run-nds: only BananaDS is qualified for this native dual-display pilot" >&2; exit 1 ;;
+    esac
+fi
+case $want in
+nanods)
+    if [ -x "${BANANA_NANODS_BIN:-/usr/bin/banana-nanods}" ] && [ -x "$launch/run-nanods" ]; then
+        exec "$launch/run-nanods" "$1"
+    fi
+    stock=run-bananads ;;
+superdrastic) stock=run-drastic ;;
+*) stock=run-bananads ;;
+esac
+# Only reserve fresh, verified save ownership. The stock launchers still run
+# their existing BananaDS/DraStic converter in the original order.
+if [ -x "$launch/nds-save-share.py" ]; then
+    rc=0
+    python3 "$launch/nds-save-share.py" stock "$1" >/dev/null || rc=$?
+    [ "$rc" -ne 42 ] || exit 42
+fi
+exec "$launch/$stock" "$1"

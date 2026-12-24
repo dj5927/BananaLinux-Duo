@@ -1,0 +1,59 @@
+#!/bin/sh
+# Duo Lite-specific UCM transaction. Called from a timeout-bounded bananad worker.
+# ROCKNIX's pinned SM6125 UCM profile supplies the PCM routing.
+set -eu
+[ "$#" -eq 3 ] || exit 2
+card=$1; output=$2; input=$3
+case $card in ''|*[!0-9]*) exit 2 ;; esac
+[ "$card" -le 255 ] || exit 2
+case $output in Speaker|Headphones|Hold) ;; *) exit 2 ;; esac
+case $input in Mic|Headset) ;; *) exit 2 ;; esac
+mkdir -p /run/banana/alsa
+state=/run/banana/duolite-audio-route
+batch=${state}.batch.$$
+oldout=; oldin=
+if [ -r "$state" ]; then read -r oldout oldin < "$state" || :; fi
+case $oldout in Speaker|Headphones|Hold) ;; *) oldout= ;; esac
+case $oldin in Mic|Headset) ;; *) oldin= ;; esac
+silence_speakers() {
+    rc=0
+    amixer -q -c "$card" cset 'name=SPK_L Speaker Switch' 0 || rc=1
+    amixer -q -c "$card" cset 'name=SPK_R Speaker Switch' 0 || rc=1
+    return "$rc"
+}
+ok=0
+cleanup() {
+    rm -f "$batch" "${state}.new.$$"
+    if [ "$ok" = 0 ]; then
+        silence_speakers || :
+        rm -f "$state"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+# This also ensures never briefly enabling the speakers merely to disable an
+# old UCM device. Restore safe recorded gains before either output is enabled.
+silence_speakers
+/usr/libexec/banana/volume-duolite "$card" PCM restore
+/usr/libexec/banana/volume-duolite "$card" HP restore
+{
+    echo 'set _verb HiFi'
+    if [ "$output" != Headphones ]; then
+        # An alsaucm batch has a new local UCM context. Establish the previous
+        # HP path then disable it, at the safe restored headphone gain.
+        echo 'set _enadev Headphones'
+        echo 'set _disdev Headphones'
+    fi
+    if [ "$oldin" != "$input" ] || [ -z "$oldout" ]; then
+        other=Mic; [ "$input" != Mic ] || other=Headset
+        echo "set _enadev $other"
+        echo "set _disdev $other"
+    fi
+    echo "set _enadev $input"
+    if [ "$output" != Hold ]; then echo "set _enadev $output"; fi
+} > "$batch"
+alsaucm -c "hw:$card" -b "$batch"
+[ "$output" = Speaker ] || silence_speakers
+printf '%s %s\n' "$output" "$input" > "${state}.new.$$"
+mv -f "${state}.new.$$" "$state"
+ok=1

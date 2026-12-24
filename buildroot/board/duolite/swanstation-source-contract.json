@@ -1,0 +1,69 @@
+{
+  "commit": "631f0fb31b809e0f889d7c551fe695788e39c1d3",
+  "license": "GPL-3.0",
+  "files": [
+    {
+      "source": "LICENSE",
+      "target": "LICENSE",
+      "git_blob": "94a9ed024d3859793618152ea559a168bbcbb5e2",
+      "bytes": 35147,
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    },
+    {
+      "source": "dep/libchdr/LICENSE.txt",
+      "target": "LIBCHDR-LICENSE",
+      "git_blob": "1c36e5b593498866a8ea21aa968c180acac3b967",
+      "bytes": 1493,
+      "sha256": "e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539"
+    },
+    {
+      "source": "dep/libchdr/deps/lzma-25.01/LICENSE",
+      "target": "LZMA-LICENSE",
+      "git_blob": "5f57051693886e063b523267829fee2abbd419ce",
+      "bytes": 261,
+      "sha256": "06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5"
+    },
+    {
+      "source": "dep/libchdr/deps/miniz-3.1.1/miniz.h",
+      "target": "MINIZ-NOTICE.h",
+      "git_blob": "3c2e580cf83d0e737a8d9bc3fd76ad9f4f90ece8",
+      "bytes": 76802,
+      "sha256": "7f0f73b4ac76924b1af90519d89f0c3866fa0b56de5bc70a95bba1dc1c8fe6d2"
+    },
+    {
+      "source": "dep/libchdr/deps/zstd-1.5.7/zstd.h",
+      "target": "ZSTD-NOTICE.h",
+      "git_blob": "b8c0644a7ec6533916e06aa8392a2727cbe55573",
+      "bytes": 181748,
+      "sha256": "9b4bc8245565c98ccfc61c07749928b57e7c0f6fddb0530c4f6aa1971893d88b"
+    },
+    {
+      "source": "dep/openbios/LICENSE.txt",
+      "target": "OPENBIOS-LICENSE",
+      "git_blob": "c7f2c367e9f8f31f168cd3c5263dd1a0d89bb066",
+      "bytes": 1094,
+      "sha256": "72e0fb9a2bb11045572f6909948148225b7ce1f6e8eabc6a553f130b0f2ddd61"
+    },
+    {
+      "source": "dep/vixl/src/aarch64/cpu-aarch64.cc",
+      "target": "VIXL-NOTICE.cc",
+      "git_blob": "978486535e198d1031fd238b84ddd86f241122cc",
+      "bytes": 6682,
+      "sha256": "d1232885ea9a3505f477726ee3ef5d2c1687b6058fe3c447721a36767377eb27"
+    },
+    {
+      "source": "dep/vulkan-loader/src/vulkan_loader.cpp",
+      "target": "VULKAN-LOADER-NOTICE.cpp",
+      "git_blob": "2cdd45918db582ef7677ba1c309e446398fccb43",
+      "bytes": 6829,
+      "sha256": "0c9cf416e9eb2ef666ef01b06474f5db4e6aac03e2b656ac2736b9595dc34517"
+    },
+    {
+      "source": "dep/xxhash/LICENSE",
+      "target": "XXHASH-LICENSE",
+      "git_blob": "bf27305e1bfe45836fc3eb3a460ce4d2f8442db6",
+      "bytes": 2236,
+      "sha256": "ca3ca9945fb4e5de49e1f1d975b5f12c3ca87961fbba8f33185b8f516e70cbd9"
+    }
+  ]
+}

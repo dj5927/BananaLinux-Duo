@@ -1,0 +1,254 @@
+From: BananaOS development <source-qa@example.invalid>
+Subject: [PATCH] Keep Duo Lite notification text and cards landscape
+
+--- a/gfx/drivers/gl2.c
++++ b/gfx/drivers/gl2.c
+@@ -63,6 +63,7 @@
+ #include "../../verbosity.h"
+ #include "../common/gl2_common.h"
+ #include "../duolite_ozone.h"
++#include "../duolite_osd.h"
+ 
+ #ifdef HAVE_THREADS
+ #include "../video_thread_wrapper.h"
+@@ -332,6 +333,50 @@
+ #define gl2_renderchain_bind_backbuffer() gl2_bind_fb(0)
+ #endif
+ 
++/* Shared by the GL2 plain text path and just the notification batches in
++ * gfx_widgets. The Ozone scope, game viewport and RGUI texture are untouched. */
++bool gl2_duo_osd_eligible(void *data, unsigned width, unsigned height)
++{
++   gl2_t *gl = (gl2_t*)data;
++   const char *enable = getenv("BANANA_DUO_OSD_PORTRAIT");
++   const char *top = getenv("BANANA_TOP");
++   const char *bottom = getenv("BANANA_BOTTOM");
++   const char *rotation = getenv("BANANA_TOP_ROTATION");
++   return gl && !gl->duo_ozone_active && gl->ctx_driver &&
++      string_is_equal(gl->ctx_driver->ident, "kms") &&
++      width == 1080 && height == 1920 &&
++      gl->video_width == width && gl->video_height == height &&
++      enable && !strcmp(enable, "1") && top && !strcmp(top, "DSI-1") &&
++      bottom && !strcmp(bottom, "DP-1") && rotation && !strcmp(rotation, "270");
++}
++
++void gl2_duo_osd_begin(void *data, struct duo_osd_scope *saved)
++{
++   gl2_t *gl = (gl2_t*)data;
++   saved->vp = gl->vp;
++   saved->scissor_on = glIsEnabled(GL_SCISSOR_TEST);
++   glGetIntegerv(GL_VIEWPORT, saved->viewport);
++   glGetIntegerv(GL_SCISSOR_BOX, saved->scissor);
++   /* Reuse Ozone's proven +90 GL projection and logical-to-native scissor.
++    * Do not reuse its menu switch or its video_frame_info_t dimensions. */
++   gl->duo_ozone_active = true;
++   glDisable(GL_SCISSOR_TEST);
++   gl2_set_viewport(gl, gl->video_width, gl->video_height, true, false, false);
++}
++
++void gl2_duo_osd_end(void *data, const struct duo_osd_scope *saved)
++{
++   gl2_t *gl = (gl2_t*)data;
++   gl->duo_ozone_active = false;
++   gl->vp = saved->vp;
++   glViewport(saved->viewport[0], saved->viewport[1], saved->viewport[2], saved->viewport[3]);
++   glScissor(saved->scissor[0], saved->scissor[1], saved->scissor[2], saved->scissor[3]);
++   if (saved->scissor_on)
++      glEnable(GL_SCISSOR_TEST);
++   else
++      glDisable(GL_SCISSOR_TEST);
++}
++
+ /**
+  * DISPLAY DRIVER
+  */
+@@ -3226,8 +3271,10 @@
+    /* shader driver expects vertex coords as 0..1 */
+    float x                 = settings->floats.video_msg_pos_x;
+    float y                 = settings->floats.video_msg_pos_y;
+-   float width             = msg_width / (float)gl->video_width;
+-   float height            = video_font_size / (float)gl->video_height;
++   float width             = msg_width / (float)(gl->duo_ozone_active ?
++         gl->video_height : gl->video_width);
++   float height            = video_font_size / (float)(gl->duo_ozone_active ?
++         gl->video_width : gl->video_height);
+    float x2                = 0.005f; /* extend background around text */
+    float y2                = 0.005f;
+ 
+@@ -3281,7 +3328,14 @@
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBlendEquation(GL_FUNC_ADD);
+ 
+-   gl->shader->set_mvp(gl->shader_data, &gl->mvp_no_rot);
++   if (gl->duo_ozone_active)
++   {
++      math_matrix_4x4 rotated;
++      duo_ozone_rotate_mvp(&rotated, &gl->mvp_no_rot);
++      gl->shader->set_mvp(gl->shader_data, &rotated);
++   }
++   else
++      gl->shader->set_mvp(gl->shader_data, &gl->mvp_no_rot);
+ 
+    uniform_param.type              = UNIFORM_4F;
+    uniform_param.enabled           = true;
+@@ -3710,9 +3764,15 @@
+ 
+    if (!string_is_empty(msg))
+    {
++      struct duo_osd_scope notice;
++      const bool rotate = gl2_duo_osd_eligible(gl, width, height);
++      if (rotate)
++         gl2_duo_osd_begin(gl, &notice);
+       if (msg_bgcolor_enable)
+          gl2_render_osd_background(gl, video_scale_integer, msg);
+       font_driver_render_msg(gl, msg, NULL, NULL);
++      if (rotate)
++         gl2_duo_osd_end(gl, &notice);
+    }
+ 
+    if (gl->ctx_driver->update_window_title)
+--- a/gfx/gfx_widgets.c
++++ b/gfx/gfx_widgets.c
+@@ -30,6 +30,9 @@
+ 
+ #include "gfx_display.h"
+ #include "gfx_widgets.h"
++#ifdef HAVE_OPENGL
++#include "duolite_osd.h"
++#endif
+ #include "font_driver.h"
+ 
+ #ifdef HAVE_MENU
+@@ -1572,6 +1575,10 @@
+    float accent[16], backdrop[16];
+    float red, green, blue;
+    unsigned i;
++#ifdef HAVE_OPENGL
++   struct duo_osd_scope saved;
++   bool rotate;
++#endif
+ 
+    if (!kind || kind >= ARRAY_SIZE(en)
+          || (uint64_t)cpu_features_get_time_usec() / 1000 >= notice >> 24)
+@@ -1592,8 +1599,24 @@
+    slot_w = font_driver_get_message_width(font->font, slot_text, strlen(slot_text), 1.0f);
+    w = MAX(text_w, slot_w) + 2 * pad + stripe;
+    h = 2 * widgets->simple_widget_height;
++#ifdef HAVE_OPENGL
++   rotate = disp->dispctx == &gfx_display_ctx_gl &&
++      gl2_duo_osd_eligible(userdata, width, height);
++   if (w + x > (rotate ? height : width))
++      return;
++   if (rotate)
++   {
++      const unsigned physical_w = width;
++      /* Do not rotate pre-existing FPS/status glyphs in the shared font. */
++      gfx_widgets_flush_text(width, height, font);
++      gl2_duo_osd_begin(userdata, &saved);
++      width = height;
++      height = physical_w;
++   }
++#else
+    if (w + x > width)
+       return;
++#endif
+    red   = (kind < 3 ? 104 : 255) / 255.0f;
+    green = (kind < 3 ? 228 : 162) / 255.0f;
+    blue  = (kind < 3 ? 193 : 111) / 255.0f;
+@@ -1612,6 +1635,13 @@
+    gfx_widgets_draw_text(font, slot_text, x + stripe + pad,
+          y + widgets->simple_widget_height * 1.5f + font->line_centre_offset,
+          width, height, TEXT_COLOR_INFO, TEXT_ALIGN_LEFT, true);
++#ifdef HAVE_OPENGL
++   if (rotate)
++   {
++      gfx_widgets_flush_text(width, height, font);
++      gl2_duo_osd_end(userdata, &saved);
++   }
++#endif
+ }
+ 
+ void gfx_widgets_frame(void *data)
+@@ -1890,9 +1920,26 @@
+          widget->frame(data, p_dispwidget);
+    }
+ 
+-   /* Draw all messages */
++   /* Draw all messages. Only this queue (e.g. controller autoconfig)
++    * and the state toast rotate; the load-content animation, indicators
++    * and other widgets already rendered with the upstream layout. */
+    if (p_dispwidget->current_msgs_size)
+    {
++      unsigned msg_w = video_width, msg_h = video_height;
++#ifdef HAVE_OPENGL
++      struct duo_osd_scope saved;
++      const bool rotate = dispctx == &gfx_display_ctx_gl &&
++         gl2_duo_osd_eligible(userdata, video_width, video_height);
++      if (rotate)
++      {
++         gfx_widgets_flush_text(video_width, video_height, &p_dispwidget->gfx_widget_fonts.regular);
++         gfx_widgets_flush_text(video_width, video_height, &p_dispwidget->gfx_widget_fonts.bold);
++         gfx_widgets_flush_text(video_width, video_height, &p_dispwidget->gfx_widget_fonts.msg_queue);
++         gl2_duo_osd_begin(userdata, &saved);
++         msg_w = video_height;
++         msg_h = video_width;
++      }
++#endif
+ #ifdef HAVE_THREADS
+       slock_lock(p_dispwidget->current_msgs_lock);
+ #endif
+@@ -1910,19 +1957,28 @@
+                p_disp,
+                dispctx,
+                msg, userdata,
+-               video_width, video_height);
++               msg_w, msg_h);
+          else
+             gfx_widgets_draw_regular_msg(
+                p_dispwidget,
+                p_disp,
+                dispctx,
+                msg, userdata,
+-               video_width, video_height);
++               msg_w, msg_h);
+       }
+ 
+ #ifdef HAVE_THREADS
+       slock_unlock(p_dispwidget->current_msgs_lock);
+ #endif
++#ifdef HAVE_OPENGL
++      if (rotate)
++      {
++         gfx_widgets_flush_text(msg_w, msg_h, &p_dispwidget->gfx_widget_fonts.regular);
++         gfx_widgets_flush_text(msg_w, msg_h, &p_dispwidget->gfx_widget_fonts.bold);
++         gfx_widgets_flush_text(msg_w, msg_h, &p_dispwidget->gfx_widget_fonts.msg_queue);
++         gl2_duo_osd_end(userdata, &saved);
++      }
++#endif
+    }
+ 
+    /* Ensure all text is flushed */
+--- /dev/null
++++ b/gfx/duolite_osd.h
+@@ -0,0 +1,21 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#ifndef BANANA_DUOLITE_OSD_H
++#define BANANA_DUOLITE_OSD_H
++
++#include "video_driver.h"
++
++/* The upper panel already scans the correctly rotated game and menus.
++ * Only the notification renderer needs a landscape coordinate system. */
++struct duo_osd_scope
++{
++   struct video_viewport vp;
++   int viewport[4];
++   int scissor[4];
++   bool scissor_on;
++};
++
++bool gl2_duo_osd_eligible(void *data, unsigned width, unsigned height);
++void gl2_duo_osd_begin(void *data, struct duo_osd_scope *saved);
++void gl2_duo_osd_end(void *data, const struct duo_osd_scope *saved);
++
++#endif

@@ -1,0 +1,544 @@
+--- a/yabause/src/vdp2.cpp
++++ b/yabause/src/vdp2.cpp
+@@ -570,77 +570,45 @@
+
+ //////////////////////////////////////////////////////////////////////////////
+
+-void FASTCALL Vdp2ColorRamWriteByte(u32 addr, u8 val) {
+-   addr &= 0xFFF;
+-   //LOG("[VDP2] Update Coloram Byte %08X:%02X", addr, val);
+-   /* The renderer reads its own color texture, so report the change (word address); in color mode 0
+-      also the mirror. */
+-   if (val == T2ReadByte(Vdp2ColorRam, addr)) return;
+-   T2WriteByte(Vdp2ColorRam, addr, val);
+-   VIDCore->OnUpdateColorRamWord(addr & ~1);
+-   if (Vdp2Internal.ColorMode == 0 && addr < 0x800) {
+-     T2WriteByte(Vdp2ColorRam, addr + 0x800, val);
+-     VIDCore->OnUpdateColorRamWord((addr + 0x800) & ~1);
++/* Port RG DS mode-0 bank mirroring to Pirry's renderer callback.
++ * Every physical bank is compared independently: mode 1 may have left
++ * different bytes. Callback is after the store so the GL palette sees it. */
++static INLINE void BananaCramStoreByte(u32 addr,u8 val) {
++   if(T2ReadByte(Vdp2ColorRam,addr)!=val) {
++      T2WriteByte(Vdp2ColorRam,addr,val);
++      VIDCore->OnUpdateColorRamWord(addr & ~1u);
+    }
+ }
+-
+-//////////////////////////////////////////////////////////////////////////////
+-
+-void FASTCALL Vdp2ColorRamWriteWord(u32 addr, u16 val) {
+-   addr &= 0xFFF;
+-   //LOG("[VDP2] Update Coloram Word %08X:%04X", addr, val);
+-   if (Vdp2Internal.ColorMode == 0 ) {
+-     if (val != T2ReadWord(Vdp2ColorRam, addr)) {
+-       T2WriteWord(Vdp2ColorRam, addr, val);
+-       VIDCore->OnUpdateColorRamWord(addr);
+-     }
+-
+-     if (addr < 0x800) {
+-       if (val != T2ReadWord(Vdp2ColorRam, addr + 0x800)) {
+-         T2WriteWord(Vdp2ColorRam, addr + 0x800, val);
+-         VIDCore->OnUpdateColorRamWord(addr + 0x800);
+-       }
+-     }
+-   }
+-   else {
+-     if (val != T2ReadWord(Vdp2ColorRam, addr)) {
+-       T2WriteWord(Vdp2ColorRam, addr, val);
+-       VIDCore->OnUpdateColorRamWord(addr);
+-     }
++static INLINE void BananaCramStoreWord(u32 addr,u16 val) {
++   if(T2ReadWord(Vdp2ColorRam,addr)!=val) {
++      T2WriteWord(Vdp2ColorRam,addr,val);
++      VIDCore->OnUpdateColorRamWord(addr);
+    }
+ }
+-
+-//////////////////////////////////////////////////////////////////////////////
+-
+-void FASTCALL Vdp2ColorRamWriteLong(u32 addr, u32 val) {
+-   addr &= 0xFFF;
+-   //LOG("[VDP2] Update Coloram Long %08X:%08X", addr, val);
+-
+-   if (Vdp2Internal.ColorMode == 0) {
+-
+-     const u32 base_addr = addr;
+-     T2WriteLong(Vdp2ColorRam, base_addr, val);
+-     VIDCore->OnUpdateColorRamWord(base_addr + 2);
+-     VIDCore->OnUpdateColorRamWord(base_addr);
+-
+-     if (addr < 0x800) {
+-       const u32 mirror_addr = base_addr + 0x800;
+-       T2WriteLong(Vdp2ColorRam, mirror_addr, val);
+-       VIDCore->OnUpdateColorRamWord(mirror_addr + 2);
+-       VIDCore->OnUpdateColorRamWord(mirror_addr);
+-     }
++void FASTCALL Vdp2ColorRamWriteByte(u32 addr,u8 val) {
++   addr &= 0xfff;
++   BananaCramStoreByte(addr,val);
++   if(Vdp2Internal.ColorMode==0) BananaCramStoreByte(addr ^ 0x800,val);
++}
++void FASTCALL Vdp2ColorRamWriteWord(u32 addr,u16 val) {
++   addr &= 0xfff;
++   BananaCramStoreWord(addr,val);
++   if(Vdp2Internal.ColorMode==0) BananaCramStoreWord(addr ^ 0x800,val);
++}
++void FASTCALL Vdp2ColorRamWriteLong(u32 addr,u32 val) {
++   addr &= 0xfff;
++   if(Vdp2Internal.ColorMode==0 || addr>=0xffe) {
++      Vdp2ColorRamWriteWord(addr,val>>16);
++      Vdp2ColorRamWriteWord(addr+2,val&0xffff);
++      return;
+    }
+-   else {
+-     T2WriteLong(Vdp2ColorRam, addr, val);
+-     if (Vdp2Internal.ColorMode == 2) {
+-       VIDCore->OnUpdateColorRamWord(addr);
+-     }
+-     else {
+-       VIDCore->OnUpdateColorRamWord(addr + 2);
+-       VIDCore->OnUpdateColorRamWord(addr);
+-     }
++   if(T2ReadLong(Vdp2ColorRam,addr)!=val) {
++      T2WriteLong(Vdp2ColorRam,addr,val);
++      // OnUpdateColorRamWord aligns mode-2's full 32-bit palette entry;
++      // mode 1 still requires both words. A crossing mode-2 write needs both.
++      VIDCore->OnUpdateColorRamWord(addr);
++      if(Vdp2Internal.ColorMode!=2 || (addr&2)) VIDCore->OnUpdateColorRamWord(addr+2);
+    }
+-
+ }
+
+ //////////////////////////////////////////////////////////////////////////////
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -119,6 +119,7 @@
+ #include "yabause.h"
+ #include "scsp.h"
+ #include "scspdsp.h"
++#include "banana-scsp-policy.h"
+ #include "threads.h"
+
+ #ifndef max
+@@ -160,7 +161,14 @@
+ /* 1 = SCSP DSP off (no reverb, runs cooler), 0 = DSP on. Set at startup by main.cpp (per-game config key
+    `sound dsp`); the menu toggles it live. With the DSP off, DSP-only slots (DISDL 0, IMXL > 0, e.g. Grandia
+    music) are output dry at the IMXL level so nothing goes silent. */
+-int g_scsp_dsp_off = 1;
++static int g_scsp_dsp_off = 1;
++void ScspSetDspEnabled(int enabled) { __atomic_store_n(&g_scsp_dsp_off,!enabled,__ATOMIC_RELAXED); }
++int ScspGetDspEnabled(void) { return !__atomic_load_n(&g_scsp_dsp_off,__ATOMIC_RELAXED); }
++/* Same policy as RG DS: an enabled but empty program is inactive. */
++static INLINE int BananaScspDspActive(void)
++{
++   return BananaScspProgramActive(&scsp_dsp,ScspGetDspEnabled());
++}
+ int new_scsp_outbuf_pos = 0;
+ s32 new_scsp_outbuf_l[900] = { 0 };
+ s32 new_scsp_outbuf_r[900] = { 0 };
+@@ -1526,10 +1534,8 @@
+    s32 outr32 = 0;
+    s32 cdl32 = 0, cdr32 = 0;   /* CD inputs (slots 16/17) summed separately */
+
+-   static int dw_off = -1, dw_prev = 0;
+-   if (dw_off < 0) {
+-     dw_off = g_scsp_dsp_off;
+-   }
++   const int dsp_active=BananaScspDspActive(); // latch live toggle once per sample
++   if(!dsp_active) memset(scsp_dsp.efreg,0,sizeof(scsp_dsp.efreg));
+
+    //run 32 steps to generate 1 full sample (512 clock cycles at 22579200hz)
+    //7 operations happen simultaneously on different channels due to pipelining
+@@ -1555,7 +1561,7 @@
+       if (!debug_muted)
+       {
+          int disdl = get_sdl_shift(s->slots[last_step].regs.disdl);
+-         if (g_scsp_dsp_off && s->slots[last_step].regs.disdl == 0 && s->slots[last_step].regs.imxl != 0)
++         if (!dsp_active && s->slots[last_step].regs.disdl == 0 && s->slots[last_step].regs.imxl != 0)
+             disdl = get_sdl_shift(s->slots[last_step].regs.imxl);   /* DSP-only slot: output dry */
+
+          s16 disdl_applied = (s->slots[last_step].state.output >> disdl);
+@@ -1579,22 +1585,8 @@
+    scsp_dsp.exts[0] = cd_in_l;
+    scsp_dsp.exts[1] = cd_in_r;
+
+-   if (scsp_dsp.updated){
+-
+-	   for (i = 127; i >= 0; --i)
+-	   {
+-		   if( scsp_dsp.mpro[i] != 0 )
+-			   break;
+-	   }
+-	   scsp_dsp.last_step = i + 1;
+-	   scsp_dsp.updated = 0;
+-   }
+-
+-   dw_off = g_scsp_dsp_off;   /* live from the menu */
+-   if (dw_off && !dw_prev) memset(scsp_dsp.efreg, 0, sizeof(scsp_dsp.efreg));   /* no stale DSP outputs after switching off */
+-   dw_prev = dw_off;
+-   if (!dw_off)
+-      ScspDspRunSample(&scsp_dsp, scsp_dsp.last_step, SoundRam);
++   if(dsp_active)
++      ScspDspRunSample(&scsp_dsp,scsp_dsp.last_step,SoundRam);
+
+    if (!scsp_dsp.mdec_ct){
+      scsp_dsp.mdec_ct = (0x2000 << rbl);
+@@ -4505,6 +4497,7 @@
+     default:
+       break;
+     }
++    scsp_dsp.updated = 1; // byte MPRO writes must also invalidate active program length
+     g_dsp_prog_gen++;
+     return;
+   }
+@@ -5971,7 +5964,7 @@
+    titles (needed e.g. by Thunder Force V, which lost frames and ran slowly with 1); 1 is the former behaviour. */
+ #define SCSP_SYNCS_PER_FRAME 4
+
+-void ScspAsynMainCpuTime( void * p ){
++void *ScspAsynMainCpuTime( void * p ){
+
+   u64 before;
+   u64 now;
+@@ -6053,10 +6046,11 @@
+     setM68kDoneCounter(pre_m68k_cycle);
+   }
+   YabThreadWake(YAB_THREAD_SCSP);
++  return NULL;
+ }
+
+
+-void ScspAsynMainRealtime(void * p) {
++void *ScspAsynMainRealtime(void * p) {
+
+   u64 before;
+   u64 now;
+@@ -6251,6 +6245,7 @@
+     }
+   }
+   YabThreadWake(YAB_THREAD_SCSP);
++  return NULL;
+ }
+
+
+@@ -7221,6 +7216,7 @@
+     yread(&check, (void *)&scsp_dsp.write_data, sizeof(u16), 1, fp);
+     yread(&check, (void *)&scsp_dsp.updated, sizeof(int), 1, fp);
+     yread(&check, (void *)&scsp_dsp.last_step, sizeof(int), 1, fp);
++    scsp_dsp.updated = 1; // rebuild from actual restored microprogram before mixing
+
+     yread(&check, (void *)&ScspInternalVars->scsptiming1, sizeof(u32), 1, fp);
+     yread(&check, (void *)&ScspInternalVars->scsptiming2, sizeof(u32), 1, fp);
+--- a/yabause/src/scsp.h
++++ b/yabause/src/scsp.h
+@@ -198,6 +198,8 @@
+ /* Mute or unmute CD audio at runtime (menu toggle). Must be declared inside
+    the extern "C" block so the C++ caller links against the C symbol. */
+ void ScspSetCddaMute(int on_val);
++void ScspSetDspEnabled(int enabled);
++int ScspGetDspEnabled(void);
+
+ #if defined (__cplusplus)
+ }
+--- a/yabause/src/memory.c
++++ b/yabause/src/memory.c
+@@ -75,6 +75,7 @@
+ #endif
+
+ #include "vidsoft.h"
++#include "banana-vdp1-tail.h"
+ #include "vidogl.h"
+
+ #if CACHE_ENABLE
+@@ -1588,6 +1589,14 @@
+
+    ywrite(&check, (void *)buf, totalsize, 1, fp);
+
++   // Optional RG DS logical software VDP1 buffers, before the movie offset.
++   // Old SA readers jump over this extension; the GL path is unchanged.
++   if(VIDCore && VIDCore->id==VIDCORE_SOFT) {
++      u8 *front,*back;
++      if(!BananaVidsoftVdp1StateBuffers(&front,&back) || BananaV1FBWrite(fp,front,back)!=0) {
++         free(buf); return -2;
++      }
++   }
+    movieposition=ftell(fp);
+    //write the movie to the end of the savestate
+    SaveMovieInState(fp, check);
+@@ -1668,6 +1677,7 @@
+    int curroutputwidth;
+    int curroutputheight;
+    int movieposition;
++   int banana_v1fb_error=0;
+    int temp;
+    u32 temp32;
+ 	int test_endian;
+@@ -1851,6 +1861,12 @@
+    //YuiSwapBuffers();
+    free(buf);
+
++   if(VIDCore && VIDCore->id==VIDCORE_SOFT) {
++      u8 *front,*back;
++      if(BananaVidsoftVdp1StateBuffers(&front,&back))
++         if(BananaV1FBRead(fp,movieposition,(long)size+headersize,front,back)<0)
++            banana_v1fb_error=1;
++   }
+    fseek(fp, movieposition, SEEK_SET);
+    MovieReadState(fp);
+    }
+@@ -1865,14 +1881,14 @@
+
+    ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
+
+-   OSDPushMessage(OSDMSG_STATUS, 150, "STATE LOADED");
++   OSDPushMessage(OSDMSG_STATUS, 150, banana_v1fb_error ? "VDP1 STATE INCOMPLETE" : "STATE LOADED");
+
+    /* Clear the orphaned wait line and leftover markers of the previous frame
+       loop; must come last, after everything the load restores (see
+       Vdp2AfterLoadState() in vdp2.cpp). */
+    { extern void Vdp2AfterLoadState(void); Vdp2AfterLoadState(); }
+
+-   return 0;
++   return banana_v1fb_error ? -2 : 0;
+ }
+
+ //////////////////////////////////////////////////////////////////////////////
+--- a/yabause/src/vidsoft.c
++++ b/yabause/src/vidsoft.c
+@@ -1312,7 +1312,7 @@
+          if (info->linescreen > 1)
+          {
+             lineColorAddr = (T1ReadWord(ram, lineAddr) & 0x780) | p->linescreen;
+-            lineColor = Vdp2ColorRamGetColor(lineColorAddr, color_ram);
++            lineColor = Vdp2ColorRamGetColorSoft(lineColorAddr, color_ram);
+             lineAddr += lineInc;
+             TitanPutLineHLine(info->linescreen, j, COLSAT2YAB32(0x3F, lineColor));
+          }
+@@ -1521,7 +1521,7 @@
+       for (i = 0; i < vdp2height; i++)
+       {
+          color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
+-         dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
++         dot = Vdp2ColorRamGetColorSoft(color, Vdp2ColorRam);
+          scrAddr += 2;
+
+          TitanPutLineHLine(1, i, COLSAT2YAB32(alpha, dot));
+@@ -1531,7 +1531,7 @@
+    {
+       /* single color, implemented but not tested... */
+       color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
+-      dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
++      dot = Vdp2ColorRamGetColorSoft(color, Vdp2ColorRam);
+       for (i = 0; i < vdp2height; i++)
+          TitanPutLineHLine(1, i, COLSAT2YAB32(alpha, dot));
+    }
+@@ -2087,7 +2087,7 @@
+ }vidsoft_thread_context;
+
+ #define DECLARE_THREAD(NAME, LAYER, FUNC) \
+-void NAME(void * data) \
++void *NAME(void * data) \
+ { \
+    for (;;) \
+    { \
+@@ -2116,7 +2116,7 @@
+
+ //////////////////////////////////////////////////////////////////////////////
+
+-void VidsoftVdp1Thread(void* data)
++void *VidsoftVdp1Thread(void* data)
+ {
+    for (;;)
+    {
+@@ -2144,13 +2144,24 @@
+
+ //////////////////////////////////////////////////////////////////////////////
+
++/* Same logical front/back order as the RG DS software-renderer fix.
++ * This callback waits for the actual Pirry VDP1 worker. The GL renderer
++ * has a different backing store and is intentionally not handled here. */
++int BananaVidsoftVdp1StateBuffers(u8 **front,u8 **back)
++{
++   VidsoftWaitForVdp1Thread();
++   *front=vdp1frontframebuffer;
++   *back=vdp1backframebuffer;
++   return *front && *back;
++}
++
+ void VIDSoftSetVdp1ThreadEnable(int b)
+ {
+    vidsoft_vdp1_thread_enabled = b;
+
+ }
+
+-void VidsoftSpriteThread(void * data)
++void *VidsoftSpriteThread(void * data)
+ {
+    for (;;)
+    {
+@@ -3720,7 +3731,7 @@
+                      continue;
+                   }
+
+-                  dot = Vdp2ColorRamGetColor(vdp1coloroffset + pixel,color_ram);
++                  dot = Vdp2ColorRamGetColorSoft(vdp1coloroffset + pixel,color_ram);
+
+                   if (TestBothWindow(vdp2_regs->WCTLD >> 8, colorcalcwindow, i, i2) && (vdp2_regs->CCCTL & 0x40))
+                   {
+@@ -3809,7 +3820,7 @@
+                      continue;
+                   }
+
+-                  dot = Vdp2ColorRamGetColor(vdp1coloroffset + pixel, color_ram);
++                  dot = Vdp2ColorRamGetColorSoft(vdp1coloroffset + pixel, color_ram);
+
+                   if (TestBothWindow(vdp2_regs->WCTLD >> 8, colorcalcwindow, i, i2) && (vdp2_regs->CCCTL & 0x40))
+                   {
+--- a/yabause/src/vidsoft.h
++++ b/yabause/src/vidsoft.h
+@@ -46,6 +46,7 @@
+ void VIDSoftSetVdp1ThreadEnable(int b);
+
+ void VidsoftWaitForVdp1Thread();
++int BananaVidsoftVdp1StateBuffers(u8 **front,u8 **back);
+
+ void VIDSoftVdp2DrawStart(void);
+ void VIDSoftVdp2DrawEnd(void);
+--- a/yabause/src/retro_arena/main.cpp
++++ b/yabause/src/retro_arena/main.cpp
+@@ -23,7 +23,7 @@
+ #include <dirent.h>
+
+ extern "C" { void ScspSetCddaVolume(int v); void ScspSetSfxVolume(int v); }
+-extern "C" { extern int g_scsp_dsp_off; }       /* scsp.c */
++extern "C" void ScspSetDspEnabled(int enabled);
+ extern "C" { extern int g_interlace_half_menu; }   /* vidogl.c */
+ #include <exception>
+ #include <functional>
+@@ -342,9 +342,9 @@
+   yinit.polygon_generation_mode = PERSPECTIVE_CORRECTION;
+ #endif
+   /* Sound: new SCSP core. Its DSP is enabled by the "sound dsp" key in the
+-     global default.config (default on); per-game entries are ignored. */
++     global default.config (default off); per-game entries are ignored. */
+   yinit.use_new_scsp = 1;
+-  g_scsp_dsp_off = pre.getIntOnlyGlobal("sound dsp", 1) ? 0 : 1;
++  ScspSetDspEnabled(pre.getIntOnlyGlobal("sound dsp", 0) != 0);
+   /* Half-height interlaced backgrounds, "interlace half" config key (default off). */
+   g_interlace_half_menu = pre.getInt("interlace half", 0) ? 1 : 0;
+   yinit.resolution_mode = pre.getInt( "Resolution" ,g_resolution_mode);
+@@ -468,12 +468,14 @@
+
+ int main(int argc, char** argv)
+ {
+-  /* Let SDL load the Mali EGL/GLES libraries. libEGL.so.1 is the Mesa build on
+-     this platform; mixing it with Mali GLES makes the graphics init fail
+-     without an error message. overwrite=0 keeps an externally set value.
+-     Must come before SDL_Init(). */
+-  setenv("SDL_VIDEO_EGL_DRIVER", "libEGL.so",    0);
+-  setenv("SDL_VIDEO_GL_DRIVER",  "libGLESv2.so", 0);
++  /* This build is a Lite-only Adreno candidate, no Mali loader or master fallback. */
++  const char *lease=getenv("BANANA_DRM_LEASE_FD");
++  const char *pilot=getenv("BANANA_SATURN_LITE_NATIVE");
++  if(!pilot || strcmp(pilot,"1") || !lease || !*lease) {
++    fprintf(stderr,"Saturn native Lite requires the qualified inherited lease\n"); return 2;
++  }
++  setenv("SDL_VIDEO_EGL_DRIVER", "libEGL.so.1", 1);
++  setenv("SDL_VIDEO_GL_DRIVER",  "libGLESv2.so.2", 1);
+
+   inputmng = InputManager::getInstance();
+   
+--- a/yabause/src/retro_arena/MenuScreen.cpp
++++ b/yabause/src/retro_arena/MenuScreen.cpp
+@@ -464,7 +464,7 @@
+ }
+
+ extern "C" int use_new_scsp;   /* scsp.c: the core the current game is running with */
+-extern "C" int g_scsp_dsp_off;  /* scsp.c: 1 = DSP off, switchable live */
++extern "C" void ScspSetDspEnabled(int enabled);
+ extern "C" int g_interlace_half_menu;  /* vidogl.c: 1 = half-height interlaced backgrounds, live */
+ /* The selected entry is tinted green (tintToggle). DSP Off / DSP On
+    (selected: 1 = DSP on) takes effect immediately, no restart needed. */
+@@ -478,11 +478,11 @@
+ void MenuScreen::soundCoreStep( int direction ){
+   if (snd_core_btn_ == nullptr) return;
+   std::shared_ptr<Preference> preference(new Preference( current_game_path_ ));
+-  int now_val = preference->getIntOnlyGlobal("sound dsp", 1) ? 1 : 0;   /* global setting, not per game */
++  int now_val = preference->getIntOnlyGlobal("sound dsp", 0) ? 1 : 0;   /* global setting, not per game */
+   int new_val = (direction > 0) ? 1 : 0;
+   if (direction == 0) new_val = !now_val;
+   if (new_val != now_val) preference->setIntGlobal("sound dsp", new_val);
+-  g_scsp_dsp_off = new_val ? 0 : 1;
++  ScspSetDspEnabled(new_val);
+   soundCoreShow(new_val);
+ }
+
+@@ -564,7 +564,7 @@
+   snd_core_new_btn_ = new Button(popup, "DSP On (more heat, reverb)");
+   snd_core_new_btn_->setCallback([this](){ soundCoreStep(+1); });
+   snd_core_hint_ = new Label(popup, " ");
+-  soundCoreShow(preference->getIntOnlyGlobal("sound dsp", 1) ? 1 : 0);
++  soundCoreShow(preference->getIntOnlyGlobal("sound dsp", 0) ? 1 : 0);
+ }
+
+ /* "RetroAchievements": status line, Login / Logout. */
+--- /dev/null
++++ b/yabause/src/banana-vdp1-tail.h
+@@ -0,0 +1,40 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// SA FILE-stream adaptation of the RG DS V1FB optional software renderer tail.
++#pragma once
++#include <stdio.h>
++#include <stdlib.h>
++#include <stdint.h>
++#include <string.h>
++#define BANANA_V1FB_BYTES 0x40000u
++#define BANANA_V1FB_TAIL (12u + 2u * BANANA_V1FB_BYTES)
++static inline int BananaV1FBWrite(FILE *fp,const uint8_t *front,const uint8_t *back) {
++  uint32_t header[2]={1,2*BANANA_V1FB_BYTES};
++  if(!fp||!front||!back)return -1;
++  return fwrite("V1FB",1,4,fp)==4 && fwrite(header,4,2,fp)==2 &&
++       fwrite(front,1,BANANA_V1FB_BYTES,fp)==BANANA_V1FB_BYTES &&
++       fwrite(back,1,BANANA_V1FB_BYTES,fp)==BANANA_V1FB_BYTES ? 0 : -1;
++}
++/* 0 = no tail (legacy), 1 = full tail, -1 = malformed present tail.
++ * Only copy into caller buffers after the complete extension is validated.
++ * Never change the surrounding reader's position. */
++static inline int BananaV1FBRead(FILE *fp,long movie,long total,uint8_t *front,uint8_t *back) {
++  long now=ftell(fp),offset;
++  uint32_t h[2]; char tag[4]; uint8_t *data=NULL;
++  int rc=0;
++  if(!front||!back||now<0||movie<now||movie>total||movie-now<(long)BANANA_V1FB_TAIL)return 0;
++  offset=movie-(long)BANANA_V1FB_TAIL;
++  if(fseek(fp,offset,SEEK_SET)!=0) return -1;
++  if(fread(tag,1,4,fp)!=4){rc=-1;goto done;}
++  if(memcmp(tag,"V1FB",4)!=0)goto done;
++  rc=-1;
++  if(fread(h,4,2,fp)!=2||h[0]!=1||h[1]!=2*BANANA_V1FB_BYTES)goto done;
++  data=(uint8_t*)malloc(2*BANANA_V1FB_BYTES);
++  if(!data||fread(data,1,2*BANANA_V1FB_BYTES,fp)!=2*BANANA_V1FB_BYTES)goto done;
++  memcpy(front,data,BANANA_V1FB_BYTES);
++  memcpy(back,data+BANANA_V1FB_BYTES,BANANA_V1FB_BYTES);
++  rc=1;
++done:
++  free(data);
++  if(fseek(fp,now,SEEK_SET)!=0)return -1;
++  return rc;
++}
+--- /dev/null
++++ b/yabause/src/banana-scsp-policy.h
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include "scspdsp.h"
++static INLINE int BananaScspProgramActive(ScspDsp *dsp,int enabled)
++{
++   if(dsp->updated) {
++      int i;
++      for(i=127;i>=0;--i)if(dsp->mpro[i])break;
++      dsp->last_step=i+1;
++      dsp->updated=0;
++   }
++   return enabled && dsp->last_step>0 && dsp->last_step<=128;
++}

@@ -1,0 +1,232 @@
+From: BananaOS Duo Lite port (adapted from 75082d42dae3904f8335be9c1d5361359cce4e85)
+Subject: [PATCH] SDL panels: render only through the inherited Duo Lite top lease
+
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -22,6 +22,8 @@
+ 
+ #include <errno.h>
+ #include <fcntl.h>
++#include <limits.h>
++#include <stdlib.h>
+ #include <poll.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -39,7 +41,7 @@
+     int front;
+ } BP_Panel;
+ 
+-static int bp_fd = -1, bp_on, bp_side, bp_pending, bp_W, bp_H;
++static int bp_fd = -1, bp_on, bp_side, bp_pending, bp_W, bp_H, bp_single, bp_rotation;
+ static BP_Panel bp_p[2];   /* 0 the top panel, 1 the bottom one */
+ 
+ static int bp_ioctl(unsigned long req, void *arg)
+@@ -122,6 +124,47 @@
+     bp_fd = -1;
+ }
+ 
++#ifdef SDL_BANANA_DUOLITE
++/* Match the stock menu's single-CRTC lease (primary, optionally one overlay).
++ * The descriptor is inherited; do not open card0 or claim DRM master. */
++static int bp_duo_open_lease(void)
++{
++    const char *env = SDL_getenv("BANANA_DRM_LEASE_FD"), *p = env;
++    unsigned long value = 0;
++    if (!p || *p < '1' || *p > '9') return -1;
++    for (; *p >= '0' && *p <= '9'; ++p) {
++        unsigned long digit = (unsigned long)(*p - '0');
++        if (value > (INT_MAX - digit) / 10) return -1;
++        value = value * 10 + digit;
++    }
++    if (*p || value < 3) return -1;
++    return fcntl((int)value, F_DUPFD_CLOEXEC, 3);
++}
++
++static int bp_duo_valid_lease(const BP_Panel *top)
++{
++    struct drm_mode_get_lease lease;
++    Uint32 objs[4], i;
++    int conn = 0, crtc = 0, planes = 0;
++    SDL_zero(lease);
++    lease.count_objects = SDL_arraysize(objs);
++    lease.objects_ptr = (Uint64)(uintptr_t)objs;
++    if (bp_ioctl(DRM_IOCTL_MODE_GET_LEASE, &lease) ||
++        (lease.count_objects != 3 && lease.count_objects != 4)) return 0;
++    for (i = 0; i < lease.count_objects; i++) {
++        struct drm_mode_get_plane plane;
++        if (objs[i] == top->conn) { conn++; continue; }
++        if (objs[i] == top->crtc) { crtc++; continue; }
++        SDL_zero(plane);
++        plane.plane_id = objs[i];
++        if (bp_ioctl(DRM_IOCTL_MODE_GETPLANE, &plane) ||
++            (plane.crtc_id && plane.crtc_id != top->crtc)) return 0;
++        planes++;
++    }
++    return conn == 1 && crtc == 1 && planes >= 1;
++}
++#endif
++
+ int BP_Init(int *w, int *h)
+ {
+     const char *how = SDL_getenv("SDL_BANANA_PANELS"), *topname = SDL_getenv("SDL_BANANA_TOP");
+@@ -130,17 +173,34 @@
+     int i, found = 0;
+     if (!how || !*how) return -1;
+     bp_side = SDL_strcmp(how, "stack") != 0;
++#ifdef SDL_BANANA_DUOLITE
++    if (SDL_strcmp(how, "top") != 0 || (topname && SDL_strcmp(topname, "DSI-1") != 0))
++        return SDL_SetError("SDL_BANANA_PANELS: Duo Lite requires the DSI-1 top lease");
++    bp_single = 1;
++    bp_rotation = 270;
++    topname = "DSI-1";
++    bp_fd = bp_duo_open_lease();
++    if (bp_fd < 0) return SDL_SetError("SDL_BANANA_PANELS: valid inherited top lease required");
++#else
++    bp_single = bp_rotation = 0;
+     if (!topname || !*topname) topname = "DSI-2";
+     bp_fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+     if (bp_fd < 0) return SDL_SetError("SDL_BANANA_PANELS: /dev/dri/card0: %s", strerror(errno));
+     ioctl(bp_fd, DRM_IOCTL_SET_MASTER, 0);   /* the menu has let go of the display: ours is the first open */
++#endif
+     SDL_zero(res);
+     if (bp_ioctl(DRM_IOCTL_MODE_GETRESOURCES, &res)) goto fail;
++#ifdef SDL_BANANA_DUOLITE
++    if (res.count_connectors != 1) goto invalid_lease;
++#endif
+     if (res.count_connectors > 16) res.count_connectors = 16;
+     res.connector_id_ptr = (Uint64)(uintptr_t)conns;
+     res.count_fbs = res.count_crtcs = res.count_encoders = 0;
+     if (bp_ioctl(DRM_IOCTL_MODE_GETRESOURCES, &res)) goto fail;
+-    for (i = 0; i < (int)res.count_connectors && found < 2; i++) {
++#ifdef SDL_BANANA_DUOLITE
++    if (res.count_connectors != 1) goto invalid_lease;
++#endif
++    for (i = 0; i < (int)res.count_connectors && found < (bp_single ? 1 : 2); i++) {
+         BP_Panel pn;
+         char name[32];
+         SDL_zero(pn);
+@@ -149,13 +209,16 @@
+             if (bp_p[0].conn) continue;
+             bp_p[0] = pn;
+         } else {
+-            if (bp_p[1].conn) continue;
++            if (bp_single || bp_p[1].conn) continue;
+             bp_p[1] = pn;
+         }
+         found++;
+     }
+-    if (!bp_p[0].conn || !bp_p[1].conn) { SDL_SetError("SDL_BANANA_PANELS: two panels not found"); goto fail; }
+-    for (i = 0; i < 2; i++) {
++#ifdef SDL_BANANA_DUOLITE
++    if (!bp_p[0].conn || bp_p[0].w != 1080 || bp_p[0].h != 1920 || !bp_duo_valid_lease(&bp_p[0])) goto invalid_lease;
++#endif
++    if (!bp_p[0].conn || (!bp_single && !bp_p[1].conn)) { SDL_SetError("SDL_BANANA_PANELS: two panels not found"); goto fail; }
++    for (i = 0; i < (bp_single ? 1 : 2); i++) {
+         struct drm_mode_crtc sc;
+         if (bp_buffers(&bp_p[i])) { SDL_SetError("SDL_BANANA_PANELS: no scanout buffers"); goto fail; }
+         SDL_zero(sc);
+@@ -167,9 +230,14 @@
+     }
+     bp_W = bp_side ? (int)(bp_p[0].w + bp_p[1].w) : (int)SDL_max(bp_p[0].w, bp_p[1].w);
+     bp_H = bp_side ? (int)SDL_max(bp_p[0].h, bp_p[1].h) : (int)(bp_p[0].h + bp_p[1].h);
++    if (bp_single) { bp_W = bp_rotation ? (int)bp_p[0].h : (int)bp_p[0].w; bp_H = bp_rotation ? (int)bp_p[0].w : (int)bp_p[0].h; }
+     *w = bp_W; *h = bp_H;
+     bp_on = 1;
+     return 0;
++#ifdef SDL_BANANA_DUOLITE
++invalid_lease:
++    SDL_SetError("SDL_BANANA_PANELS: lease does not match the Duo Lite DSI-1 connector/CRTC/plane contract");
++#endif
+ fail:
+     bp_free();
+     return -1;
+@@ -203,13 +271,43 @@
+     }
+ }
+ 
++int BP_read_bgra = 0;
++
++/* Single landscape panel, preserving a game's aspect ratio and native scanout. */
++static void bp_single_pixels(BP_Panel *pn, int back, const void *pixels, int pitch, int w, int h, int gl)
++{
++    int vw = bp_rotation ? (int)pn->h : (int)pn->w;
++    int vh = bp_rotation ? (int)pn->w : (int)pn->h;
++    int fw = vw, fh = (int)((long long)vw*h/w), left, top, x, y;
++    if (fh > vh) { fh = vh; fw = (int)((long long)vh*w/h); }
++    if (fw < 1) fw = 1;
++    if (fh < 1) fh = 1;
++    left = (vw-fw)/2; top = (vh-fh)/2;
++    for (y=0; y<(int)pn->h; y++) {
++        Uint32 *dst = (Uint32 *)(pn->buf[back].map+(size_t)y*pn->buf[back].pitch);
++        for (x=0; x<(int)pn->w; x++) {
++            int rx = bp_rotation == 270 ? (int)pn->h-1-y : bp_rotation == 90 ? y : x;
++            int ry = bp_rotation == 270 ? x : bp_rotation == 90 ? (int)pn->w-1-x : y;
++            Uint32 pixel = 0;
++            rx-=left; ry-=top;
++            if (rx>=0 && ry>=0 && rx<fw && ry<fh) {
++                int sx=(int)((long long)rx*w/fw), sy=(int)((long long)ry*h/fh);
++                if (gl) sy=h-1-sy;
++                pixel=*(const Uint32 *)((const Uint8 *)pixels+(size_t)sy*pitch+(size_t)sx*4);
++                if (gl && !BP_read_bgra) pixel=(pixel & 0xff00ff00u) | ((pixel & 255u)<<16) | ((pixel>>16)&255u);
++            }
++            dst[x]=pixel;
++        }
++    }
++}
++
+ /* one frame of the window (XRGB8888, w x h) onto the panels: each into its hidden buffer, then flipped */
+ int BP_Present(const void *pixels, int pitch, int w, int h)
+ {
+     int s;
+     if (!bp_on) return 0;
+     bp_wait_flips();
+-    for (s = 0; s < 2; s++) {
++    for (s = 0; s < (bp_single ? 1 : 2); s++) {
+         BP_Panel *pn = &bp_p[s];
+         int back = pn->front ^ 1, x0, y0, y, rows, cols;
+         struct drm_mode_crtc_page_flip pf;
+@@ -217,7 +315,8 @@
+         rows = SDL_min((int)pn->h, h - y0);
+         cols = SDL_min((int)pn->w, w - x0);
+         if (rows <= 0 || cols <= 0) continue;
+-        for (y = 0; y < rows; y++)
++        if (bp_single) bp_single_pixels(pn, back, pixels, pitch, w, h, 0);
++        else for (y = 0; y < rows; y++)
+             SDL_memcpy(pn->buf[back].map + (size_t)y * pn->buf[back].pitch,
+                        (const Uint8 *)pixels + (size_t)(y0 + y) * pitch + (size_t)x0 * 4, (size_t)cols * 4);
+         SDL_zero(pf);
+@@ -229,13 +328,13 @@
+ }
+ 
+ /* the same from a GL read-back: RGBA, the last row first */
+-int BP_read_bgra = 0;   /* the read-back is already in the panels' order (GL_BGRA_EXT) */
++
+ int BP_PresentRGBA(const void *pixels, int w, int h)
+ {
+     int s;
+     if (!bp_on) return 0;
+     bp_wait_flips();
+-    for (s = 0; s < 2; s++) {
++    for (s = 0; s < (bp_single ? 1 : 2); s++) {
+         BP_Panel *pn = &bp_p[s];
+         int back = pn->front ^ 1, x0, y0, y, x, rows, cols;
+         struct drm_mode_crtc_page_flip pf;
+@@ -243,7 +342,8 @@
+         rows = SDL_min((int)pn->h, h - y0);
+         cols = SDL_min((int)pn->w, w - x0);
+         if (rows <= 0 || cols <= 0) continue;
+-        if (BP_read_bgra) {
++        if (bp_single) bp_single_pixels(pn, back, pixels, w*4, w, h, 1);
++        else if (BP_read_bgra) {
+             for (y = 0; y < rows; y++)
+                 SDL_memcpy(pn->buf[back].map + (size_t)y * pn->buf[back].pitch,
+                            (const Uint8 *)pixels + ((size_t)(h - 1 - (y0 + y)) * w + x0) * 4, (size_t)cols * 4);
+@@ -323,7 +423,7 @@
+ void *BP_GBM_Device(void)
+ {
+     void *lib;
+-    if (!bp_on || SDL_getenv("SDL_BANANA_READBACK")) return NULL;
++    if (!bp_on || (bp_single && bp_rotation) || SDL_getenv("SDL_BANANA_READBACK")) return NULL;
+     if (bp_gbm_dev) return bp_gbm_dev;
+     bp_gbm_trace = SDL_getenv("SDL_BANANA_TRACE") != NULL;
+     lib = dlopen("libgbm.so.1", RTLD_NOW | RTLD_LOCAL);

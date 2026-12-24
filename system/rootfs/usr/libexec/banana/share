@@ -1,0 +1,102 @@
+#!/bin/sh
+export LANG=C.UTF-8 LC_CTYPE=C.UTF-8
+# File sharing: the card's data partition (/data: roms, bios, saves, banana/...) on the network over SMB3, through
+# the kernel's own server (ksmbd, a module loaded only now) and ksmbd-tools. Off until switched on there (Settings >
+# Network > File sharing). It asks for a name and a password (#24: Windows refuses guest logins), banana and linux
+# until changed in Settings > Network > File sharing > Sharing name and password (banana/accounts.conf's smb_user and smb_password,
+# a file the share itself never shows); Sharing login > Guest opens it to anyone with no password instead. The second
+# SD card, while it's in, is a share of its own beside it (\\<address>\sd2, #25), with the same login.
+#   share up | down | restart     (restart: again with the login as it is now, if it is on)
+# one run at a time (Settings starts it on every change, sd2 when a card goes in or out): a down landing after another
+# run's up left the share off, or with the wrong login; restart's own down and up inherit the lock. -o: the server up
+# starts doesn't get the lock's descriptor (it kept the lock for as long as it ran, and every later run waited forever)
+[ -z "$SHARE_LOCKED" ] && SHARE_LOCKED=1 exec flock -o /run/banana/share.lock "$0" "$@"
+export SHARE_LOCKED
+CONF=/run/banana/ksmbd.conf
+DB=/run/banana/ksmbdpwd.db
+# a value from accounts.conf as Settings reads it (spaces around the key and the value, quotes, the last line)
+acct() { sed -n "s/^[ \t]*$1[ \t]*=[ \t]*//p" /data/banana/accounts.conf 2>/dev/null | tail -n 1 | sed 's/[ \t\r]*$//; s/^"\(.*\)"$/\1/'; }
+case $1 in
+restart)
+    pidof ksmbd.mountd >/dev/null || exit 0
+    "$0" down; exec "$0" up
+    ;;
+up)
+    # RetroArch's password out of retroarch.cfg before it is shared. Fails closed: a card that couldn't take
+    # accounts.conf (full, read-only) leaves the login in retroarch.cfg, which the share shows, so no share then, and
+    # whatever of it is still running (SMB or SFTP, even one without the other) is stopped
+    if ! /usr/libexec/banana/ra-secrets scrub; then
+        echo "share: RetroAchievements' login is still in retroarch.cfg (the card couldn't take accounts.conf): file sharing stays off" >&2
+        "$0" down
+        exit 1
+    fi
+    modprobe ksmbd 2>/dev/null || exit 1
+    pidof ksmbd.mountd >/dev/null && exit 0
+    cat > $CONF <<'CONF'
+[global]
+	server string = Banana
+	netbios name = BANANA
+	; Windows 11 (24H2 on) signs every SMB session and refuses one it can't sign, a guest's among them: signed
+	; when the computer asks
+	server signing = auto
+	map to guest = MAPGUEST
+	guest account = nobody
+[banana]
+	comment = Banana: games, BIOS, saves and settings
+	path = /data
+	read only = no
+	guest ok = GUESTOK
+	VALIDUSERS
+	force user = root
+	force group = root
+	; exFAT has no extended attributes to keep DOS attributes in
+	store dos attributes = no
+	hide dot files = yes
+	; secrets stay off the network (neither listed nor opened, in any folder; a card in a computer still has them):
+	; the SSH host key, the RetroAchievements account and tokens, the Wi-Fi networks' passwords, Files' servers' (nas.conf,
+	; its key nas.key), the server domain SID, and the Home server pairing (romsync.json, which holds its token);
+	; and root's SSH keys (banana/ssh/authorized_keys): a share login that could write them, then turn SSH on in
+	; settings.conf, would log in as root at the next boot (SFTP hides the whole ssh folder for the same reason);
+	; Bshare's folder (banana/bshare: key.pem, the private key of the handheld's identity to phones and computers,
+	; and pins, the PINs other devices asked for), the Bluetooth pairings' keys (bluetooth.tar), the parental
+	; controls' PIN (parental.conf, a salted hash of a few digits), the Home server's trusted certificate
+	; (homesync-server.pem: one put in its place lets another server pass for it) and PPSSPP's RetroAchievements
+	; token (ppsspp_retroachievements.dat, left on the memory stick by a game cut short)
+	; (a leading * because ksmbd matches an open against the whole path, a listing against the bare name: *bshare
+	; hides the folder and refuses opening it, renaming it with it, *key.pem* refuses the key in any folder (the
+	; folder renamed by a spelling below leaves it its name) and *bshare*pins* the PINs by their whole path; a
+	; trailing * for the .new file written beside one, and for the name with dots after it: exFAT drops a name's last
+	; dots when it looks one up, as Windows does, so "accounts.conf." opened the file while ksmbd's match, letter for
+	; letter, found no veto. Its letters in another case are vetoed: ksmbd matches them as one)
+	veto files = /*host_key_ed25519*/*password.hash*/*accounts.conf*/*ra.token*/*wifi.conf*/*nas.conf*/*nas.key*/*ksmbd.subauth*/*romsync.json*/*authorized_keys*/*bshare/*bshare./*bshare..*/*key.pem*/*bshare*pins*/*bluetooth.tar*/*parental.conf*/*homesync-server.pem*/*ppsspp_retroachievements.dat*/
+CONF
+    # the second SD card while it's in (the RG DS Plus: sd2 restarts the share when it goes in or out), as \\<address>\sd2
+    if grep -q ' /run/sd2 ' /proc/mounts; then
+        sed -n '/^\[banana\]/,$p' $CONF | sed 's/^\[banana\]/[sd2]/; s|^\tcomment = .*|\tcomment = The second SD card|; s|^\tpath = /data|\tpath = /run/sd2|' >> $CONF
+    fi
+    login=$(sed -n 's/^ *share_login *= *//p' /data/banana/settings.conf 2>/dev/null | tail -n 1)
+    (umask 077; : > $DB)
+    if [ "$login" = guest ]; then
+        sed -i 's/MAPGUEST/bad user/; s/GUESTOK/yes/; /VALIDUSERS/d' $CONF
+    else
+        # (a name the settings screen didn't write, with a space or a colon: the default instead)
+        u=$(acct smb_user); case $u in ''|*[!A-Za-z0-9._-]*) u=banana ;; esac
+        p=$(acct smb_password); [ -n "$p" ] || p=linux
+        sed -i "s/MAPGUEST/never/; s/GUESTOK/no/; s/VALIDUSERS/valid users = $u/" $CONF
+        ksmbd.adduser -P $DB -C $CONF -a -p "$p" "$u" >/dev/null || exit 1
+    fi
+    # (a server that didn't start is said, exit 1: the script used to end 0 whatever became of it.
+    # ksmbd.mountd goes into the background once its configuration is read: one that went away at once is no server)
+    if ! ksmbd.mountd -C $CONF -P $DB || ! pidof ksmbd.mountd >/dev/null; then
+        echo "share: the SMB server (ksmbd.mountd) did not start" >&2
+        exit 1
+    fi
+    ;;
+down)
+    ksmbd.control -s >/dev/null 2>&1
+    for i in 1 2 3 4 5 6 7 8 9 10; do pidof ksmbd.mountd >/dev/null || break; sleep 0.2; done
+    modprobe -r ksmbd 2>/dev/null
+    ;;
+*) echo "usage: share up|down|restart" >&2; exit 1 ;;
+esac
+exit 0

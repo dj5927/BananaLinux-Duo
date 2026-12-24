@@ -1,0 +1,31 @@
+diff --git a/src/frontend.c b/src/frontend.c
+index be01619..ba54d34 100644
+--- a/src/frontend.c
++++ b/src/frontend.c
+@@ -161,8 +161,17 @@ static void comp_regions(void)
+     bf_log("companion: attached, %d regions%s", comp.n, n ? "" : " (the core's RAM, no memory map)");
+ }
+
++static bool show_fps;
++static bool frontend_initial_fps(void)
++{
++    const char* requested=getenv("BANANAFRONT_START_FPS");
++    const char* lite=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    return lite && !strcmp(lite,"1") && requested && !strcmp(requested,"1");
++}
++
+ void frontend_init(const char* system, const char* rom)
+ {
++    show_fps=frontend_initial_fps();
+     sys_id = system ? system : "";
+     started = time(NULL);
+     // the hashes on a thread of their own (16 MB of GBA ROM: ~0.2 s of md5 + crc + RA's hash at the start)
+@@ -198,7 +207,7 @@ void frontend_mmap_changed(void)
+ extern int bmenu_overlay(uint32_t* px, int pitch, int w, int h);
+ extern int bmenu_overlay_rows(int w, int h);
+ extern int bmenu_ov_argb;
+-static bool ov_up, show_fps;
++static bool ov_up;
+ static int duo_fast;
+ void frontend_fast_indicator(bool ff) { __atomic_store_n(&duo_fast,ff,__ATOMIC_RELAXED); }
+ // the screen border (Settings > Other systems > Screen border): its PNG on the overlay plane over the whole panel,

@@ -1,0 +1,140 @@
+diff --git a/kairo98/src/main/cpp/CMakeLists.txt b/kairo98/src/main/cpp/CMakeLists.txt
+index facf98f..498c0b9 100644
+--- a/kairo98/src/main/cpp/CMakeLists.txt
++++ b/kairo98/src/main/cpp/CMakeLists.txt
+@@ -143,0 +144,4 @@ if(NOT ANDROID AND KAIRO_BANANA_LIBRETRO)
++    option(KAIRO_BANANA_LITE_STORAGE_GUARD "Restrict Lite disk working copy to safe source identity" OFF)
++    if(KAIRO_BANANA_LITE_STORAGE_GUARD)
++        target_compile_definitions(kairo98_libretro PRIVATE KAIRO_BANANA_LITE_STORAGE_GUARD=1)
++    endif()
+diff --git a/kairo98/src/main/cpp/banana_libretro.cpp b/kairo98/src/main/cpp/banana_libretro.cpp
+index e0eafa1..f118493 100644
+--- a/kairo98/src/main/cpp/banana_libretro.cpp
++++ b/kairo98/src/main/cpp/banana_libretro.cpp
+@@ -18,0 +19,3 @@
++#ifdef KAIRO_BANANA_LITE_STORAGE_GUARD
++#include "lite_working_image.h"
++#endif
+@@ -179,0 +183,3 @@ fs::path image_copy(const fs::path &source,const fs::path &save){
++#ifdef KAIRO_BANANA_LITE_STORAGE_GUARD
++ return lite_disk::open_copy(source,save,id,hex,extension(source),disk_lock);
++#else
+@@ -205,0 +212 @@ fs::path image_copy(const fs::path &source,const fs::path &save){
++#endif
+diff --git a/kairo98/src/main/cpp/lite_working_image.h b/kairo98/src/main/cpp/lite_working_image.h
+new file mode 100644
+index 0000000..c348e1d
+--- /dev/null
++++ b/kairo98/src/main/cpp/lite_working_image.h
+@@ -0,0 +1,111 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Lite-only writable disk copy; never return an unproven ROM alias.
++#pragma once
++#include <cerrno>
++#include <filesystem>
++#include <string>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <linux/fs.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/file.h>
++namespace lite_disk {
++namespace fs = std::filesystem;
++struct Fd {
++ int n=-1;
++ explicit Fd(int fd=-1):n(fd){}
++ ~Fd(){if(n>=0)::close(n);}
++ Fd(const Fd&)=delete;
++ Fd& operator=(const Fd&)=delete;
++ int take(){int out=n;n=-1;return out;}
++ void reset(int fd){if(n>=0)::close(n);n=fd;}
++};
++inline bool write_all(int fd,const char *p,size_t n) {
++ while(n){ssize_t k=::write(fd,p,n);if(k<0&&errno==EINTR)continue;if(k<=0)return false;p+=k;n-=size_t(k);}
++ return true;
++}
++inline int existing_dir(const fs::path& path) {
++ if(!path.is_absolute()||path.lexically_normal()!=path)return -1;
++ Fd dir(::open("/",O_RDONLY|O_CLOEXEC|O_DIRECTORY));
++ for(const auto& c:path.relative_path()){
++  if(c.empty()||c=="."||c=="..")return -1;
++  int fd=::openat(dir.n,c.c_str(),O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
++  if(fd<0)return -1;
++  dir.reset(fd);
++ }
++ return dir.take();
++}
++inline int subdir(int parent,const char *name) {
++ if(::mkdirat(parent,name,0700)!=0&&errno!=EEXIST)return -1;
++ return ::openat(parent,name,O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
++}
++inline bool regular_single(int fd,struct stat& s) {
++ return fd>=0&&::fstat(fd,&s)==0&&S_ISREG(s.st_mode)&&s.st_nlink==1;
++}
++inline bool publish(int parent,const std::string& tmp,const char *name) {
++ // No fallback to overwrite on a file system without atomic no-replace.
++ return ::syscall(SYS_renameat2,parent,tmp.c_str(),parent,name,RENAME_NOREPLACE)==0;
++}
++inline bool same_id(int parent,const std::string& id) {
++ Fd f(::openat(parent,".rom-path",O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
++ struct stat st{};
++ if(!regular_single(f.n,st)||st.st_size!=static_cast<off_t>(id.size()))return false;
++ std::string got(id.size(),'\0');size_t n=0;
++ while(n<got.size()){auto k=::read(f.n,got.data()+n,got.size()-n);if(k<0&&errno==EINTR)continue;if(k<=0)return false;n+=size_t(k);}
++ return got==id;
++}
++inline bool seal_id(int parent,const std::string& id) {
++ const std::string tmp=".path-"+std::to_string(::getpid());
++ Fd f(::openat(parent,tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600));
++ if(f.n<0)return false;
++ bool ok=write_all(f.n,id.data(),id.size())&&::fsync(f.n)==0&&publish(parent,tmp,".rom-path");
++ if(!ok)::unlinkat(parent,tmp.c_str(),0);
++ return ok&&::fsync(parent)==0;
++}
++inline fs::path open_copy(const fs::path& source,const fs::path& save,const std::string& id,
++                          const std::string& hash,const std::string& ext,int& lock) {
++ if(id.empty()||id.size()>4096||lock!=-1)return {};
++ Fd src(::open(source.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
++ struct stat srcst{};
++ if(src.n<0||::fstat(src.n,&srcst)||!S_ISREG(srcst.st_mode)||srcst.st_size<=0)return {};
++ Fd dir(existing_dir(save)); if(dir.n<0)return {};
++ for(const auto& component:{std::string("pc98"),std::string("kairo98"),hash}) {
++  int child=subdir(dir.n,component.c_str());if(child<0)return {};dir.reset(child);
++ }
++ Fd guard(::openat(dir.n,".lock",O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600));
++ struct stat lockst{};
++ if(!regular_single(guard.n,lockst)||::flock(guard.n,LOCK_EX|LOCK_NB))return {};
++ const std::string name="disk"+ext;
++ Fd disk(::openat(dir.n,name.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
++ const int disk_errno=errno;
++ if(disk.n>=0){
++  struct stat st{};
++  if(!regular_single(disk.n,st)||st.st_size<=0||
++     (st.st_dev==srcst.st_dev&&st.st_ino==srcst.st_ino)||!same_id(dir.n,id))return {};
++ }else {
++  if(disk_errno!=ENOENT)return {};
++  struct stat receipt{};
++  if(::fstatat(dir.n,".rom-path",&receipt,AT_SYMLINK_NOFOLLOW)==0){
++   if(!same_id(dir.n,id))return {};
++  }else if(errno!=ENOENT||!seal_id(dir.n,id))return {};
++  const std::string tmp=".disk-"+std::to_string(::getpid());
++  Fd out(::openat(dir.n,tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600));
++  if(out.n<0)return {};
++  char bytes[65536];off_t copied=0;bool ok=true;
++  for(;;){
++   auto k=::read(src.n,bytes,sizeof bytes);if(k<0&&errno==EINTR)continue;
++   if(k<0){ok=false;break;}if(k==0)break;
++   if(!write_all(out.n,bytes,size_t(k))){ok=false;break;}copied+=k;
++  }
++  struct stat after{};
++  if(ok)ok=(copied==srcst.st_size&&!::fstat(src.n,&after)&&after.st_size==srcst.st_size&&
++             after.st_mtim.tv_sec==srcst.st_mtim.tv_sec&&after.st_mtim.tv_nsec==srcst.st_mtim.tv_nsec&&
++             ::fsync(out.n)==0&&publish(dir.n,tmp,name.c_str()));
++  if(!ok){::unlinkat(dir.n,tmp.c_str(),0);return {};}
++  if(::fsync(dir.n)!=0)return {};
++ }
++ lock=guard.take();
++ return save/"pc98"/"kairo98"/hash/name;
++}
++}

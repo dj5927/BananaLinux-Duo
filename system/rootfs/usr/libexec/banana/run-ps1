@@ -1,0 +1,131 @@
+#!/bin/sh
+# PlayStation: PCSX-ReArmed (libretro), the aarch64 ari64 dynarec with its NEON software rasterizer. RetroArch gives it
+# the GLES/KMSDRM output on one panel (run-retroarch owns the panel, the shader, the saves and RetroAchievements); this
+# launcher only sets what the core needs on the RK3566/68 and hands over.
+#   run-ps1 <rom>
+# Core selection uses the same PlayStation setting as run-retroarch.
+# Give SwanStation its own config without modifying the ReARMed overrides.
+. "$(dirname "$0")/emulator-defaults"
+selected=${BANANA_GAME_CORE:-$(emu_override core.psx)}
+[ -n "$selected" ] || selected=$(sed -n '/^ *core\.psx *= */{s///;h};${x;p}' /data/banana/settings.conf 2>/dev/null)
+# Lite's factory template names the unavailable native DuckStation. Only
+# use an explicit card/game choice; the local basic core is the fresh default.
+if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
+    selected=${selected:-pcsx_rearmed}
+    case "$selected" in
+        pcsx_rearmed|swanstation) ;;
+        *) echo "run-ps1: selected core is not qualified for Duo Lite: $selected" >&2; exit 69 ;;
+    esac
+    if [ "$selected" = swanstation ] && [ "$(cat /etc/banana/swanstation-qualified 2>/dev/null)" != 631f0fb31b809e0f889d7c551fe695788e39c1d3 ]; then
+        echo "run-ps1: SwanStation candidate not admitted in this image" >&2; exit 69
+    fi
+    [ -f "/usr/lib/libretro/${selected}_libretro.so" ] || {
+        echo "run-ps1: selected Duo Lite core not installed: $selected" >&2; exit 69; }
+    export BANANA_GAME_CORE="$selected" BANANA_SYSTEM=psx
+    /usr/bin/python3 /usr/libexec/banana/ps1-lite-storage.py "$selected" "$1" --preflight || exit 69
+else
+    [ -n "$selected" ] || selected=$(sed -n '/^ *core\.psx *= */{s///;h};${x;p}' /etc/banana/settings.conf 2>/dev/null)
+fi
+if [ "$selected" = duckstation_sa ]; then
+    if [ ! -x /usr/lib/banana/duckstation/duckstation-nogui ]; then
+        echo "run-ps1: DuckStation SA selected, but the bundled runtime is missing or not executable" >&2
+        exit 69
+    fi
+    echo "run-ps1: DuckStation SA"
+    exec /usr/libexec/banana/run-duckstation "$1"
+fi
+if [ "$selected" = swanstation ] && { [ -f /usr/lib/libretro/swanstation_libretro.so ] || [ -f /data/retroarch/cores/swanstation_libretro.so ]; }; then
+    R=/data/retroarch
+    C=SwanStation
+    mkdir -p "$R/config/$C"
+    CF="$R/config/$C/$C.cfg"
+    O="$R/config/$C/$C.opt"
+    # SwanStation performance settings are applied by run-retroarch after
+    # it resolves the actual core. The PCSX-ReARMed profile is unchanged.
+    grep -q '^ *input_player1_analog_dpad_mode *=' "$CF" 2>/dev/null || printf 'input_player1_analog_dpad_mode = "1"\n' >> "$CF"
+    if grep -q -e '^ *video_monitor_index *=' -e '^ *stdin_cmd_enable *=' "$CF" 2>/dev/null; then
+        sed -i -e '/^ *video_monitor_index *=/d' -e '/^ *stdin_cmd_enable *=/d' "$CF"
+    fi
+    BANANA_SYSTEM=psx exec /usr/libexec/banana/run-retroarch swanstation "$1"
+fi
+[ -f /usr/lib/libretro/pcsx_rearmed_libretro.so ] || { echo "PCSX-ReArmed isn't installed" >&2; exit 1; }
+R=/data/retroarch
+C=PCSX-ReARMed
+mkdir -p "$R/config/$C"
+
+# Three swapchain images for PCSX-ReARMed (RetroArch's per-core override, once per card: a value saved from RetroArch's
+# own menu afterwards is kept). With the two images the other systems get (retroarch.cfg, the lowest latency), the KMS
+# context waits for every page flip before the next frame can start, so a frame that misses a vblank takes two instead
+# of one (the N64 core's override is three for the same reason): under vsync the core's frame rate can halve. Three let
+# the next frame render while the last flips, at one frame more latency.
+#   psx_swapchain <core config> <marker>
+psx_swapchain() {
+    [ -f "$2" ] && return 0
+    grep -q '^ *video_max_swapchain_images *=' "$1" 2>/dev/null || echo 'video_max_swapchain_images = "3"' >> "$1"
+    touch "$2"
+}
+
+# Written once: a card from before gets Banana's choices, and a change made in RetroArch's own menu afterwards is kept
+# (as run-retroarch's .banana-defaults-1 does). Delete the marker to have the defaults written again.
+M=$R/.banana-psx-1
+if [ ! -f "$M" ]; then
+    # Scaling: a 320x240 PS1 frame is exactly 2x on the RG DS (640x480) and 3.2x on the RG DS Plus (1024x768), where
+    # nearest-neighbour would shimmer. Integer keeps the pixels square (3x on the Plus, with small borders). The mode's
+    # height decides; a card that reports nothing is treated as the RG DS.
+    H=$(cat /sys/class/drm/card0-*/modes 2>/dev/null | sed -n '1s/^[0-9]*x\([0-9]*\).*/\1/p')
+    case ${H:-480} in
+    7[0-9][0-9]) INT=false ;;   # 768p: fill the panel (3.2x)
+    *)           INT=true  ;;   # 480p: a clean 2x
+    esac
+    if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
+        grep -q '^ *video_scale_integer *=' "$R/config/$C/$C.cfg" 2>/dev/null ||
+            printf 'video_scale_integer = "%s"\n' "$INT" >> "$R/config/$C/$C.cfg"
+    else
+        printf 'video_scale_integer = "%s"\n' "$INT" > "$R/config/$C/$C.cfg"
+    fi
+    if [ "$(cat /etc/banana/board 2>/dev/null)" != duolite ] ||
+       ! grep -q '^ *input_player1_analog_dpad_mode *=' "$R/config/$C/$C.cfg" 2>/dev/null; then
+        printf 'input_player1_analog_dpad_mode = "1"\n' >> "$R/config/$C/$C.cfg"
+    fi
+
+    # Core options (config/<core>/<core>.opt, RetroArch's per-core override): the ari64 dynarec runs at full speed, so
+    # frameskip is 'auto' only as an audio safety net (a late frame is dropped rather than crackling); GPU commands run
+    # on a second core, the SPU on the main one (the threaded SPU glitches in some games). The values are the strings
+    # the core lists, not the labels.
+    O=$R/config/$C/$C.opt
+    if [ "$(cat /etc/banana/board 2>/dev/null)" != duolite ] || [ ! -e "$O" ]; then
+    {
+        printf '%s\n' '# Banana: the RK3566/68 defaults (run-ps1, written once)'
+        printf 'pcsx_rearmed_drc = "enabled"\n'
+        printf 'pcsx_rearmed_region = "auto"\n'
+        printf 'pcsx_rearmed_psxclock = "auto"\n'
+        printf 'pcsx_rearmed_frameskip_type = "auto"\n'
+        printf 'pcsx_rearmed_gpu_thread_rendering = "enabled"\n'
+        printf 'pcsx_rearmed_spu_thread = "disabled"\n'
+        printf 'pcsx_rearmed_spu_interpolation = "simple"\n'
+        printf 'pcsx_rearmed_scale_hires = "enabled"\n'
+        printf 'pcsx_rearmed_neon_enhancement_enable = "disabled"\n'
+        printf 'pcsx_rearmed_dithering = "enabled"\n'
+        printf 'pcsx_rearmed_vibration = "enabled"\n'
+    } > "$O"
+    fi
+    touch "$M"
+fi
+
+# run-retroarch owns the panel. When banana-ui made a DRM lease for the game (Settings > Other systems > Second screen,
+# banana/settings.conf retroarch_panel), BANANA_DRM_LEASE_FD is in the environment: run-retroarch gives RetroArch that
+# one panel and keeps the other for Banana's game panel (Mode A). RetroArch loads this core's own config after its
+# --appendconfig, so a video_monitor_index or a stdin_cmd_enable saved into it (RetroArch's "Save Core Override") would
+# have the last word and send the game onto both panels: those keys are dropped here, so run-retroarch's panel settings
+# always win. Banana's own keys (video_scale_integer) stay.
+CF=$R/config/$C/$C.cfg
+# The left stick drives the d-pad in games that only know the digital pad (#144: the stick did nothing in PS1 games).
+# "1" (not the forced "3") steps aside when the core's pad is set to an analog one, so DualShock games keep the stick.
+# Added once to cards from before as well; a value set in RetroArch's menu and saved as a core override is kept.
+grep -q '^ *input_player1_analog_dpad_mode *=' "$CF" 2>/dev/null || printf 'input_player1_analog_dpad_mode = "1"\n' >> "$CF"
+if grep -q -e '^ *video_monitor_index *=' -e '^ *stdin_cmd_enable *=' "$CF" 2>/dev/null; then
+    sed -i -e '/^ *video_monitor_index *=/d' -e '/^ *stdin_cmd_enable *=/d' "$CF"
+fi
+psx_swapchain "$CF" "$R/.banana-psx-swapchain-1"
+
+exec /usr/libexec/banana/run-retroarch pcsx_rearmed "$1"

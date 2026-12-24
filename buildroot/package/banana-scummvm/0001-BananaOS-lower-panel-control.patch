@@ -1,0 +1,217 @@
+--- a/backends/events/sdl/sdl2-events.cpp
++++ b/backends/events/sdl/sdl2-events.cpp
+@@ -19,6 +19,13 @@
+  *
+  */
+ 
++#if defined(__linux__)
++#define FORBIDDEN_SYMBOL_EXCEPTION_getenv
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
+ #include "common/scummsys.h"
+ 
+ #if defined(SDL_BACKEND)
+@@ -629,7 +636,186 @@
+ 	}
+ }
+ 
++#if defined(__linux__) && SDL_VERSION_ATLEAST(2, 0, 0)
++// In a BananaOS session, lower-panel taps are owned by Banana UI. Its
++// virtual mouse and keyboard still arrive as ordinary SDL events.
++static bool bananaTouchPanel() {
++	const char *mode = getenv("BANANA_SCUMM_TOUCH_PANEL");
++	return mode && mode[0] == '1' && mode[1] == 0;
++}
++
++enum class BananaPanelCommand {
++	kNone, kIgnore, kPause, kResume, kSave, kLoad, kReset, kQuit
++};
++
++static BananaPanelCommand bananaReadCommand(int fd) {
++	static char line[64];
++	static uint length = 0;
++	static bool overflow = false;
++	char c;
++	for (uint i = 0; i < sizeof(line) && read(fd, &c, 1) == 1; ++i) {
++		if (c != '\n') {
++			if (length < sizeof(line) - 1 && c != 0)
++				line[length++] = c;
++			else
++				overflow = true;
++			continue;
++		}
++		line[length] = 0;
++		length = 0;
++		const bool bad = overflow;
++		overflow = false;
++		if (bad)
++			return BananaPanelCommand::kIgnore;
++		if (strcmp(line, "PAUSE") == 0)
++			return BananaPanelCommand::kPause;
++		if (strcmp(line, "RESUME") == 0)
++			return BananaPanelCommand::kResume;
++		if (strcmp(line, "SAVE_STATE") == 0)
++			return BananaPanelCommand::kSave;
++		if (strcmp(line, "LOAD_STATE") == 0)
++			return BananaPanelCommand::kLoad;
++		if (strcmp(line, "RESET") == 0)
++			return BananaPanelCommand::kReset;
++		if (strcmp(line, "QUIT") == 0)
++			return BananaPanelCommand::kQuit;
++		return BananaPanelCommand::kIgnore;
++	}
++	return BananaPanelCommand::kNone;
++}
++
++static bool bananaMarkRestart() {
++	// The session scaffold is private to the launcher, on the runtime tmpfs.
++	// The old process shuts down cleanly before the launcher relaunches it.
++	const char *path = getenv("BANANA_SCUMM_RESTART");
++	const char *prefix = "/run/banana/scummvm-session.";
++	if (!path || strncmp(path, prefix, strlen(prefix)) != 0)
++		return false;
++	const char *tail = path + strlen(prefix);
++	for (uint i = 0; i < 8; ++i) {
++		const char c = tail[i];
++		if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
++		      (c >= 'A' && c <= 'Z')))
++			return false;
++	}
++	if (strcmp(tail + 8, "/restart") != 0)
++		return false;
++	int marker = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
++	if (marker < 0)
++		return false;
++	close(marker);
++	return true;
++}
++
++static void bananaDrainPausedInput() {
++	// Do not deliver touches, clicks or button presses made in the Banana UI
++	// after returning to the game. Preserve release and device-change events.
++	SDL_PumpEvents();
++	const Uint32 discarded[] = { SDL_KEYDOWN, SDL_TEXTINPUT, SDL_TEXTEDITING,
++	                             SDL_MOUSEBUTTONDOWN, SDL_MOUSEMOTION, SDL_MOUSEWHEEL,
++	                             SDL_FINGERDOWN, SDL_FINGERUP, SDL_FINGERMOTION,
++	                             SDL_JOYBUTTONDOWN, SDL_CONTROLLERBUTTONDOWN };
++	for (Uint32 type : discarded)
++		SDL_FlushEvent(type);
++}
++
++static void bananaPanelLog(const char *what) {
++	g_system->logMessage(LogMessageType::kInfo, what);
++}
++
++// Process the independent lower-panel commands on the engine thread.
++// PauseToken freezes audio and its play time; holding this event poll freezes
++// engine updates too, without detaching SDL, its lease or the touch devices.
++static bool bananaPanelEvent(Common::Event &event) {
++	static const bool panel = bananaTouchPanel();
++	if (!panel)
++		return false;
++	static int fd = []() {
++		const char *path = getenv("BANANA_RA_CMD");
++		if (!path || strcmp(path, "/run/banana/retroarch.cmd") != 0)
++			return -1;
++		int result = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
++		if (result < 0)
++			return -1;
++		struct stat info;
++		if (fstat(result, &info) != 0 || !S_ISFIFO(info.st_mode)) {
++			close(result);
++			return -1;
++		}
++		return result;
++	}();
++	if (fd < 0)
++		return false;
++
++	// Menu input can arrive before a game's first engine poll. Defer PAUSE
++	// until the engine exists, unless RESUME or another action cancels it.
++	static bool requested = false;
++	PauseToken pause;
++	bool held = false;
++	for (;;) {
++		const BananaPanelCommand command = bananaReadCommand(fd);
++		if (command == BananaPanelCommand::kQuit || command == BananaPanelCommand::kReset) {
++			if (command == BananaPanelCommand::kReset && !bananaMarkRestart()) {
++				bananaPanelLog("Banana panel: could not queue restart\n");
++			} else {
++				bananaPanelLog(command == BananaPanelCommand::kReset ?
++				               "Banana panel: restart requested\n" : "Banana panel: quit requested\n");
++				// Banana UI already confirms these actions.
++				ConfMan.setBool("confirm_exit", false, Common::ConfigManager::kTransientDomain);
++				event.type = Common::EVENT_QUIT;
++				return true;
++			}
++		} else if (command == BananaPanelCommand::kPause && !held) {
++			requested = true;
++		} else if (command == BananaPanelCommand::kResume) {
++			requested = false;
++			if (held) {
++				bananaDrainPausedInput();
++				bananaPanelLog("Banana panel: resumed\n");
++			}
++			return false; // PauseToken resumes the engine as it goes out of scope.
++		} else if (command == BananaPanelCommand::kSave || command == BananaPanelCommand::kLoad) {
++			requested = false;
++			if (held) {
++				bananaDrainPausedInput();
++				pause.clear();
++			}
++			// Each dialog owns its pause and resumes when closed. Availability
++			// is handled by the active engine, never fabricated as a save state.
++			if (g_engine && !g_engine->isPaused() && !g_gui.isActive()) {
++				if (command == BananaPanelCommand::kSave)
++					g_engine->saveGameDialog();
++				else
++					g_engine->loadGameDialog();
++			}
++			return false;
++		}
++		if (requested && !held && g_engine && !g_engine->isPaused() && !g_gui.isActive()) {
++			requested = false;
++			pause = g_engine->pauseEngine();
++			held = true;
++			bananaPanelLog("Banana panel: paused\n");
++		}
++		if (!held)
++			return false;
++
++		bananaDrainPausedInput();
++		SDL_Event quit;
++		if (SDL_PeepEvents(&quit, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) == 1) {
++			event.type = Common::EVENT_QUIT;
++			return true;
++		}
++		SDL_Delay(10);
++	}
++}
++#endif
++
+ bool SdlEventSource::pollEvent(Common::Event &event) {
++#if defined(__linux__) && SDL_VERSION_ATLEAST(2, 0, 0)
++	if (bananaPanelEvent(event))
++		return true;
++#endif
++
+ 	finishSimulatedMouseClicks();
+ 
+ 	// In case we still need to send a key up event for a key down from a
+@@ -663,6 +849,13 @@
+ 
+ 	SDL_Event ev;
+ 	while (SDL_PollEvent(&ev)) {
++#if defined(__linux__) && SDL_VERSION_ATLEAST(2, 0, 0)
++		static const bool panel = bananaTouchPanel();
++		if (panel && (ev.type == SDL_FINGERDOWN || ev.type == SDL_FINGERUP || ev.type == SDL_FINGERMOTION ||
++		              (ev.type == SDL_MOUSEMOTION && ev.motion.which == SDL_TOUCH_MOUSEID) ||
++		              ((ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP) && ev.button.which == SDL_TOUCH_MOUSEID)))
++			continue;
++#endif
+ 		preprocessEvents(&ev);
+ 
+ 		// Supported touch gestures:

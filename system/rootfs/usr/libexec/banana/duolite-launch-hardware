@@ -1,0 +1,107 @@
+#!/bin/sh
+# Sourced only on the exact Duo Lite board. No profile, save or user setting
+# belongs here; run-retroarch and run-bananafront prepare them as on RG DS.
+
+duo_top_lease() {
+    [ "${BANANA_TOP:-}" = DSI-1 ] && [ "${BANANA_BOTTOM:-}" = DP-1 ] &&
+        [ "${BANANA_TOP_ROTATION:-}" = 270 ] && [ -p "${BANANA_RA_CMD:-}" ] || return 1
+    case "${BANANA_DRM_LEASE_FD:-}" in
+        ''|*[!0-9]*|0|1|2|0*) return 1 ;;
+    esac
+    [ -e "/proc/$$/fd/$BANANA_DRM_LEASE_FD" ]
+}
+
+# An owner-issued immutable marker is absent from every current build.
+duo_fbneo_qualified() {
+    [ -f /etc/banana/duolite-fbneo-core-qualified.json ] &&
+    [ ! -L /etc/banana/duolite-fbneo-core-qualified.json ] &&
+    [ -f /etc/banana/duolite-fbneo-dual-qualified ] &&
+    [ ! -L /etc/banana/duolite-fbneo-dual-qualified ] &&
+    [ "$(cat /etc/banana/duolite-fbneo-dual-qualified 2>/dev/null)" = duolite-fbneo-dual-owner-v2 ]
+}
+duo_fbneo_transport_clear() {
+    # BusyBox ash supports numeric multi-digit redirection; never evaluate
+    # arbitrary text or close the independently inherited display lease.
+    case "${BANANA_FBNEO_DUAL_FD:-}" in
+        ''|0|1|2|0*|*[!0-9]*) ;;
+        *) if [ "${#BANANA_FBNEO_DUAL_FD}" -le 9 ] &&
+                [ "$BANANA_FBNEO_DUAL_FD" != "${BANANA_DRM_LEASE_FD:-}" ]; then
+               eval "exec ${BANANA_FBNEO_DUAL_FD}>&-"
+           fi ;;
+    esac
+    unset BANANA_FBNEO_DUAL_FD BANANA_FBNEO_DUAL_GENERATION
+}
+
+duo_bf_core() {
+    case "$1:$2" in
+        fbneo:/usr/lib/libretro/fbneo_libretro.so) duo_fbneo_qualified; return $? ;;
+        gb:/usr/lib/libretro/gambatte_libretro.so|gbc:/usr/lib/libretro/gambatte_libretro.so|\
+        gba:/usr/lib/libretro/gpsp_libretro.so|gba:/usr/lib/libretro/mgba_libretro.so|\
+        nes:/usr/lib/libretro/fceumm_libretro.so|nes:/usr/lib/libretro/banananes_libretro.so|\
+        snes:/usr/lib/libretro/snes9x_libretro.so|megadrive:/usr/lib/libretro/genesis_plus_gx_libretro.so|\
+        megadrive:/usr/lib/libretro/picodrive_libretro.so) return 0 ;;
+    esac
+    return 1
+}
+
+duo_ra_hardware_append() {
+    # Port only the board backend, never the donor's SAVES/STATE/options paths
+    # or its config_save_on_exit. The prepared .41 profile remains in force.
+    cat <<'EOF'
+video_driver = "gl"
+video_context_driver = "kms"
+video_fullscreen = "true"
+video_fullscreen_x = "1080"
+video_fullscreen_y = "1920"
+video_monitor_index = "1"
+video_rotation = "1"
+video_gpu_screenshot = "false"
+input_joypad_driver = "sdl2"
+EOF
+    # Keep virtual evdev keyboard/mouse support for the lower PC panel.
+    case "${BANANA_SYSTEM:-}" in
+        dos|pc98) printf 'input_driver = "udev"\n' ;;
+        *) printf 'input_driver = "sdl2"\n' ;;
+    esac
+    # Hardware geometry and disabled hotkeys are this launch's settings,
+    # not persistent RetroArch preferences. The explicit app still saves.
+    if [ "${MENU:-0}" = 0 ]; then printf 'config_save_on_exit = "false"\n'; fi
+    if [ "${BANANA_DUO_MENU_HOST:-}" = 1 ]; then
+        printf 'input_menu_toggle = "nul"\ninput_menu_toggle_btn = "nul"\ninput_menu_toggle_axis = "nul"\ninput_menu_toggle_mbtn = "nul"\ninput_menu_toggle_gamepad_combo = "0"\n'
+    fi
+}
+
+# GLES only. Never feed a missing preset or a GLSL preset to an
+# unqualified backend. Off applies even when the card has old auto presets.
+duo_ra_shader_append() {
+    preset=
+    case "$2" in
+        */swanstation_libretro.so) ;;
+        *) case "$1" in
+            sharp) preset=interpolation/sharp-bilinear-simple ;;
+            lcd) preset=handheld/zfast-lcd ;;
+            crt) preset=crt/zfast-crt ;;
+        esac ;;
+    esac
+    printf 'auto_shaders_enable = "false"\n'
+    if [ -n "$preset" ] && [ -r "/usr/share/libretro/shaders/glsl/$preset.glslp" ]; then
+        printf 'video_shader_enable = "true"\nvideo_shader = "/usr/share/libretro/shaders/glsl/%s.glslp"\n' "$preset"
+        echo "run-retroarch: Duo GLES shader preset $preset (requested $1)" >&2
+    else
+        printf 'video_shader_enable = "false"\n'
+        [ -z "$preset" ] || echo "run-retroarch: Duo shader preset unavailable: $preset; Off for this launch" >&2
+    fi
+}
+
+duo_ra_environment() {
+    # A port can leave these set for offscreen SDL; native RetroArch does not
+    # use the port's offscreen/readback path, but still uses its SDL pad ABI.
+    unset EGL_PLATFORM SDL_VIDEODRIVER SDL_BANANA_PANELS SDL_BANANA_READBACK
+    export BANANA_NATIVE_MENU_ROTATION=1 BANANA_DUO_OZONE_PORTRAIT_TRIAL=1
+    export BANANA_DUO_OSD_PORTRAIT=1
+    export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
+    if [ -r "$SDL_GAMECONTROLLERCONFIG_FILE" ]; then
+        SDL_GAMECONTROLLERCONFIG=$(cat "$SDL_GAMECONTROLLERCONFIG_FILE")
+        export SDL_GAMECONTROLLERCONFIG
+    fi
+}

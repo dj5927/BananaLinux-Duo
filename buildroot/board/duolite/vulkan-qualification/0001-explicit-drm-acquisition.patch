@@ -1,0 +1,127 @@
+--- a/gfx/common/vulkan_common.c
++++ b/gfx/common/vulkan_common.c
+@@ -35,6 +35,9 @@
+ #include "../include/vulkan/vulkan.h"
+ #include "vksym.h"
+ #include <libretro_vulkan.h>
++#ifdef BANANA_LITE_RA_VULKAN
++#include "ra-top-lease.h"
++#endif
+ 
+ #include "../../verbosity.h"
+ #include "../../configuration.h"
+@@ -868,11 +871,11 @@
+    gfx_ctx_vulkan_data_t *vk        = (gfx_ctx_vulkan_data_t *)opaque;
+    VkInstanceCreateInfo info        = *create_info;
+    VkInstance instance              = VK_NULL_HANDLE;
+-   const char **instance_extensions = (const char**)malloc((info.enabledExtensionCount + 3
++   const char **instance_extensions = (const char**)malloc((info.enabledExtensionCount + 5
+                                                           + ARRAY_SIZE(vulkan_optional_device_extensions)) * sizeof(const char *));
+    const char **instance_layers     = (const char**)malloc((info.enabledLayerCount     + 1)                * sizeof(const char *));
+ 
+-   const char *required_extensions[3];
++   const char *required_extensions[5];
+    uint32_t required_extension_count = 0;
+ 
+    memcpy((void*)instance_extensions, info.ppEnabledExtensionNames, info.enabledExtensionCount * sizeof(const char *));
+@@ -905,6 +908,10 @@
+          break;
+       case VULKAN_WSI_DISPLAY:
+          required_extensions[required_extension_count++] = "VK_KHR_display";
++#ifdef BANANA_LITE_RA_VULKAN
++         required_extensions[required_extension_count++] = "VK_EXT_direct_mode_display";
++         required_extensions[required_extension_count++] = "VK_EXT_acquire_drm_display";
++#endif
+          break;
+       case VULKAN_WSI_MVK_MACOS:
+       case VULKAN_WSI_MVK_IOS:
+@@ -1062,6 +1069,11 @@
+    goto end; \
+ } while(0)
+ 
++#ifdef BANANA_LITE_RA_VULKAN
++   VkDisplayKHR banana_display=banana_lite_vk_display(vk->context.instance,vk->context.gpu,vulkan_symbol_wrapper_instance_proc_addr());
++   if (banana_display==VK_NULL_HANDLE) GOTO_FAIL();
++#endif
++
+    if (vkGetPhysicalDeviceDisplayPropertiesKHR(vk->context.gpu, &display_count, NULL) != VK_SUCCESS)
+       GOTO_FAIL();
+    if (!(displays = (VkDisplayPropertiesKHR*)calloc(display_count, sizeof(*displays))))
+@@ -1090,6 +1102,9 @@
+          continue;
+ 
+       display    = displays[dpy].display;
++#ifdef BANANA_LITE_RA_VULKAN
++      if (display!=banana_display) continue;
++#endif
+       best_mode  = VK_NULL_HANDLE;
+       best_plane = UINT32_MAX;
+ 
+@@ -1107,6 +1122,12 @@
+       for (i = 0; i < mode_count; i++)
+       {
+          const VkDisplayModePropertiesKHR *mode = &modes[i];
++#ifdef BANANA_LITE_RA_VULKAN
++         if (mode->parameters.visibleRegion.width!=1080 ||
++             mode->parameters.visibleRegion.height!=1920 ||
++             mode->parameters.refreshRate<59500 || mode->parameters.refreshRate>60500)
++            continue;
++#endif
+          if (vulkan_update_display_mode(width, height, mode, info))
+             best_mode = modes[i].displayMode;
+       }
+@@ -1139,7 +1160,7 @@
+             if (supported[j] == display)
+             {
+                if (best_plane == UINT32_MAX)
+-                  best_plane = j;
++                  best_plane = i;
+                break;
+             }
+          }
+@@ -1152,7 +1173,7 @@
+ 
+          if (   (planes[i].currentDisplay == VK_NULL_HANDLE)
+              || (planes[i].currentDisplay == display))
+-            best_plane = j;
++            best_plane = i;
+          else
+             continue;
+ 
+@@ -1162,7 +1183,7 @@
+          if (    plane_caps.supportedAlpha
+                & VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR)
+          {
+-            best_plane = j;
++            best_plane = i;
+             alpha_mode = VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR;
+             goto out;
+          }
+@@ -1170,7 +1191,11 @@
+    }
+ out:
+ 
+-   if (     (best_plane    == UINT32_MAX)
++   if (
++#ifdef BANANA_LITE_RA_VULKAN
++         false &&
++#endif
++         (best_plane    == UINT32_MAX)
+          && (monitor_index != 0))
+    {
+       RARCH_WARN("[Vulkan] Could not find suitable surface for monitor index: %u.\n",
+@@ -2387,6 +2412,14 @@
+    struct retro_hw_render_context_negotiation_interface_vulkan
+                            *iface = (struct retro_hw_render_context_negotiation_interface_vulkan*)video_st->hw_render_context_negotiation;
+ 
++#ifdef BANANA_LITE_RA_VULKAN
++   /* The protected candidate must be invoked from the still-closed
++    * external-SD runtime qualification path, with its strict shim
++    * already enabled before the loader or physical device opens. */
++   if (type != VULKAN_WSI_DISPLAY || !getenv("BANANA_RA_VULKAN_LEASE_ONLY") || !banana_lite_vk_preinit())
++      return false;
++#endif
++
+    if (iface && iface->interface_type != RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_VULKAN)
+    {
+       RARCH_WARN("[Vulkan] Got HW context negotiation interface, but it's the wrong API.\n");

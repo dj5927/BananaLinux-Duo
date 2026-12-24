@@ -1,0 +1,15 @@
+--- a/shared/cmake/KairoChd.cmake
++++ b/shared/cmake/KairoChd.cmake
+@@ -13,6 +13,12 @@
+     get_filename_component(KAIRO_CHD_SHARED_ROOT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
+     set(CHDR_WANT_TESTS OFF CACHE BOOL "" FORCE)
+     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
++    # The Lite core links only chdr-static; do not configure the unused
++    # shared library or its absent standalone pkg-config template.
++    # Function scope leaves the outer Buildroot shared setting intact.
++    if(KAIRO_BANANA_LIBRETRO AND KAIRO_BANANA_LITE_STORAGE_GUARD)
++        set(BUILD_SHARED_LIBS OFF)
++    endif()
+     add_subdirectory("${KAIRO_CHD_SHARED_ROOT}/third_party/libchdr" "${CMAKE_BINARY_DIR}/libchdr" EXCLUDE_FROM_ALL)
+     add_library(kairo_chd STATIC "${KAIRO_CHD_SHARED_ROOT}/native/chd/kairo_chd.c")
+     target_include_directories(kairo_chd PUBLIC "${KAIRO_CHD_SHARED_ROOT}/native/chd")

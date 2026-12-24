@@ -21,12 +21,20 @@ for name,row in lock.items():
    if name=='eigen':
     keep=rel.startswith(('Eigen/','unsupported/Eigen/')) or ('/' not in rel and p.name.upper().startswith(('COPYING','LICENSE','README','NOTICE')))
    elif name=='json':keep=rel.startswith('single_include/') or ('/' not in rel and p.name.upper().startswith(('COPYING','LICENSE','README','NOTICE')))
-   elif name=='zlib':keep=('/' not in rel and (p.suffix.lower() in ('.c','.h','.cmakein','.in','.txt','.3','.md') or p.name in ('CMakeLists.txt','ChangeLog','FAQ','README','LICENSE'))) or (rel.startswith('test/') and p.suffix.lower()=='.c')
+   elif name=='zlib':
+    # The pinned upstream CMake unconditionally enumerates the Windows
+    # version-resource script on non-MinGW (even for Linux generation).
+    # Its UNIX shared-library link also needs the upstream version script.
+    # Select only these two exact source text paths, not a broad platform tree.
+    keep=rel in ('win32/zlib1.rc','zlib.map') or ('/' not in rel and (p.suffix.lower() in ('.c','.h','.cmakein','.in','.txt','.3','.md') or p.name in ('CMakeLists.txt','ChangeLog','FAQ','README','LICENSE'))) or (rel.startswith('test/') and p.suffix.lower()=='.c')
    else:keep=True # libchdr already exact selected text, never fetch media.
    if not keep:continue
    b=t.extractfile(m).read();assert b'\0' not in b,rel
    selected[rel]=hashlib.sha256(b).hexdigest()
    dest=root/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(b)
+ if name in ('zlib','libchdr'):
+  prefix='' if name=='zlib' else 'deps/zlib-1.2.11/'
+  assert all(prefix+p in selected for p in ('win32/zlib1.rc','zlib.map')), 'missing pinned zlib CMake/link source text'
  if name=='libchdr':
   manifest=json.loads((pkg/'libchdr-selected-source-manifest.json').read_text())
   assert selected=={x['path']:x['sha256'] for x in manifest['files']}

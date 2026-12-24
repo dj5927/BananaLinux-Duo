@@ -909,6 +909,7 @@
   "yabause/src/vidshared.h": "caafec07a63ba78335c22303a58cf89a073e605da66c47655169fb817282632e",
   "yabause/src/vidsoft.c": "8ebbf51ef23271313a39f989629382e5d983a6c1a23bd34cff7e2f6c8f927769",
   "yabause/src/vidsoft.h": "ec8a1764e14d4321b19401704d57d27fac4ff5fb85d07e83b4f8135328f7bbbe",
+  "yabause/src/vulkan/VIDVulkanCInterface.h": "392fbe5c5a59d3f89b15c9312e6e933b2679b7305703e2090353abe6935510f9",
   "yabause/src/webinterface/CMakeLists.txt": "772e7c38a6f8c0453741b8250da85cc8f5fa72f11c4fa9bd72fe28282d48fbfe",
   "yabause/src/webinterface/include/CivetServer.h": "682bb6870e61807c4bd5b41fa4d2ac07acc5225ef811c119b75e259a9cc08b86",
   "yabause/src/webinterface/include/civetweb.h": "43afd2121ac1ef084239eaced69d1771431b8c7f3f6ab3e840530f8f63d89190",

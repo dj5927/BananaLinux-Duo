@@ -437,7 +437,7 @@ namespace banana::nds
 
 	// ---- the loop ----
 
-	void runWhileGame(Overlay& ov, OverlayPage& page, pid_t pid, int& status, const std::function<void(double)>& idle)
+	void runWhileGame(Overlay& ov, OverlayPage& page, pid_t pid, int& status, const std::function<void(double)>& idle, double* reapedAtMs)
 	{
 		// (BANANA_NDS_PERFLOG=<file>: a line per loop turn that did any work, for the companion's speed checks: the time
 		// (CLOCK_MONOTONIC ms), then the stages' times in us: idle (the Session), touches (count, the newest one's age in ms), tick,
@@ -460,7 +460,8 @@ namespace banana::nds
 		for (;;)
 		{
 			const pid_t w = waitpid(pid, &status, WNOHANG);
-			if (w == pid || (w < 0 && errno != EINTR)) break;
+            if (w == pid) { if (reapedAtMs) *reapedAtMs=monoMs(); break; }
+			if (w < 0 && errno != EINTR) break;
 			const double now = monoMs();
 			if (idle) idle(now);
 			const double tIdle = monoMs();

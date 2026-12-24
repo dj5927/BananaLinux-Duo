@@ -3600,11 +3600,15 @@ int main(int argc, char** argv)
 	bool wasIndependent = false, drawnDuoPartial = false, duoFreshPending = false;
 	unsigned drawnComposeUs = 0;
 	double duoQuitRequestedAt = -1, duoWakeSignalAt = -1;
+    double duoActualReapAt=-1, duoReturnTraceAt=-1;
 	auto freshDuoRendered = [&]() {
 		const uint32_t* screens[2] = {be.pixels(0),be.pixels(1)};
+        if (duoReturnTraceAt>=0)
+            disp.armDuoFirstPresent(DuoFirstPresentTrace::Kind::gameReturn,duoReturnTraceAt);
 		if (!disp.presentFreshDuo(screens)) return false;
 		be.takeDamage(0); be.takeDamage(1);
 		duoFreshPending = false;
+        duoReturnTraceAt=-1;
 		logf("duo-latency event=return-fresh-modesets clock_ms=%.0f source=ioctl",nowMs());
 		return true;
 	};
@@ -4208,7 +4212,7 @@ int main(int argc, char** argv)
 		for (;;)
 		{
 			pid_t w = waitpid(pid, &status, WNOHANG);
-			if (w == pid) { reaped = true; break; }
+			if (w == pid) { reaped = true; if (duoDisplayTrace) duoActualReapAt=nowMs(); break; }
 			if (w < 0 && errno != EINTR) break;
 			double t = nowMs();
             if(liteEasyRpg && easyRpgAckPending) {
@@ -4746,6 +4750,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
 	{
 		duoQuitRequestedAt = -1;
+        duoActualReapAt=duoReturnTraceAt=-1;
+        disp.cancelDuoFirstPresent(); // never carry a menu wake receipt into guest-owned display
         const auto launchBoard=banana::detectBoard();
         if (sm7750caps::board(launchBoard) || launchBoard=="duo" || launchBoard=="duolite-plus") {
             std::lock_guard<std::mutex> l(worker.uiLock);
@@ -5464,7 +5470,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                 };
                 for(;;) {
                     pid_t w=waitpid(pid,&status,WNOHANG);
-                    if(w==pid){reaped=true;break;}
+                    if(w==pid){reaped=true;if(duoDisplayTrace)duoActualReapAt=nowMs();break;}
                     if(w<0&&errno!=EINTR)break;
                     const int state=awake();
                     if(state<0&&!failed){dualGbads.revoke();failed=true;}
@@ -5484,7 +5490,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                         dualGbads.revoke();failed=true;
                         // No device force-kill: wait for native save/exit.
                         pid_t done;do{done=waitpid(pid,&status,0);}while(done<0&&errno==EINTR);
-                        reaped=done==pid;break;
+                        reaped=done==pid;if(reaped&&duoDisplayTrace)duoActualReapAt=nowMs();break;
                     }
                     if(childFd>=0&&(f[childAt].revents&POLLIN))continue;
                     if(f[0].revents&POLLIN)disp.handleEvents();
@@ -5543,7 +5549,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 						d.seenNotices = sn.seen;
 						ndsPages->setData(d);
 					}
-				});
+				},duoDisplayTrace ? &duoActualReapAt : nullptr);
 				ndsSession.reset();	// (stopped before CompLink closes)
 				logf("nds companion: %llu pictures sent (%.0f KB)", (unsigned long long)ndsOverlay.framesSent, ndsOverlay.bytesSent / 1024.0);
 			}
@@ -5551,13 +5557,17 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				pid_t whose;
 				do { whose=waitpid(pid,&status,0); } while (whose<0 && errno==EINTR);
 				reaped = whose==pid;
+                if (reaped && duoDisplayTrace) duoActualReapAt=nowMs();
 			}
 			unlink("/run/banana/game.pid");
 			if (sd.id == "mkxp") unlink(("/run/banana/mkxp-quit-"+std::to_string(pid)).c_str());
 			if (mkxpTextWrite>=0) { ::close(mkxpTextWrite); mkxpTextWrite=-1; }
 			if (nativeEasy) unlink(("/run/banana/mkxp-status-"+std::to_string(pid)).c_str());
 		}
+        const double cleanupStart=duoDisplayTrace ? nowMs() : 0;
+        duoReturnTraceAt=duoActualReapAt;
 		nas::pauseRunner(fetchPaths, false);
+        const double nasDone=duoDisplayTrace ? nowMs() : 0;
 		if (ndsPage)
 		{
 			*ndsStop = true;
@@ -5572,9 +5582,12 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			logf("menu-audio event=guest-reaped");
 			sound.prime(); // overlap display return and UI reconstruction
 		}
-		if (duoUiPacing)
-			logf("duo-latency event=guest-exited clock_ms=%.0f quit_to_exit_ms=%.0f reaped=%d",
-			     ended,duoQuitRequestedAt>=0 ? ended-duoQuitRequestedAt : -1.,int(reaped));
+		if (duoUiPacing) {
+            const double exitAt=duoActualReapAt>=0 ? duoActualReapAt : ended;
+			logf("duo-latency event=guest-exited clock_ms=%.0f quit_to_exit_ms=%.0f reaped=%d reap_witness=%d cleanup_done_ms=%.0f",
+			     exitAt,duoQuitRequestedAt>=0 ? exitAt-duoQuitRequestedAt : -1.,int(reaped||duoActualReapAt>=0),
+                 int(duoActualReapAt>=0),ended);
+        }
 		if (panel || nativePort || nativeEasy)
 		{
 			{
@@ -5611,22 +5624,26 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             disp.close(disp.flipPending());
         }
         if(nativeNds) disp.close(); // child exited; revoke before fresh UI reopen
+        const double ownersDone=duoDisplayTrace ? nowMs() : 0;
 		const double away1 = awayNow();
 		long secs = playSeconds(start, nowMs(), away0, away1);
 		logf("game ended after %ld s (status %d), not counting %.0f s away (the lid shut, asleep)", secs, status, away1 > away0 ? away1 - away0 : 0.0);
 		// what the launcher said: into the menu's log, as it always was, and the file stays until the next game replaces it
 		std::string said;
+        const double logBegin=duoDisplayTrace ? nowMs() : 0;
 		if (gameLogFd >= 0) { ::close(gameLogFd); gameLogFd = -1; }
 		{
 			std::ifstream f(gameLog);
 			std::string ln;
 			while (std::getline(f, ln) && said.size() < 16384) said += ln + "\n";
 		}
+        const double logReadDone=duoDisplayTrace ? nowMs() : 0;
 		if (!said.empty())
 		{
 			fprintf(stderr, "banana-ui: what %s's launcher said:\n%s", sd.id.c_str(), said.c_str());
 			fflush(stderr);
 		}
+        const double logPrintDone=duoDisplayTrace ? nowMs() : 0;
 		// A game that ended at once without playing: say so on screen, with the launcher's own words. The menu came back
 		// with nothing at all before (a launcher that could not start, a missing one, an emulator that refused).
 		if (pid > 0 && secs < 3 && (WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) != 0)))
@@ -5671,6 +5688,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			}
 		}
 		recordEvent("game", "ended after %ld s (status %d)", secs, status);
+        const double openBegin=duoDisplayTrace ? nowMs() : 0;
 		int openTries = 0;
 		if (duoUiPacing) {
 			duoFreshPending = true;
@@ -5703,12 +5721,15 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			sound.prime(); // overlap setup with the menu's return animation
 		}
 		bottomIdle.setOwned(false, nowMs());	// the game session is over: the menu keeps the bottom screen awake
+        const double statsLockBegin=duoDisplayTrace ? nowMs() : 0;
 		std::lock_guard<std::mutex> l(worker.uiLock);
+        const double statsBegin=duoDisplayTrace ? nowMs() : 0;
 		if (!pspTool) {
 			int achA = -1, achB = 0;
 			std::ifstream(PROGRESS) >> achA >> achB;
 			recordPlay(lib, o.data, game, secs, achA, achB);	// (a start that failed straight away isn't a play)
 		}
+        const double statsDone=duoDisplayTrace ? nowMs() : 0;
 		ui->dataChanged();
 		if (!pspTool) backFromGame(lib, *ui, game);
 		if (duoUiPacing && disp.isOpen()) {
@@ -5720,14 +5741,18 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			be.invalidate();
 			const double ready = nowMs();
 			if (keepDuoDisplay) {
+                if (duoReturnTraceAt>=0)
+                    disp.armDuoFirstPresent(DuoFirstPresentTrace::Kind::gameReturn,duoReturnTraceAt);
                 logf("duo-latency event=return-raster-ready clock_ms=%.0f compose_ms=%.2f precompose_ms=%.2f",ready,ready-composeStart,composeStart-ended);
 				showFrame(disp,be,-1);
 				if (disp.finishOriginalReturn()) {
 					duoFreshPending = false;
+                    duoReturnTraceAt=-1;
 					logf("duo-latency event=return-fresh-pageflips clock_ms=%.0f source=drm-event compose_ms=%.2f",
 					     nowMs(),ready-composeStart);
                 } else if (disp.finishDuoUpperModeset()) {
                     duoFreshPending=false;
+                    duoReturnTraceAt=-1;
                     logf("duo-latency event=return-fresh-upper-modeset clock_ms=%.0f source=ioctl+drm-event compose_ms=%.2f",
                          nowMs(),ready-composeStart);
                 } else {
@@ -5746,6 +5771,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				dispRetryAt=nowMs()+100;
 			}
 		} else if (!duoUiPacing && disp.isOpen()) irisFromGame(disp, be, *ui);
+        if (duoDisplayTrace)
+            logf("duo-latency event=return-phases reap_to_cleanup_ms=%.2f nas_ms=%.2f nds_ms=%.2f owner_cleanup_ms=%.2f log_read_ms=%.2f log_print_ms=%.2f display_open_ms=%.2f stats_lock_ms=%.2f stats_sync_ms=%.2f return_present_path_completed=%d",
+                 duoActualReapAt>=0 ? cleanupStart-duoActualReapAt : -1.,nasDone-cleanupStart,ended-nasDone,
+                 ownersDone-ended,logReadDone-logBegin,logPrintDone-logReadDone,opened-openBegin,
+                 statsBegin-statsLockBegin,statsDone-statsBegin,int(!duoFreshPending && disp.isOpen()));
 		if (!forceStorm && stormIrqs >= 0 && disp.isOpen())
 		{
 			long long c = Display::vopIrqCount();
@@ -6332,6 +6362,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 					{
 						if (!quit && duoUiPacing) {
                             duoWakeSignalAt=nowMs();
+                            if (duoDisplayTrace)
+                                disp.armDuoFirstPresent(DuoFirstPresentTrace::Kind::resume,duoWakeSignalAt);
                             logf("duo-latency event=resume-ui-signal clock_ms=%.0f",duoWakeSignalAt);
                         }
                         if (!quit && duoMenuAudio && disp.isOpen()) { logf("menu-audio event=suspend-resume"); sound.prime(); }

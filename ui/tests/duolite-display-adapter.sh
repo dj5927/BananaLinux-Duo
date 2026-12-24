@@ -6,7 +6,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/banana-display.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 CXX=${CXX:-c++}
 PC=${PKG_CONFIG:-pkg-config}
-for test in scanout-test plane-selection-test home-independent-scheduler-test home-frame-pacer-test duo-display-trace-test; do
+for test in scanout-test plane-selection-test home-independent-scheduler-test home-frame-pacer-test duo-display-trace-test duo-first-present-trace-test; do
     "$CXX" -std=c++17 -O2 -Isrc "tests/$test.cpp" -o "$out/$test"
     "$out/$test"
 done

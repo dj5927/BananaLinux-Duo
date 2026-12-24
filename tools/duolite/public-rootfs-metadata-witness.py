@@ -135,6 +135,86 @@ SA_COMBINED_NEW_PACKAGES={
     'bananads','duo-easyrpg-liblcf','duo-easyrpg-player','fluidsynth','fmt',
     'harfbuzz','host-icu','icu','inih','opus','pixman',
 }
+# Exact canonical GNU HTTPS, legal-only combined lane. The actual hosted
+# autoconf mirror redirect failed TLS SAN verification. Six exact direct
+# endpoints were independently witnessed in the SuperDraStic lane and
+# the five additional combined graph endpoints independently fetched
+# direct 200 with pinned SHA256 and byte size. No redirects or TLS bypass.
+SA_COMBINED_GNU_HTTPS = {
+    'autoconf-archive/autoconf-archive-2023.02.20.tar.xz':('https+https://ftpmirror.gnu.org/autoconf-archive', 'https://ftp.gnu.org/gnu/autoconf-archive/autoconf-archive-2023.02.20.tar.xz', 678184, '71d4048479ae28f1f5794619c3d72df9c01df49b1c628ef85fde37596dc31a33'),
+    'autoconf/autoconf-2.72.tar.xz':('https+https://ftpmirror.gnu.org/autoconf', 'https://ftp.gnu.org/gnu/autoconf/autoconf-2.72.tar.xz', 1389680, 'ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a'),
+    'automake/automake-1.16.5.tar.xz':('https+https://ftpmirror.gnu.org/automake', 'https://ftp.gnu.org/gnu/automake/automake-1.16.5.tar.xz', 1601740, 'f01d58cd6d9d77fbdca9eb4bbd5ead1988228fdb73d6f7a201f5f8d6b118b469'),
+    'bash/bash-5.2.37.tar.gz':('https+https://ftpmirror.gnu.org/bash', 'https://ftp.gnu.org/gnu/bash/bash-5.2.37.tar.gz', 11128314, '9599b22ecd1d5787ad7d3b7bf0c59f312b3396d1e281175dd1f8a4014da621ff'),
+    'bison/bison-3.8.2.tar.xz':('https+https://ftpmirror.gnu.org/bison', 'https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz', 2817324, '9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2'),
+    'gawk/gawk-5.3.2.tar.xz':('https+https://ftpmirror.gnu.org/gawk', 'https://ftp.gnu.org/gnu/gawk/gawk-5.3.2.tar.xz', 3749260, 'f8c3486509de705192138b00ef2c00bbbdd0e84c30d5c07d23fc73a9dc4cc9cc'),
+    'gettext-tiny/gettext-0.22.4.tar.xz':('https://ftpmirror.gnu.org/gettext', 'https://ftp.gnu.org/gnu/gettext/gettext-0.22.4.tar.xz', 10255384, '29217f1816ee2e777fa9a01f9956a14139c0c23cc1b20368f06b2888e8a34116'),
+    'gperf/gperf-3.3.tar.gz':('https+https://ftpmirror.gnu.org/gperf', 'https://ftp.gnu.org/gnu/gperf/gperf-3.3.tar.gz', 1831294, 'fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8'),
+    'libtool/libtool-2.4.6.tar.xz':('https+https://ftpmirror.gnu.org/libtool', 'https://ftp.gnu.org/gnu/libtool/libtool-2.4.6.tar.xz', 973080, '7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f'),
+    'm4/m4-1.4.21.tar.xz':('https+https://ftpmirror.gnu.org/m4', 'https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz', 2080016, 'f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66'),
+    'readline/readline-8.3.tar.gz':('https+https://ftpmirror.gnu.org/readline', 'https://ftp.gnu.org/gnu/readline/readline-8.3.tar.gz', 3419642, 'fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc'),
+}
+def combined_https_plan(work):
+    info=verify_source(work);combined_config(work)
+    p=json.loads(g['safe_file'](work,'witness-graph.json').read_text())
+    receipt=json.loads(g['safe_file'](work,'legal-witness-plan.json').read_text())
+    need(len(p)==201 and digest(canon(p))==SA_COMBINED_GRAPH_SHA256 and
+         receipt.get('source')==info and receipt.get('graph_sha256')==SA_COMBINED_GRAPH_SHA256 and
+         receipt.get('scope')=='source-only legal observation; no rights or build approval',
+         'combined GNU transport is not exact reviewed legal graph')
+    observed={};downloads={}
+    for v in p.values():
+        for x in v['downloads']:
+            if x['sha256'] is None:continue
+            key=v['dl_dir']+'/'+x['source']
+            need(g['path_ok'](key) and key.count('/')==1,'unsafe combined archive path')
+            need(downloads.get(key,x['sha256'])==x['sha256'],'conflicting combined archive')
+            downloads[key]=x['sha256']
+            if any(u.startswith(('https+https://ftpmirror.gnu.org/','https://ftpmirror.gnu.org/')) for u in x['uris']):
+                need(len(x['uris'])==1 and key in SA_COMBINED_GNU_HTTPS,'unreviewed GNU mirror archive '+key)
+                row=(x['uris'][0],x['sha256'])
+                need(observed.get(key,row)==row,'conflicting GNU mirror source '+key)
+                observed[key]=row
+    need(len(downloads)==168 and receipt.get('archives')==downloads and
+         observed=={k:(v[0],v[3]) for k,v in SA_COMBINED_GNU_HTTPS.items()},
+         'combined canonical GNU transport source set differs')
+    need(receipt.get('new_package_notices')==combined_notice_plan(work,p),'combined source notice plan changed')
+    return SA_COMBINED_GNU_HTTPS
+def combined_https_rows(expected):
+    return [{'key':key,'declared_uri':declared,'https_url':url,'effective_url':url,
+             'sha256':sha,'bytes':size,'http_status':200}
+            for key,(declared,url,size,sha) in sorted(expected.items())]
+def combined_https_seed(work):
+    work=Path(work).resolve(strict=True)
+    expected=combined_https_plan(work)
+    dl=work/'dl';audit=work/'combined-gnu-https-transport.json'
+    need(dl.is_dir() and dl.resolve(strict=True)==dl and not dl.is_symlink() and not any(dl.iterdir()) and
+         not os.path.lexists(audit),'combined HTTPS seed requires cold download directory')
+    for row in combined_https_rows(expected):
+        key=row['key'];url=row['https_url'];size=row['bytes'];sha=row['sha256']
+        target=dl/key;target.parent.mkdir(mode=0o700)
+        part=target.parent/'.verified-https.part'
+        need(not os.path.lexists(target) and not os.path.lexists(part),'unexpected combined GNU destination')
+        # Direct 200 only: curl must not follow any redirect.
+        raw=subprocess.run(['curl','--fail','--silent','--show-error','--proto','=https','--proto-redir','=https',
+            '--connect-timeout','10','--max-time','120','--max-filesize',str(size),'--retry','2',
+            '--output',str(part),'--write-out','%{http_code}\n%{url_effective}\n%{size_download}\n%{redirect_url}\n',url],
+            check=True,text=True,stdout=subprocess.PIPE,timeout=380).stdout
+        need(raw==f'200\n{url}\n{size}\n\n','combined GNU HTTPS endpoint/size changed '+key)
+        f=g['safe_file'](target.parent,part.name)
+        need(f.stat().st_size==size and g['file_digest'](f)==sha,'combined GNU HTTPS bytes changed '+key)
+        os.link(f,target);f.unlink()
+        print('SA_COMBINED_GNU_HTTPS '+canon(row).decode(),flush=True)
+    with audit.open('xb') as f:f.write(canon({'scope':'combined legal-only official HTTPS transport',
+        'graph_sha256':SA_COMBINED_GRAPH_SHA256,'transports':combined_https_rows(expected)}))
+def combined_https_verify(work):
+    expected=combined_https_plan(work)
+    rows=combined_https_rows(expected)
+    audit=json.loads(g['safe_file'](work,'combined-gnu-https-transport.json').read_text())
+    need(audit=={'scope':'combined legal-only official HTTPS transport',
+        'graph_sha256':SA_COMBINED_GRAPH_SHA256,'transports':rows},'combined GNU HTTPS receipt differs')
+    for row in rows:
+        f=g['safe_file'](work/'dl',row['key'])
+        need(f.stat().st_size==row['bytes'] and g['file_digest'](f)==row['sha256'],'combined GNU seeded archive changed '+row['key'])
 def combined_notice_plan(work,plan):
     # Prior per-engine exact source rights are reused only to compare pinned
     # archive/version/license and notice bytes, not to confer distribution.
@@ -213,6 +293,7 @@ def check_legal_downloads(work,combined=False):
     for name,h in sorted(expected.items()):
         p=g['safe_file'](work/'dl',name);need(g['file_digest'](p)==h,'legal witness downloaded archive SHA mismatch '+name)
         print('LEGAL_WITNESS_ARCHIVE '+canon({'key':name,'sha256':h,'bytes':p.stat().st_size}).decode())
+    if combined:combined_https_verify(work)
     print('LEGAL_WITNESS_DOWNLOADS '+canon({'count':len(expected),'sha256':digest(canon(expected))}).decode())
 def legal_report(work,rc,combined=False):
     import csv
@@ -264,6 +345,7 @@ if __name__=='__main__':
         elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-graph':
             combined_config(sys.argv[2]);observe(sys.argv[2],combined=True)
         elif len(sys.argv)==4 and sys.argv[1]=='sa-combined-legal-plan':legal_plan(sys.argv[2],sys.argv[3],combined=True)
+        elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-https-seed':combined_https_seed(sys.argv[2])
         elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-legal-downloads':check_legal_downloads(sys.argv[2],combined=True)
         elif len(sys.argv)==4 and sys.argv[1]=='sa-combined-legal-report':legal_report(sys.argv[2],sys.argv[3],combined=True)
         else:raise ValueError('expected metadata-only stage or graph')

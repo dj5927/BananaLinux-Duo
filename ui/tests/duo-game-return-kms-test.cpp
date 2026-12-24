@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cassert>
 #include <cerrno>
 #include <cstdlib>
@@ -94,13 +95,19 @@ int main()
     // Rest of old return test expects initial bank 0 as front.
     d.p[1].front=0;bottomFb=d.p[1].buf[0].fb;
     assert(d.beginDuoGameReturn() && d.leased==-1 && fbSet.empty());
+    auto arm=[&] {
+        const auto stamp=std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        d.firstPresentTrace.arm(DuoFirstPresentTrace::Kind::gameReturn,stamp,stamp,false);
+    };
+    arm();
     assert(d.present(src,fresh) && pending.size()==2 && fbSet.empty());
     assert(*reinterpret_cast<const uint32_t*>(d.p[0].buf[1].map)==top[0]);
     assert(*reinterpret_cast<const uint32_t*>(d.p[1].buf[1].map)==bot[0]);
     const auto u=pending[0], l=pending[1];
     emit(d,{l.crtc,u.fb,u.data}); assert(!d.finishOriginalReturn()); // wrong CRTC
-    emit(d,l); assert(!d.finishOriginalReturn()); // one panel isn't success
-    emit(d,u); assert(d.finishOriginalReturn() && !d.flipPending());
+    emit(d,l); assert(!d.finishOriginalReturn() && d.firstPresentTrace.active()); // one panel isn't success
+    emit(d,u); assert(d.finishOriginalReturn() && !d.flipPending() && !d.firstPresentTrace.active());
     pending.clear();
 
     // A refused upper flip cannot let a fallback modeset jump an in-flight lower.
@@ -115,7 +122,8 @@ int main()
     d.resetOriginalReturn(); // simulate new fd after drained close/open
     failFlip=0;
     top[0]=0xff125566u; bot[0]=0xff226644u;
-    assert(d.presentFreshDuo(src) && fbSet.size()==2 && pending.empty());
+    arm();
+    assert(d.presentFreshDuo(src) && fbSet.size()==2 && pending.empty() && !d.firstPresentTrace.active());
     assert(fbSet[0]==d.p[1].buf[d.p[1].front].fb && fbSet[1]==d.p[0].buf[d.p[0].front].fb);
     assert(*reinterpret_cast<const uint32_t*>(d.p[1].buf[d.p[1].front].map)==bot[0]);
     // Only exact fresh lower event plus a missing upper FB permits
@@ -124,6 +132,7 @@ int main()
     d.leased=0; d.singleLessee=91; bottomFb=d.p[1].buf[d.p[1].front].fb; upperFb=0;
     assert(d.beginDuoGameReturn());
     failFlip=11; flipErr=EINVAL;
+    arm();
     assert(d.present(src,fresh) && pending.size()==1);
     assert(!d.finishDuoUpperModeset() && fbSet.empty());
     emit(d,pending[0]); pending.clear();
@@ -133,7 +142,7 @@ int main()
     upperFb=9999;
     assert(!d.finishDuoUpperModeset() && fbSet.empty());
     upperFb=0;
-    assert(d.finishDuoUpperModeset() && fbSet.size()==1 && bottomFb==savedLower);
+    assert(d.finishDuoUpperModeset() && fbSet.size()==1 && bottomFb==savedLower && !d.firstPresentTrace.active());
     assert(fbSet[0]==d.p[0].buf[d.p[0].front].fb);
     failFlip=0; failSet=11;
     assert(!d.presentFreshDuo(src) && !d.frameSubmitted());

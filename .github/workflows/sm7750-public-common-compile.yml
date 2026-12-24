@@ -66,8 +66,17 @@ jobs:
           clean() { env -i "${clean_env[@]}" "$@"; }
           uid=$(id -u); gid=$(id -g); oldns=$(readlink /proc/self/ns/net)
           offline() {
+            # GNU Make 4.3 on Ubuntu Noble can exhaust the default 8MiB stack
+            # resolving this exact common package graph (observed SIGSEGV).
+            # Raise only the unprivileged, network-isolated child soft limit.
             sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
-              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" /bin/bash -ec '
+                ulimit -S -c 0
+                ulimit -S -s 65536
+                [[ $(ulimit -S -s) == 65536 ]]
+                printf "SM_COMMON_OFFLINE_STACK_KIB=%s\n" "$(ulimit -S -s)"
+                exec "$@"
+              ' _ "$@"
           }
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE= BR2_CMAKE_CANDIDATES=)

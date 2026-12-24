@@ -131,5 +131,5 @@ namespace banana::nds
 	// the companion's loop while a DS game runs (instead of a plain waitpid): touches to the page, the page drawn and
 	// sent while open (at most 60 times a second), the icon's badge. Returns when the game
 	// ends, status as waitpid's. idle: called each turn (the memory reads' pump: CompLink), may be empty
-	void runWhileGame(Overlay& ov, OverlayPage& page, pid_t pid, int& status, const std::function<void(double)>& idle = {});
+	void runWhileGame(Overlay& ov, OverlayPage& page, pid_t pid, int& status, const std::function<void(double)>& idle = {}, double* reapedAtMs = nullptr);
 }

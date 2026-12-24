@@ -216,6 +216,9 @@ jobs:
           grep -Fx BR2_DOWNLOAD_FORCE_CHECK_HASHES=y "$out/.config" || { echo 'REFUSED: generated public Kconfig did not force hashes' >&2; exit 1; }
           clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" "${phase}legal-plan" "$work" "$GITHUB_SHA"
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
+          if [[ "$WITNESS_INTENT" == five-sa-legal-witness ]]; then
+            clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" sa-combined-https-seed "$work"
+          fi
           clean make "${make_args[@]}" source
           clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" "${phase}legal-downloads" "$work"
           offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2" && test "$(grep -c : /proc/net/dev)" = 1 && grep -q "lo:" /proc/net/dev' _ "$uid" "$oldns"

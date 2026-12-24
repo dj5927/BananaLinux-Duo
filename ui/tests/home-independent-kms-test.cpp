@@ -1,3 +1,4 @@
+#include <chrono>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -147,7 +148,18 @@ int main() {
     d.homeDisabled=false;assert(d.presentHome(screens,all,true));
     using O=HomeFramePacer::Outcome;
     assert(d.homePresentOutcome()==O::queued);
+    // Arm while the old frame is still queued: stale completions cannot
+    // complete the post-resume receipt, even though ownership drains.
+    d.duoTrace.enabled=true;
+    const auto origin=std::chrono::steady_clock::now().time_since_epoch();
+    const uint64_t stamp=std::chrono::duration_cast<std::chrono::microseconds>(origin).count();
+    d.firstPresentTrace.arm(DuoFirstPresentTrace::Kind::resume,stamp,stamp,false);
     emit(d,1);emit(d,0);
+    assert(d.firstPresentTrace.active());
+    assert(d.presentHome(screens,all,true));
+    emit(d,1); assert(d.firstPresentTrace.active());
+    emit(d,0); assert(!d.firstPresentTrace.active());
+    d.duoTrace.enabled=false;
     Damage onlyUpper[]={{0,0,1,1},{}};
     assert(d.presentHome(screens,onlyUpper,true));
     top[0]=123;

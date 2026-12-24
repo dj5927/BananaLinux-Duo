@@ -8,6 +8,7 @@
 #include "home_flip_scheduler.h"
 #include "home_frame_pacer.h"
 #include "duo-display-trace.h"
+#include "duo-first-present-trace.h"
 
 namespace banana
 {
@@ -63,6 +64,8 @@ namespace banana
         bool presentHome(const uint32_t* const screens[2], const Damage dmg[2], bool partial);
         HomeFramePacer::Outcome homePresentOutcome() const { return homeOutcome; }
         void rearmDuoDisplayTrace() { duoTrace.rearmInteraction(); }
+        void armDuoFirstPresent(DuoFirstPresentTrace::Kind kind, double originMs);
+        void cancelDuoFirstPresent() { firstPresentTrace.reset(); }
         bool leaveHome(bool wait);
         void enableDuoDisplayTrace(bool enabled) { duoTrace.enabled = enabled; }
         void traceDuoDisplayView(DuoDisplayTrace::View view, unsigned composeUs=0) {
@@ -127,6 +130,10 @@ namespace banana
 	private:
         bool homeActive = false, homeDisabled = false;
         DuoDisplayTrace duoTrace;
+        DuoFirstPresentTrace firstPresentTrace;
+        void traceFirstAccepted(unsigned lane,uint64_t cookie);
+        void traceFirstAck(unsigned lane,uint64_t cookie,unsigned sec,unsigned usec,unsigned sequence);
+        void traceFirstModeset(unsigned lane);
         bool reportedMissingTraceCrtc = false;
         void traceDuoDisplayComplete(unsigned lane, unsigned sec, unsigned usec, unsigned sequence);
         HomeFlipScheduler<Damage> homeFlip{false};

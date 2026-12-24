@@ -693,6 +693,50 @@ namespace banana
         return true;
     }
 
+    static uint64_t presentMonoUs()
+    {
+        timespec t{};
+        if (clock_gettime(CLOCK_MONOTONIC,&t)!=0) return 0;
+        return uint64_t(t.tv_sec)*1000000+uint64_t(t.tv_nsec)/1000;
+    }
+    void Display::armDuoFirstPresent(DuoFirstPresentTrace::Kind kind,double originMs)
+    {
+        if (!duoTrace.enabled || !duoLiteGeometry() || fd<0 || originMs<=0) return;
+        uint64_t cap=0;
+        const bool monotonic=drmGetCap(fd,DRM_CAP_TIMESTAMP_MONOTONIC,&cap)==0 && cap==1;
+        firstPresentTrace.arm(kind,uint64_t(originMs*1000.),presentMonoUs(),monotonic);
+    }
+    static void reportFirstPresent(const DuoFirstPresentTrace::Receipt& r,unsigned sequence)
+    {
+        const char* kind=r.kind==DuoFirstPresentTrace::Kind::resume ? "resume" : "return";
+        displayLog("duo-latency event=%s-first-present panel=%s source=%s origin_mono_us=%" PRIu64
+                   " accepted_mono_us=%" PRIu64 " dispatch_mono_us=%" PRIu64 " seq=%u drm_us=%" PRIu64
+                   " drm_monotonic=%d since_origin_ms=%.3f drm_since_origin_ms=%.3f callback_age_ms=%.3f",
+                   kind,r.lane ? "bottom" : "top",r.event ? "drm-event" : "ioctl-accepted-only",
+                   r.originUs,r.submitUs,r.dispatchUs,sequence,r.drmUs,int(r.drmMonotonic),
+                   double(r.dispatchUs-r.originUs)/1000.,
+                   r.drmMonotonic ? double(r.drmUs-r.originUs)/1000. : -1.,
+                   r.drmMonotonic ? double(r.dispatchUs-r.drmUs)/1000. : -1.);
+    }
+    void Display::traceFirstAccepted(unsigned lane,uint64_t cookie)
+    {
+        if (firstPresentTrace.active()) firstPresentTrace.submitted(lane,cookie,presentMonoUs());
+    }
+    void Display::traceFirstAck(unsigned lane,uint64_t cookie,unsigned sec,unsigned usec,unsigned sequence)
+    {
+        if (!firstPresentTrace.active()) return;
+        DuoFirstPresentTrace::Receipt r;
+        const uint64_t stamp=usec<1000000 ? uint64_t(sec)*1000000+usec : 0;
+        if (firstPresentTrace.acknowledged(lane,cookie,stamp,presentMonoUs(),r))
+            reportFirstPresent(r,sequence);
+    }
+    void Display::traceFirstModeset(unsigned lane)
+    {
+        if (!firstPresentTrace.active()) return;
+        DuoFirstPresentTrace::Receipt r;
+        if (firstPresentTrace.modesetAccepted(lane,presentMonoUs(),r)) reportFirstPresent(r,0);
+    }
+
     bool Display::presentFreshDuo(const uint32_t* const screens[2])
     {
         if (!duoLiteGeometry() || leased >= 0 || duoLeased || menuOwnsLeased ||
@@ -714,6 +758,7 @@ namespace banana
                 lane.missed[lane.front] = Damage{0,0,canvasW[s],H};
                 lane.missed[back] = Damage{};
                 lane.front = back;
+                traceFirstModeset(s);
             }
         }
         submitted = all;
@@ -826,6 +871,7 @@ namespace banana
             return false;
         }
         p[0].front=back;
+        traceFirstModeset(0);
         p[0].missed[back]=Damage{};
         p[0].transformedValid[back]=softScreen!=0;
         p[0].missed[back^1]=Damage{0,0,canvasW[0],H};
@@ -848,6 +894,7 @@ namespace banana
 	void Display::close(bool revokeBeforeFree)
 	{
 		duoTrace.reset();
+        firstPresentTrace.reset();
 		rpgMenuClose();
 		if (fd < 0) return;
         const bool drained = !revokeBeforeFree && leaveHome(true);
@@ -1004,6 +1051,7 @@ namespace banana
             int rc=drmModePageFlip(fd,p[q.panel].crtc,p[q.panel].buf[q.back].fb,
                                    DRM_MODE_PAGE_FLIP_EVENT,reinterpret_cast<void*>(static_cast<uintptr_t>(q.ticket)));
             if (!rc) {
+                traceFirstAccepted(q.panel,q.ticket);
                 duoTrace.submit(q.panel, copyUs, measure ? workUs(copyEnd,TraceClock::now()) : 0,
                     measure ? damagePixels(q.damage) : 0);
                 submitted=true;
@@ -1063,6 +1111,7 @@ namespace banana
             const int flipRc=drmModePageFlip(fd, p[s].crtc, bf.fb, DRM_MODE_PAGE_FLIP_EVENT, cookie);
             if (flipRc == 0)
 			{
+                traceFirstAccepted(s,reinterpret_cast<uintptr_t>(cookie));
 				duoTrace.submit(s, measure ? workUs(copyStart,copyEnd) : 0,
 					measure ? workUs(copyEnd,TraceClock::now()) : 0, measure ? damagePixels(d) : 0);
 				pending++;
@@ -1098,6 +1147,7 @@ namespace banana
 				if (!setCrtc(s, bf.fb, "flip fallback")) failedSets++;
 				else {
                     submitted = true;
+                    traceFirstModeset(s);
                     if (original) isolatedOriginalPresented = true;
                 }
 				pn.front = back;
@@ -1141,9 +1191,16 @@ namespace banana
                 if (owner->duoTrace.enabled && data == &owner->pending) {
                     if (crtc) {
                         for (unsigned s = 0; s < 2; ++s) {
-                            if (crtc == owner->p[s].crtc) owner->traceDuoDisplayComplete(s, sec, usec, sequence);
+                            if (crtc == owner->p[s].crtc) {
+                                owner->traceFirstAck(s,reinterpret_cast<uintptr_t>(data),sec,usec,sequence);
+                                owner->traceDuoDisplayComplete(s, sec, usec, sequence);
+                            }
                         }
                     } else {
+                        if (owner->firstPresentTrace.active()) {
+                            owner->firstPresentTrace.reset();
+                            displayLog("duo-latency event=first-present-unavailable reason=paired-crtc-identity-missing");
+                        }
                         owner->duoTrace.reset();
                         if (!owner->reportedMissingTraceCrtc) {
                             owner->reportedMissingTraceCrtc = true;
@@ -1176,6 +1233,7 @@ namespace banana
                     (crtc == owner->p[panel].crtc || (!crtc && !owner->duoGameReturn))) {
                     owner->originalReturnTicket[panel] = 0;
                     owner->originalReturnAcknowledged |= 1u<<panel;
+                    owner->traceFirstAck(panel,cookie,sec,usec,sequence);
                     if (owner->duoTrace.enabled)
                         displayLog("duo-latency event=return-vblank panel=%s seq=%u drm_us=%" PRIu64,
                             panel ? "bottom" : "top", sequence, uint64_t(sec)*1000000+usec);
@@ -1185,8 +1243,10 @@ namespace banana
             }
             const unsigned lane=(cookie&3u)-1u;
             if (owner->homeActive && lane<2 && (!crtc || crtc==owner->p[lane].crtc) &&
-                owner->homeFlip.completed(lane,cookie) && owner->duoTrace.enabled)
+                owner->homeFlip.completed(lane,cookie) && owner->duoTrace.enabled) {
+                owner->traceFirstAck(lane,cookie,sec,usec,sequence);
                 owner->traceDuoDisplayComplete(lane, sec, usec, sequence);
+            }
         };
         ev.page_flip_handler2=route;
         ev.page_flip_handler=[](int fd, unsigned f, unsigned s, unsigned us, void* data) {

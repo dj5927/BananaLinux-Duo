@@ -1,3 +1,6 @@
 # Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
 # Source-only evidence; not a complete legal-info rights review. No build lock is approved.
 sha256  eead7147caed7a4fd09d7f5bf37fedc5afae9fe96d1d376982a39d2d9becc706  libretro-snes9x-f79edacc82d318420d463403b02bd7f4c2582566.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  70efeee282d82a6e9d26aeed5466d08c632369858371dc6a4644c8dcedc2be78  LICENSE

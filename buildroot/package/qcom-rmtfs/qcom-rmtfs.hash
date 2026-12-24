@@ -1,1 +1,4 @@
 sha256  190b50e97d2bb2cfa2ea20137a91aa5b113351f53f8c05fbb152ab97f31b57f7  qcom-rmtfs-1.1.1.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  1e1e2972bd05841b6a009bd6f7aef9d847f9a2b721d1a308340e642faa2482cd  LICENSE

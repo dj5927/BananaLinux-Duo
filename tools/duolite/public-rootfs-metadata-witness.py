@@ -95,7 +95,7 @@ def observe(work):
     result={**info,'buildroot_commit':g['BUILDROOT'],'download_graph_sha256':digest(canon(plan)),'package_count':len(plan),'download_count':len(archives),'scope':'metadata-only, no rights/build lock'}
     (work/'witness-graph.json').write_bytes(canon(plan))
     print('WITNESS_GRAPH '+canon(result).decode())
-LEGAL_GRAPH_SHA256='5064832fb6a443135ea65c0ee31597f6c786b89658da7fb68d3599161df59951'
+LEGAL_GRAPH_SHA256='f1c391a0e4a3e2be89b0d42be170caee72a96c6f996547cadcad37a421486e14'
 def legal_plan(work,commit):
     work=Path(work).resolve(strict=True);info=verify_source(work)
     need(info['commit']==commit and len(commit)==40,'legal witness exact source head mismatch')

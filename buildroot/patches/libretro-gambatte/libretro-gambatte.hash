@@ -1,3 +1,6 @@
 # Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
 # Source-only evidence; not a complete legal-info rights review. No build lock is approved.
 sha256  21abe48057798d39d22b5fc1a3da3472a461cd8d46b42b86d1ca36b3371c4a8a  libretro-gambatte-b14881d382d251c75dcf465ccc9e0f1e1bb39ca9.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6  COPYING

@@ -1,3 +1,6 @@
 # Independent two-round POSIX Buildroot git4 source archive witness, exact parent and nested Git pins.
 # License and full legal-info rights review remain pending.
 sha256  0aaa7fe39f755036943ad996d708b201ea5c26eee6781495d2d16a9dd3b02dd4  libretro-picodrive-1890c2932234c9d30f4cd3851d02228baae8f09e-git4.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  a36c54a119673c1b40233f55ff23c39042f35c3e798ce78aafba5d6bd9c19de4  COPYING

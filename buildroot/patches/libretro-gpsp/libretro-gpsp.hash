@@ -1,3 +1,6 @@
 # Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
 # Source-only evidence; not a complete legal-info rights review. No build lock is approved.
 sha256  1dfc919966cd58ce1d8f2580041d9bffe2e313d9442260c713ed0286a048a733  libretro-gpsp-5819380c2ffb0900219d700a382ee68c464ebb99.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643  COPYING

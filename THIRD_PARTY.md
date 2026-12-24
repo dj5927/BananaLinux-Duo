@@ -6,6 +6,8 @@ Only the owner-clean source seed is offered. Historical descriptions below prese
 
 Banana's own code (ui/src, system/, buildroot/package, tools/) is under the MIT license in LICENSE. It also carries:
 
+The explicitly SPDX-tagged `system/bananad/sleep-tree.h` is GPL-2.0-or-later and is included by bananad.c; its distinct license remains in force. The local package preserves the root MIT notice and verbatim GPLv2 text in its own source directory. No claim of linked binary redistribution clearance is made.
+
 | What | Where | From | License |
 |---|---|---|---|
 | ROCKNIXDS Pixel's engine (RndsRaster, RndsUI) and its theme assets (icons, sounds, Pixelify Sans) | ui/rnds, ui/assets/rnds | [ROCKNIXDS](https://github.com/JorreFog/ROCKNIXDS), imported by tools/import-rnds.sh | MIT; Pixelify Sans: SIL OFL 1.1 (fonts/OFL.txt), modified for Banana: Cyrillic О and П mapped to its O and Π glyphs (it had no others for them); console icons: BenJelter's Console Icon Pack (see systems.cfg) |

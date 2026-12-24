@@ -1,3 +1,7 @@
 # Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
 # Source-only evidence; not a complete legal-info rights review. No build lock is approved.
 sha256  1a045224f69bf52d471e5d20f9647769524fc6201718b4de80dfa091e43a6ed1  bananafront-1e087ab262b0eacf093eb20a7061b620ce7d7e43.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  LICENSE
+sha256  bf820c034966a3b6be050bb85f94ec841a0b972bd5d477e362337d0574b5c219  src/third_party/rcheevos/LICENSE

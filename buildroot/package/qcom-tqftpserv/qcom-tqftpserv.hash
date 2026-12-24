@@ -1,1 +1,4 @@
 sha256  a3850c34e48f23b7bc360d70f1e91700de2f8c60af003eda93e14182f8cf6af1  qcom-tqftpserv-1.2.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  a6d7cc7891d16f9c74c9a9c2514805e59bb8758db7690bb7ae065c79cec9515a  LICENSE

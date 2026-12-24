@@ -33,3 +33,6 @@ sha256  5137172b3d26870079bfdb5b5e03f0c74b6bbda45abf2d795fe535a80c4b2b30  ozone-
 sha256  63e785e7afbe87ce41d09906c83682d9d40e832c380cda85b3bfd656bf37c953  ozone-assets/notices/spoqa-exact-source-witness.json
 sha256  c00bf7930933dd2a24634cb18c5e50aaaca4e4614bb3267f0ba76751aed1f6be  ozone-assets/notices/xmb__monochrome__README.md
 sha256  eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f  ozone-assets/notices/NanumGothic-OFL.txt
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  COPYING

@@ -1,3 +1,10 @@
 # Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
 # Source-only evidence; not a complete legal-info rights review. No build lock is approved.
 sha256  38d761d9fc71d87bbfe21d4599365910d34f9556fe836b3590418aba38e908ef  libretro-beetle-pce-fast-2e08e70fdb558ad865b738d48ffab5b03c4716e7.tar.gz
+
+# Exact notice bytes from the verified primary source archive; actual legal-info must match.
+sha256  a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb  COPYING
+sha256  e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539  deps/libchdr/LICENSE.txt
+sha256  06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5  deps/lzma-19.00/LICENSE
+sha256  7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8  deps/zstd/LICENSE
+sha256  d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814  mednafen/tremor/COPYING

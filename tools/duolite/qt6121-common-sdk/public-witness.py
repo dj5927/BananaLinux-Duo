@@ -128,9 +128,25 @@ def legal(repo,commit,work,rc):
     result=archives(repo,commit,work)
     out=work/'qa/out/legal-info';reports={};notices=[]
     log=g['safe_file'](work,'legal-info.log').read_text(errors='replace')
-    readme=g['safe_file'](out,'README').read_text(errors='replace') if (out/'README').exists() else ''
+    # Named *-all-legal-info targets deliberately do not call the global
+    # legal-info finalizer. Buildroot stores actual warnings in .warnings;
+    # the global finalizer would copy its header and .warnings into README.
+    # Read the genuine scoped warning file directly, never synthesize a README
+    # or invoke a global target that could collect unrelated packages.
+    need(not (out/'README').exists() and not (out/'README').is_symlink(),'unexpected global legal-info output')
+    br=(work/'qa/br').resolve(strict=True)
+    headers={}
+    for name in ('README.header','README.warnings-header'):
+        rel='support/legal-info/'+name
+        raw=g['safe_file'](br,rel).read_bytes()
+        need(raw and raw==git(br,'show',BASE+':'+rel),'Buildroot legal header mismatch')
+        headers[name]=digest(raw)
+    warning_path=g['safe_file'](out,'.warnings')
+    warning_text=warning_path.read_text(errors='strict')
+    need('WARNING: the Buildroot source code has not been saved' in warning_text.splitlines(),'missing mandatory Buildroot warning')
+    need(all(x.startswith('WARNING:') for x in warning_text.splitlines() if x.strip()),'unrecognized Buildroot warning record')
     errors=[];warnings=[]
-    for text in (log,readme):
+    for text in (log,warning_text):
         for line in text.splitlines():
             s=line.strip()
             if s.startswith(('ERROR:','WARNING:')):
@@ -149,11 +165,40 @@ def legal(repo,commit,work,rc):
             if p.is_file():
                 name=p.relative_to(out).as_posix()
                 notices.append({'path':name,'sha256':g['file_digest'](g['safe_file'](out,name)),'bytes':p.stat().st_size})
-    receipt(work,'legal.json',{'graph_sha256':result['graph_sha256'],'exit_code':rc,'errors':errors,'warnings':warnings,
+    graph=result['graph']
+    expected_packages={k for k,v in graph.items() if v['downloads']}|{'host-buildroot'}
+    actual_packages=[]
+    for manifest,v in reports.items():
+        for row in v['rows'][1:]:
+            p=row[0]
+            actual_packages.append(('host-' if manifest=='host-manifest.csv' and not p.startswith('host-') else '')+p)
+    expected_notices={'host-licenses/buildroot/COPYING'}
+    for name,v in graph.items():
+        if not v['downloads']:continue
+        host=name.startswith('host-')
+        prefix=('host-licenses/' if host else 'licenses/')+(name[5:] if host else name)+'-'+v['version']+'/'
+        for f in v['license_files']:expected_notices.add(prefix+f)
+    actual_notices={x['path'] for x in notices}
+    missing_packages=sorted(expected_packages-set(actual_packages))
+    extra_packages=sorted(set(actual_packages)-expected_packages)
+    missing_notices=sorted(expected_notices-actual_notices)
+    extra_notices=sorted(actual_notices-expected_notices)
+    duplicate_packages=len(actual_packages)!=len(set(actual_packages))
+    receipt(work,'legal.json',{'scope':'named package legal-info, not global image finalization',
+            'graph_sha256':result['graph_sha256'],'exit_code':rc,'errors':errors,'warnings':warnings,
+            'warning_file_sha256':g['file_digest'](warning_path),'pinned_legal_headers_sha256':headers,
             'manifests':reports,'notices':notices,'notice_sha256':digest(canon(notices)),
+            'expected_manifest_packages':len(expected_packages),'expected_notice_paths':len(expected_notices),
+            'missing_packages':missing_packages,'extra_packages':extra_packages,'duplicate_packages':duplicate_packages,
+            'missing_notices':missing_notices,'extra_notices':extra_notices,
             'compile_approved':False,'distribution_approved':False})
     print('QT_LEGAL_NOTICE_WITNESS',len(notices),rc)
-    need(rc==0 and not errors and readme and len(reports)==2 and notices,'incomplete legal witness; no approvals')
+    for warning in warnings:print('QT_LEGAL_WARNING',warning)
+    need(any('TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined' in x for x in warnings),
+         'missing external Bootlin license-file warning')
+    need(rc==0 and not errors and len(reports)==2 and notices and not duplicate_packages and
+         not (missing_packages or extra_packages or missing_notices or extra_notices),
+         'incomplete named legal witness; no approvals')
 
 if __name__=='__main__':
     try:

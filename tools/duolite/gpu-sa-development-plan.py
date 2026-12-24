@@ -10,11 +10,11 @@ FLAGS=('BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT','BR2_BANANA_DUOLITE_GPU_SA_DEV_INST
        'BR2_PACKAGE_BANANA_SDL3','BR2_PACKAGE_BANANA_SDL3_TTF','BR2_PACKAGE_VULKAN_LOADER',
        'BR2_PACKAGE_MESA3D_ADRENO','BR2_DOWNLOAD_FORCE_CHECK_HASHES')
 FIVE=('BR2_PACKAGE_BANANADS','BR2_BANANA_DUOLITE_BANANADS_NATIVE_PILOT',
-      'BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY','BR2_PACKAGE_DUO_EASYRPG_PLAYER',
+      'BR2_PACKAGE_DUO_EASYRPG_PLAYER',
       'BR2_PACKAGE_BANANA_KYUHACHI','BR2_PACKAGE_BANANA_GBADS','BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY')
 DENY=('BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2_PACKAGE_FFMPEG_NONFREE',
       'BR2_PACKAGE_LINUX_FIRMWARE','BR2_PACKAGE_QCOM_ADRENO_FIRMWARE','BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE',
-      'BR2_PACKAGE_BANANA_NATIVE3DS')
+      'BR2_PACKAGE_BANANA_NATIVE3DS','BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY')
 ARMS_NAME='armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.tar'
 ARMS_SHA='7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3'
 def plan(src,br,config,info,cache,dl,seven):
@@ -23,6 +23,10 @@ def plan(src,br,config,info,cache,dl,seven):
     lines=set(config.read_text().splitlines())
     need(all(k+'=y' in lines for k in FLAGS+(FIVE if seven else ())) and not any(k+'=y' in lines for k in DENY),'unsafe/missing GPU SA development config')
     if not seven:need(not any(k+'=y' in lines for k in FIVE),'unexpected five-SA selection')
+    else:
+        expected={'bananads':True,'banana-kyuhachi':True,'duo-easyrpg-player':True,'banana-gbads':True,'banana-duckstation-legacy':True}
+        actual=json.loads(info.read_text())
+        need(all(actual[k]['install_target'] is wanted and actual[k]['install_staging'] is False and actual[k]['install_images'] is False for k,wanted in expected.items()),'unexpected seven-SA install profile')
     need(not any(cache.iterdir()) and not any(dl.iterdir()),'metadata must not fetch or populate archives')
     entries=json.loads(info.read_text());graph={};archives={}
     for k,v in sorted(entries.items()):

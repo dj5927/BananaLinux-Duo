@@ -133,7 +133,7 @@ def stage(engine,intent,repo,commit,repo_name,work):
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
     g.need(c.returncode==1,'unsafe local credential config')
-    allowed={g.WORKFLOW,WORKFLOW,g.QT_WORKFLOW,g.SM_KERNEL_WORKFLOW,g.SM_COMMON_WORKFLOW,g.SM_COMPILE_WORKFLOW};control={g.LOCK,*LOCKS.values(),*PLANS.values()}
+    allowed={g.WORKFLOW,WORKFLOW,g.QT_WORKFLOW,g.SM_KERNEL_WORKFLOW,g.SM_COMMON_WORKFLOW,g.SM_COMPILE_WORKFLOW,g.DC_SATURN_LEGAL_WORKFLOW,g.DC_SATURN_COMPILE_WORKFLOW};control={g.LOCK,*LOCKS.values(),*PLANS.values()}
     g.need(allowed==g.WORKFLOW_PATHS,'unexpected public workflow admission map')
     if intent=='package-only':
         try:m=json.loads(g.git(repo,'show',commit+':'+LOCKS[engine]))
@@ -192,6 +192,8 @@ def stage(engine,intent,repo,commit,repo_name,work):
     g.need(workflow_hashes.get(g.SM_KERNEL_WORKFLOW)==g.SM_KERNEL_WORKFLOW_SHA,'unexpected reviewed SM7750 kernel workflow bytes')
     g.need(workflow_hashes.get(g.SM_COMMON_WORKFLOW)==g.SM_COMMON_WORKFLOW_SHA,'unexpected reviewed SM7750 common workflow bytes')
     g.need(workflow_hashes.get(g.SM_COMPILE_WORKFLOW)==g.SM_COMPILE_WORKFLOW_SHA,'unexpected reviewed SM7750 compile workflow bytes')
+    g.need(workflow_hashes.get(g.DC_SATURN_LEGAL_WORKFLOW)==g.DC_SATURN_LEGAL_WORKFLOW_SHA,'unexpected reviewed DC/Saturn legal workflow bytes')
+    g.need(workflow_hashes.get(g.DC_SATURN_COMPILE_WORKFLOW)==g.DC_SATURN_COMPILE_WORKFLOW_SHA,'unexpected reviewed DC/Saturn compile workflow bytes')
     count=len(manifest);h=g.digest(g.canon(manifest))
     if intent in ('package-only','legal-witness-only'):
         g.need(count==m['source_entry_count'] and h==m['source_inventory_sha256'] and

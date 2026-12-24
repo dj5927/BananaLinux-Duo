@@ -1,0 +1,400 @@
+{
+  "banana-flycast2021-offline": {
+    "LICENSE": [
+      [
+        "sha256",
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+      ]
+    ],
+    "core/deps/banana-notices/CDIrip-author-copyright.txt": [
+      [
+        "sha256",
+        "821205ff88d8fc82555765611ed5a042b158315a89f009050772c433d6203564"
+      ]
+    ],
+    "core/deps/banana-notices/GLM-0.9.9.5-MIT.txt": [
+      [
+        "sha256",
+        "6da96f6fa68fd46127fc959c8aad5cfa4f7e6f5fa5fcddd29a63365907fdb275"
+      ]
+    ],
+    "core/deps/banana-notices/LGPL-2.1.txt": [
+      [
+        "sha256",
+        "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+      ]
+    ],
+    "core/deps/libchdr/LICENSE.txt": [
+      [
+        "sha256",
+        "e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539"
+      ]
+    ],
+    "core/deps/miniupnpc/LICENSE": [
+      [
+        "sha256",
+        "ba6d4c163f15d1a9ecd81cfaf588b8f71556087e31effa91e356a9070cef7e4f"
+      ]
+    ],
+    "core/deps/picotcp/COPYING": [
+      [
+        "sha256",
+        "af5a2bc623f97a8707322a971e78067c8a1fd25c7493328b52a9baafee97e735"
+      ]
+    ],
+    "core/deps/picotcp/LICENSE.GPLv2": [
+      [
+        "sha256",
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+      ]
+    ],
+    "core/reios/banana-neep-source/README.jmk": [
+      [
+        "sha256",
+        "3ef3073bd3f8b1d0528d395fce55c368da0aaacaf0e13a01bbce3aa4e16c2e1d"
+      ]
+    ]
+  },
+  "expat": {
+    "COPYING": [
+      [
+        "sha256",
+        "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+      ]
+    ]
+  },
+  "host-autoconf": {
+    "COPYING.EXCEPTION": [
+      [
+        "sha256",
+        "1f1cde9fb68b9b3cff18c420894bec5bd4defacd700b7d13df54a887301e5350"
+      ]
+    ],
+    "COPYINGv3": [
+      [
+        "sha256",
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      ]
+    ]
+  },
+  "host-autoconf-archive": {
+    "COPYING": [
+      [
+        "sha256",
+        "e6037104443f9a7829b2aa7c5370d0789a7bda3ca65a0b904cdc0c2e285d9195"
+      ]
+    ],
+    "COPYING.EXCEPTION": [
+      [
+        "sha256",
+        "23ed0b84fa023bfa33433b498192cd08a3bfb1f4864a8ed791a84f3eb48b2dd2"
+      ]
+    ]
+  },
+  "host-automake": {
+    "COPYING": [
+      [
+        "sha256",
+        "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+      ]
+    ]
+  },
+  "host-bison": {
+    "COPYING": [
+      [
+        "sha256",
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      ]
+    ]
+  },
+  "host-expat": {
+    "COPYING": [
+      [
+        "sha256",
+        "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+      ]
+    ]
+  },
+  "host-flex": {
+    "COPYING": [
+      [
+        "sha256",
+        "97fd685958d93be7f8dab939bb8161dbd6afb0718c63bfc337c24321aea44273"
+      ]
+    ]
+  },
+  "host-gettext-tiny": {
+    "LICENSE": [
+      [
+        "sha256",
+        "4c938aa3d8fa3c184bba5e87a8a2febc89560627c9d0567536879e3eca1a7b4f"
+      ]
+    ],
+    "extra/COPYING": [
+      [
+        "sha256",
+        "e79e9c8a0c85d735ff98185918ec94ed7d175efc377012787aebcf3b80f0d90b"
+      ]
+    ]
+  },
+  "host-libffi": {
+    "LICENSE": [
+      [
+        "sha256",
+        "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195"
+      ]
+    ]
+  },
+  "host-libtool": {
+    "COPYING": [
+      [
+        "sha256",
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+      ]
+    ],
+    "libltdl/COPYING.LIB": [
+      [
+        "sha256",
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+      ]
+    ]
+  },
+  "host-libyaml": {
+    "License": [
+      [
+        "sha256",
+        "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
+      ]
+    ]
+  },
+  "host-libzlib": {
+    "LICENSE": [
+      [
+        "sha256",
+        "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+      ]
+    ]
+  },
+  "host-m4": {
+    "COPYING": [
+      [
+        "sha256",
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      ]
+    ]
+  },
+  "host-meson": {
+    "COPYING": [
+      [
+        "sha256",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      ]
+    ]
+  },
+  "host-ninja": {
+    "COPYING": [
+      [
+        "sha256",
+        "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea"
+      ]
+    ]
+  },
+  "host-pkgconf": {
+    "COPYING": [
+      [
+        "sha256",
+        "07ee94b50a41ee3fc4e13a9b9c60b26fc28488494c465639f7e5f07a3952ec04"
+      ]
+    ]
+  },
+  "host-python-cython": {
+    "COPYING.txt": [
+      [
+        "sha256",
+        "e1eb1c49a8508e8173dac30157e4a6439a44ad8846194746c424fbc3fc2b95d7"
+      ]
+    ],
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "9568a2b155e66ac3e0ba1fd80b52b827b9460e6cf6f233125e7cbca8e206ddc3"
+      ]
+    ]
+  },
+  "host-python-flit-core": {
+    "LICENSE": [
+      [
+        "sha256",
+        "35b4f1dec512e617077fd6980dbb43ef8c2887adc5d0185edb4c04da175dd816"
+      ]
+    ]
+  },
+  "host-python-glslang": {
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "17e70c676e1521ff3e4686f04a2053d93a7e28a33be8de7ec37ab0ff72feb677"
+      ]
+    ]
+  },
+  "host-python-installer": {
+    "LICENSE": [
+      [
+        "sha256",
+        "37b8b9f2569892fa54406383d431169dbb2115980d78b7efba6eeae5664c484f"
+      ]
+    ]
+  },
+  "host-python-mako": {
+    "LICENSE": [
+      [
+        "sha256",
+        "68d7064e53e3ffa8e9f420a9e604bd2e2059d9c330492fa6ebd4eb3d48111689"
+      ]
+    ]
+  },
+  "host-python-markupsafe": {
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "489a8e1108509ed98a37bb983e11e0f7e1d31f0bd8f99a79c8448e7ff37d07ea"
+      ]
+    ]
+  },
+  "host-python-packaging": {
+    "LICENSE": [
+      [
+        "sha256",
+        "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
+      ]
+    ],
+    "LICENSE.APACHE": [
+      [
+        "sha256",
+        "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      ]
+    ],
+    "LICENSE.BSD": [
+      [
+        "sha256",
+        "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+      ]
+    ]
+  },
+  "host-python-pypa-build": {
+    "LICENSE": [
+      [
+        "sha256",
+        "aaf9a29ca5907971ccf07de025375db34539a8d5eeebce20b46099805722106f"
+      ]
+    ]
+  },
+  "host-python-pyproject-hooks": {
+    "LICENSE": [
+      [
+        "sha256",
+        "1b22b049b5267d6dfc23a67bf4a84d8ec04b9fdfb1a51d360e42b4342c8b4154"
+      ]
+    ]
+  },
+  "host-python-pyyaml": {
+    "LICENSE": [
+      [
+        "sha256",
+        "8d3928f9dc4490fd635707cb88eb26bd764102a7282954307d3e5167a577e8a4"
+      ]
+    ]
+  },
+  "host-python-setuptools": {
+    "LICENSE": [
+      [
+        "sha256",
+        "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
+      ]
+    ]
+  },
+  "host-python-wheel": {
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654"
+      ]
+    ]
+  },
+  "host-python3": {
+    "LICENSE": [
+      [
+        "sha256",
+        "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231"
+      ]
+    ]
+  },
+  "host-spirv-headers": {
+    "LICENSE": [
+      [
+        "sha256",
+        "ea43b1de38a6f90c488800d66dec1ed671e68cda530266bc96951fb5b6307613"
+      ]
+    ]
+  },
+  "host-spirv-tools": {
+    "LICENSE": [
+      [
+        "sha256",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      ]
+    ]
+  },
+  "libdrm": {
+    "data/meson.build": [
+      [
+        "sha256",
+        "d0a616a9020dc0271e36e6dd4bad174b4e2c2a42636f13785f8e18dd5f85fd83"
+      ]
+    ]
+  },
+  "libpthread-stubs": {
+    "COPYING": [
+      [
+        "sha256",
+        "78c20706e799f2b8f445e71d3d2ade6ba23b3388fd6cbeed7d71796623febde8"
+      ]
+    ]
+  },
+  "libzlib": {
+    "LICENSE": [
+      [
+        "sha256",
+        "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+      ]
+    ]
+  },
+  "mesa3d-adreno": {
+    "docs/license.rst": [
+      [
+        "sha256",
+        "0d1a0472ecc81830e75c20d59b0ea02841e3db21255e0ebad97ab682c54d6615"
+      ]
+    ],
+    "licenses/MIT": [
+      [
+        "sha256",
+        "323c587d0ccf10e376f8bf9a7f31fb4ca6078105194b42e0b1e0ee2bc9bde71f"
+      ]
+    ],
+    "licenses/SGI-B-2.0": [
+      [
+        "sha256",
+        "686bf035a1fd22076416fd3b90370ac67771e884bf57f55693d51f8ce7c710a7"
+      ]
+    ]
+  },
+  "vulkan-headers": {
+    "LICENSE.md": [
+      [
+        "sha256",
+        "ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc"
+      ]
+    ]
+  }
+}

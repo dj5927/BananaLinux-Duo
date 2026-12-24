@@ -140,4 +140,6 @@ source "$BR2_EXTERNAL_BANANA_PATH/package/mame-gnw/Config.in"
 source "$BR2_EXTERNAL_BANANA_PATH/package/banana-scummvm/Config.in"
 source "$BR2_EXTERNAL_BANANA_PATH/package/duo-easyrpg-player/Config.in"
 source "$BR2_EXTERNAL_BANANA_PATH/package/pocket-native/Config.in"
+source "$BR2_EXTERNAL_BANANA_PATH/package/banana-flycast2021-offline/Config.in"
+source "$BR2_EXTERNAL_BANANA_PATH/package/banana-pirry-native/Config.in"
 endmenu

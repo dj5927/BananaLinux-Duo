@@ -1,0 +1,11 @@
+# Exact ROCKNIX package pin, independently downloaded and checked.
+sha256  8aa94bdd669bab05a10ff03c8a977eccd41a30063271da3f81a7a50b1a72f4ca  banana-flycast2021-offline-603814c9f73b773c455d9a497f389d2f93a257fd.tar.gz
+sha256  8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643  LICENSE
+sha256  e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539  core/deps/libchdr/LICENSE.txt
+sha256  ba6d4c163f15d1a9ecd81cfaf588b8f71556087e31effa91e356a9070cef7e4f  core/deps/miniupnpc/LICENSE
+sha256  af5a2bc623f97a8707322a971e78067c8a1fd25c7493328b52a9baafee97e735  core/deps/picotcp/COPYING
+sha256  8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643  core/deps/picotcp/LICENSE.GPLv2
+sha256  3ef3073bd3f8b1d0528d395fce55c368da0aaacaf0e13a01bbce3aa4e16c2e1d  core/reios/banana-neep-source/README.jmk
+sha256  821205ff88d8fc82555765611ed5a042b158315a89f009050772c433d6203564  core/deps/banana-notices/CDIrip-author-copyright.txt
+sha256  6da96f6fa68fd46127fc959c8aad5cfa4f7e6f5fa5fcddd29a63365907fdb275  core/deps/banana-notices/GLM-0.9.9.5-MIT.txt
+sha256  20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95  core/deps/banana-notices/LGPL-2.1.txt

@@ -1,0 +1,10 @@
+config BR2_PACKAGE_BANANA_FLYCAST2021_OFFLINE
+	bool "Flycast 2021 offline Dreamcast (compile-only qualification)"
+	depends on BR2_BANANA_DUOLITE
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_PACKAGE_HAS_LIBEGL
+	depends on BR2_PACKAGE_HAS_LIBGLES
+	default n
+	help
+	  Separate native AArch64 source and link witness. No target install,
+	  runtime registration, modem/BBA, arcade data, or Vulkan claim.

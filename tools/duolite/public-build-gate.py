@@ -15,7 +15,11 @@ SM_COMMON_WORKFLOW='.github/workflows/sm7750-public-common-qualification.yml'
 SM_COMMON_WORKFLOW_SHA='72b5f9063f754aaaa73d3043eb6b61eb09d7a82a5e86ef143ba01516e5744fdc'
 SM_COMPILE_WORKFLOW='.github/workflows/sm7750-public-common-compile.yml'
 SM_COMPILE_WORKFLOW_SHA='9c169cf715a6c7058ba29124085ca97c9ef9621fe03edf09a05b0cfbe6fa74a1'
-WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW,SM_KERNEL_WORKFLOW,SM_COMMON_WORKFLOW,SM_COMPILE_WORKFLOW))
+DC_SATURN_LEGAL_WORKFLOW='.github/workflows/duolite-dc-saturn-legal.yml'
+DC_SATURN_LEGAL_WORKFLOW_SHA='bfb04687e975f5dff9782e4bdf23930c35b0ec82d3fcf89f21f47c40399119bd'
+DC_SATURN_COMPILE_WORKFLOW='.github/workflows/duolite-dc-saturn-compile.yml'
+DC_SATURN_COMPILE_WORKFLOW_SHA='d9e833590e46a7b975639d0bcdedc8894f7d56e7ddd36b73863db9f7aaa032f2'
+WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW,SM_KERNEL_WORKFLOW,SM_COMMON_WORKFLOW,SM_COMPILE_WORKFLOW,DC_SATURN_LEGAL_WORKFLOW,DC_SATURN_COMPILE_WORKFLOW))
 KAIRO_PACKAGE='libretro-kairo98'
 KAIRO_ARCHIVE='kairo98-banana-native-1.6.3-1.tar.gz'
 KAIRO_DIRECTORY='system/kairo98'
@@ -73,6 +77,10 @@ def read_lock(meta,repo_name):
          'unreviewed SM7750 common workflow hash')
     need(SM_COMPILE_WORKFLOW not in workflows or workflows[SM_COMPILE_WORKFLOW]==SM_COMPILE_WORKFLOW_SHA,
          'unreviewed SM7750 compile workflow hash')
+    need(DC_SATURN_LEGAL_WORKFLOW not in workflows or workflows[DC_SATURN_LEGAL_WORKFLOW]==DC_SATURN_LEGAL_WORKFLOW_SHA,
+         'unreviewed DC/Saturn legal workflow hash')
+    need(DC_SATURN_COMPILE_WORKFLOW not in workflows or workflows[DC_SATURN_COMPILE_WORKFLOW]==DC_SATURN_COMPILE_WORKFLOW_SHA,
+         'unreviewed DC/Saturn compile workflow hash')
     for key in ('source_entry_count','package_count','download_count'):
         need(type(meta.get(key)) is int and meta[key]>0,'incomplete lock '+key)
     need(meta.get('rights_status')=='reviewed' and meta.get('rootfs_only') is True,

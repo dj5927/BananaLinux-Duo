@@ -1,0 +1,22 @@
+{
+  "eigen": {
+    "filename": "eigen-c34a9130bc585b288703bd9716d7efae194974e2.tar.gz",
+    "prefix": "eigen-c34a9130bc585b288703bd9716d7efae194974e2",
+    "sha256": "f89ca2fc1cad93c7184d5f0472076c73d7182d9dca04809ba673f5a594242a3d"
+  },
+  "json": {
+    "filename": "json-359f98d14065bf4e53eeb274f5987fd08f16e5bf.tar.gz",
+    "prefix": "json-359f98d14065bf4e53eeb274f5987fd08f16e5bf",
+    "sha256": "324e474e9491a4a70887c3ea0ceb5f1530fc6ec582589d5506d1ec609c9f15c2"
+  },
+  "libchdr": {
+    "filename": "libchdr-selected-source.tar",
+    "prefix": "libchdr-074ff1614f2a685f2b5a95b0e788bff6297d5680",
+    "sha256": "5e3dc4d2f7f0c4460bda37c87b7735eafe63e6039bdceba2e028af8f42118795"
+  },
+  "zlib": {
+    "filename": "zlib-50893291621658f355bc5b4d450a8d06a563053d.tar.gz",
+    "prefix": "zlib-50893291621658f355bc5b4d450a8d06a563053d",
+    "sha256": "d02bc42bc532270ac033b4e87e4815a2ff1930c0cb0401a939c64dd7775c0be5"
+  }
+}

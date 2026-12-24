@@ -1,0 +1,49 @@
+name: DC and Saturn compile witness
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Independent package-only lane
+        required: true
+        type: choice
+        options:
+          - flycast2021-offline
+          - pirry-native
+      commit:
+        description: Exact current public main commit
+        required: true
+        type: string
+      legal_run_id:
+        description: Successful legal-only run on exact engine and SHA with receipt artifact
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  witness:
+    name: Exact compile witness (${{ inputs.engine }})
+    if: github.repository == 'dj5927/BananaLinux-Duo' && github.ref == 'refs/heads/main' && github.event.repository.private == false && inputs.commit == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Host prerequisites
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y build-essential git cmake ninja-build flex bison rsync file bc cpio unzip wget python3 libncurses-dev libssl-dev patch perl texinfo gawk
+      - name: Exact compile package witness
+        env:
+          ENGINE: ${{ inputs.engine }}
+          GH_TOKEN: ${{ github.token }}
+          LEGAL_RUN_ID: ${{ inputs.legal_run_id }}
+        run: tools/duolite/qualify-dc-saturn-hosted.sh compile "$ENGINE" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/dc-saturn-compile"
+      - name: Upload evidence-only receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dc-saturn-compile-${{ inputs.engine }}-${{ github.sha }}
+          path: ${{ runner.temp }}/dc-saturn-compile/evidence/*.json
+          if-no-files-found: error
+          retention-days: 7

@@ -152,12 +152,12 @@ def record_witness(build,transfer,receipt_path,receipt_sha,out,unsquash,source):
     with out.open("x") as f:json.dump(r,f,indent=2,sort_keys=True);f.write("\n")
     print("Clean kernel/DTB/module hashes recorded only. Separate review required; no boot authorization.")
 
-def switch_marker(reconstructed,output,work,limit,root_limit,unsquash,mksquash):
+def switch_marker(reconstructed,output,work,limit,root_limit,unsquash,mksquash,version=R.VERSION):
     """New SquashFS only: preserve every inode except the explicit marker transition."""
     stamp,block,flags=R.image_info(reconstructed)
     R.export_pseudo(unsquash,reconstructed,work/"reconstructed.pf",limit)
     old=R.Pseudo(work/"reconstructed.pf")
-    R.check_root(old,R.VERSION)
+    R.check_root(old,version)
     require(UPDATE_POLICY in old.read("usr/libexec/banana/update-duolite-rgds",128*1024),
             "clean root lacks explicit owner-local updater refusal; test boot refused")
     require(old.read(OLD)==OLD_CONTENT and old.entries[OLD][2:5]==(0o644,0,0) and
@@ -187,7 +187,7 @@ def switch_marker(reconstructed,output,work,limit,root_limit,unsquash,mksquash):
            "-root-time",str(root[1]),"-root-mode",format(root[2],"o"),"-root-uid",str(root[3]),"-root-gid",str(root[4])],root_limit)
     require(R.image_info(output)==(stamp,block,flags),"marker output profile mismatch")
     R.export_pseudo(unsquash,output,work/"marker-result.pf",limit)
-    actual=R.Pseudo(work/"marker-result.pf");R.check_root(actual,R.VERSION)
+    actual=R.Pseudo(work/"marker-result.pf");R.check_root(actual,version)
     require(actual.semantics()==expected and actual.attrs==old.attrs and actual.read(NEW)==NEW_CONTENT and OLD not in actual.entries,
             "marker output changed other inodes")
     return expected

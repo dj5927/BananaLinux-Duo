@@ -6,7 +6,7 @@ on:
         description: Select metadata/standalone legal witness or separately reviewed rootfs qualification (never firmware/release)
         required: true
         type: choice
-        options: [owner-clean-source-metadata, owner-clean-legal-witness, owner-clean-rootfs-only, five-sa-legal-witness, five-sa-integrated-rootfs-only]
+        options: [owner-clean-source-metadata, owner-clean-legal-witness, owner-clean-rootfs-only, five-sa-legal-witness, five-sa-integrated-rootfs-only, seven-sa-source-metadata, seven-sa-legal-witness, seven-sa-integrated-rootfs-only]
       legal_source_head:
         description: Exact reviewed public commit for legal witness only (40 hex; required for that intent)
         required: false
@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ inputs.intent == 'five-sa-integrated-rootfs-only' && 'public-five-sa-integrated-rootfs' || inputs.intent == 'five-sa-legal-witness' && 'public-five-sa-legal-witness' || 'public-owner-clean-rootfs' }}
+  group: ${{ startsWith(inputs.intent, 'seven-sa-') && format('public-{0}', inputs.intent) || inputs.intent == 'five-sa-integrated-rootfs-only' && 'public-five-sa-integrated-rootfs' || inputs.intent == 'five-sa-legal-witness' && 'public-five-sa-legal-witness' || 'public-owner-clean-rootfs' }}
   cancel-in-progress: false
 jobs:
   rootfs:
@@ -262,3 +262,52 @@ jobs:
           fi
           clean python3 -B "$src/tools/duolite/five-sa-integrated-sealed.py" "$work"
           echo 'Integrated incomplete owner-clean development root only. No runtime, bootable disk image, hardware proof, OTA, artifact, or release.'
+
+  seven_sa_development:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && github.repository == 'dj5927/BananaLinux-Duo' && (inputs.intent == 'seven-sa-source-metadata' || inputs.intent == 'seven-sa-legal-witness' || inputs.intent == 'seven-sa-integrated-rootfs-only')
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.intent == 'seven-sa-integrated-rootfs-only' && 360 || 90 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Stage exact public source without credentials
+        shell: bash
+        env:
+          WITNESS_INTENT: ${{ inputs.intent }}
+          LEGAL_SOURCE_HEAD: ${{ inputs.legal_source_head }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          if [[ "$WITNESS_INTENT" != seven-sa-source-metadata ]]; then
+            [[ "$LEGAL_SOURCE_HEAD" =~ ^[0-9a-f]{40}$ && "$LEGAL_SOURCE_HEAD" == "$GITHUB_SHA" ]]
+          fi
+          work="$RUNNER_TEMP/duolite-public-seven-sa"
+          [[ ! -e "$work" && ! -L "$work" ]]
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp" "$work/dl" "$work/cache" "$work/ccache"
+          install -m 600 /dev/null "$work/wgetrc"
+          env -i PATH=/usr/bin:/bin HOME="$work/home" LC_ALL=C.UTF-8 \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https \
+            python3 -B tools/duolite/public-rootfs-metadata-witness.py stage "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$work"
+          if [[ "$WITNESS_INTENT" == seven-sa-integrated-rootfs-only ]]; then
+            env -i PATH=/usr/bin:/bin HOME="$work/home" LC_ALL=C.UTF-8 \
+              python3 -B "$work/source/tools/duolite/gpu-sa-seven-gate.py" admission "$work"
+          fi
+      - name: Install standard Ubuntu development prerequisites
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils squashfs-tools util-linux nasm
+      - name: Seven-SA exact graph, legal and reviewed development-only gate
+        shell: bash
+        env:
+          WITNESS_INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          work="$RUNNER_TEMP/duolite-public-seven-sa"
+          bash "$work/source/tools/duolite/gpu-sa-seven-workflow.sh" "$WITNESS_INTENT" "$work" "$GITHUB_SHA"

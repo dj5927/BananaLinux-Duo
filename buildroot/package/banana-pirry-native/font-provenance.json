@@ -1,0 +1,10 @@
+{
+  "scope": "External fonts only; no font files compiled or installed in this qualification",
+  "path": "/usr/share/banana/pirry/fonts",
+  "fonts": {
+    "Roboto-Regular.ttf": {"sha256":"b2efabca5ea4bc56eea829713706b5cd0788b82aca153bd4adde9b1573933b4f","source":"https://android.googlesource.com/platform/external/roboto-fonts/+/4f1227ca5072242c161375ec5409a7840f6b41f5/","license":"Apache-2.0","notices":"Existing exact 2013 Roboto author/license text in board/duolite/rocknix-dc-saturn/pirry-font-notices/roboto-2013"},
+    "Roboto-Bold.ttf": {"sha256":"9287925cae90ac480804094ff0876832065e2db116470da1f524d79ed9c18b70","source":"https://android.googlesource.com/platform/external/roboto-fonts/+/4f1227ca5072242c161375ec5409a7840f6b41f5/","license":"Apache-2.0"},
+    "entypo.ttf": {"sha256":"395b3c06111715f2c803d6e7b3b8b65824fccd5a6e67c586d6f4e7cd6f00bb0a","size":35392,"source_archive":"https://www.smashingmagazine.com/provide/Freebies/entypo-glyph-set.zip","archive_sha256":"724923b448136440d973bea873002acf9a9e7b057cae443b8e09e4a11051ff","member":"@font-face/Entypo @font-face/entypo.ttf","readme_sha256":"af064fd31f439fd917fa88529defff3886e66b5cb6305fea986357aac2eff2d2","author":"Daniel Bruce","font_grant":"Original exact release internal README expressly SIL Open Font License for font; pictograms CC BY 3.0, article describes broader CC BY-SA 3.0; preserve exact texts and attribution, no standalone resale or social icons transfer","article":"https://www.smashingmagazine.com/2012/11/free-glyph-set-entypo-eps-pdf-psd-web-font/"}
+  },
+  "runtime_gate":"Require independent exact file checks, complete license texts/source availability and physical glyph test before packaging any external font. Source compile candidate deliberately has no external assets."
+}

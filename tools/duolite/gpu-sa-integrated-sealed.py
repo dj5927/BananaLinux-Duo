@@ -116,7 +116,35 @@ def seal(work):
         need(not any(re.fullmatch(r'lib(?:X[A-Za-z0-9_-]*|xcb(?:-[A-Za-z0-9_-]+)?|wayland-(?:client|egl))\.so(?:\.[0-9]+)*',x) for x in cl['direct']),'direct desktop dependency '+n)
         records[n]={'path':rel,'sha256':h,'bytes':p.stat().st_size,'closure':cl,'execution_admitted':False}
         print('GPU_SA_SEALED_ENGINE '+canon({'engine':n,**records[n]}).decode(),flush=True)
-    icddir=target/'usr/share/vulkan/icd.d';icds=list(icddir.glob('freedreno_icd*.json'))
+    # The five established SA engines share this exact sealed development root.
+    # Three candidate executables are installed with existing launcher markers
+    # deliberately absent; two private binaries remain non-executable.
+    sections={k:v for k,v in re.findall(r'^\[([^]]+)\]\n(.*?)(?=^\[|\Z)',registry,re.M|re.S)}
+    need(not set(('nds','easyrpg'))&set(sections) and
+         'run = /usr/libexec/banana/run-retroarch kairo98 %ROM%' in sections.get('pc98','') and
+         'run = /usr/libexec/banana/run-retroarch gpsp %ROM%' in sections.get('gba','') and
+         'run = /usr/libexec/banana/run-ps1 %ROM%' in sections.get('psx',''),'unqualified menu or existing core route changed')
+    extra_forbidden=('etc/banana/duolite-easyrpg-owner-qualified','etc/banana/duolite-easyrpg-package-qualified.json',
+        'etc/banana/duolite-gbads-owner-qualified','usr/libexec/banana/run-gbads-lite','usr/lib/banana/gbads/lite/gba-ds',
+        'usr/lib/banana/duckstation/duckstation-nogui','usr/bin/drastic','usr/lib/superdrastic','usr/share/drastic')
+    need(not any(rel==p or rel.startswith(p+'/') for rel in paths for p in extra_forbidden),'unexpected runtime path')
+    others={
+        'bananads':('usr/bin/bananads',True),
+        'easyrpg':('usr/lib/banana/duolite-easyrpg/easyrpg/easyrpg-player',True),
+        'kyuhachi':('usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x',True),
+        'gbads':('usr/lib/banana/sa-candidates/gbads/gba-ds',False),
+        'duckstation-legacy':('usr/lib/banana/sa-candidates/duckstation-legacy/duckstation-nogui',False),
+    }
+    for n,(rel,exe) in others.items():
+        p=regular(target/rel,target);mode=stat.S_IMODE(p.stat().st_mode)
+        need((bool(mode&0o111) if exe else mode==0o644 and paths.get(rel,('?',None))[0]=='-rw-r--r--'),'unexpected sealed candidate mode '+n)
+        if n=='gbads':need(b'GBA DS: Duo Lite compile qualification only' in p.read_bytes(),'GBADS guard missing')
+        if n=='duckstation-legacy':
+            source=regular(out/'build/banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a/src/duckstation-nogui/nogui_host.cpp',out)
+            need('volatile const bool private_install_disabled = true;' in source.read_text() and 'if (private_install_disabled) return EXIT_FAILURE;' in source.read_text(),'DuckStation actual build guard missing')
+        records[n]={'path':rel,'sha256':match(p),'bytes':p.stat().st_size,'closure':closure(p),'execution_admitted':False}
+        print('GPU_SA_SEALED_ENGINE '+canon({'engine':n,**records[n]}).decode(),flush=True)
+    icddir=target/'usr/share/vulkan/icd.d' ;icds=list(icddir.glob('freedreno_icd*.json'))
     need(len(icds)==1 and icds[0].name in ('freedreno_icd.aarch64.json','freedreno_icd.json'),'missing/ambiguous Turnip ICD')
     icd=regular(icds[0],target);raw=icd.read_bytes();need(len(raw)<4096,'oversized ICD')
     inf=json.loads(raw)['ICD'];need(inf['library_path'] in ('/usr/lib/libvulkan_freedreno.so','libvulkan_freedreno.so'),'wrong ICD driver path')
@@ -129,7 +157,7 @@ def seal(work):
     expected=receipt.get('installed_notice_sha256s',{})
     need(expected and set(expected)==set(rights.get('installed_notice_paths',[])),'missing exact notice mapping')
     for rel,h in expected.items():
-        need(rel.startswith('usr/share/licenses/duolite-gpu-sa/') and match(regular(target/rel,target))==h,'sealed notice mismatch '+rel)
+        need(rel.startswith(('usr/share/licenses/duolite-gpu-sa/','usr/share/licenses/duo-native-candidates/','usr/share/licenses/duolite-bananads/','usr/share/licenses/duolite-easyrpg/','usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/licenses/')) and match(regular(target/rel,target))==h,'sealed notice mismatch '+rel)
     result={'scope':'sealed nonbootable source-built development root only; no game, lease, driver runtime, firmware or OTA',
             'rootfs_sha256':installer['sha'](image),'engines':records,'dynamic_turnip':driver_rec,'notice_count':len(expected)}
     print('GPU_SA_SEALED_RESULT '+canon(result).decode(),flush=True)

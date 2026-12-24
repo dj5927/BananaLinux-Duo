@@ -64,7 +64,7 @@ def read_lock(lock,rights):
     need(lock.get("rights_sha256")==digest(canon(rights)),"wrong canonical rights document digest")
     workflows=lock.get("workflow_sha256",{})
     need(set(workflows)==set(g["WORKFLOW_PATHS"]) and all(g["DIGEST"].fullmatch(v) for v in workflows.values()),"unreviewed workflow map")
-    for key in ("QT_WORKFLOW","SM_KERNEL_WORKFLOW","SM_COMMON_WORKFLOW","SM_COMPILE_WORKFLOW"):
+    for key in ("QT_WORKFLOW","SM_KERNEL_WORKFLOW","SM_COMMON_WORKFLOW","SM_COMPILE_WORKFLOW","DC_SATURN_LEGAL_WORKFLOW","DC_SATURN_COMPILE_WORKFLOW"):
         need(workflows.get(g[key])==g[key+"_SHA"],"unreviewed exact workflow "+key)
     actual=lock.get("actual_legal_witness",{})
     need(all(isinstance(actual.get(k),int) and actual[k]>0 for k in ("run","job","notices_count")) and

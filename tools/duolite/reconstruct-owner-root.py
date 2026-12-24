@@ -212,7 +212,7 @@ def export_pseudo(tool,image,out,limit,paths=()):
     args+=["-pf",out,image,*paths]
     run(args,limit)
 
-def load_manifest(path,approval_hash):
+def load_manifest(path,approval_hash,version=VERSION):
     require(hexhash(approval_hash) and digest(path)==approval_hash,"manifest does not match independently approved SHA-256")
     require(path.stat().st_size<=65536,"manifest too large")
     def no_duplicates(items):
@@ -223,14 +223,14 @@ def load_manifest(path,approval_hash):
         return result
     data=json.loads(path.read_bytes(),object_pairs_hook=no_duplicates)
     require(type(data) is dict and set(data)=={"format","family","version","clean_sha256","clean_bytes","clean_pseudo_limit","root_limit","owner_sha256","owner_bytes"},"invalid manifest fields")
-    require(data["format"]==FORMAT and data["family"]==FAMILY and data["version"]==VERSION,"wrong manifest family/version")
+    require(data["format"]==FORMAT and data["family"]==FAMILY and data["version"]==version,"wrong manifest family/version")
     require(hexhash(data["clean_sha256"]) and hexhash(data["owner_sha256"]),"invalid manifest digest")
     require(integer(data["clean_bytes"],4096,MAX_SLOT) and integer(data["owner_bytes"],4096,MAX_SLOT) and
             integer(data["clean_pseudo_limit"],4096,MAX_PSEUDO) and integer(data["root_limit"],4096,MAX_SLOT),"invalid manifest resource limits")
     return data
 
-def verify_clean(base,policy):
-    check_root(base,VERSION)
+def verify_clean(base,policy,version=VERSION):
+    check_root(base,version)
     requirements={entry["path"]: entry for entry in policy["firmware"]}
     require(len(requirements)==len(policy["firmware"]),"duplicate approved firmware")
     for path,entry in requirements.items():
@@ -281,8 +281,9 @@ def verify_and_merge(base,owner,requirements,out):
     require(merged.semantics()==expected and merged.attrs==base.attrs,"merged metadata/content verification failed")
     return expected
 
-def reconstruct(manifest,clean,owner,out,unsquash,mksquash,policy):
+def reconstruct(manifest,clean,owner,out,unsquash,mksquash,policy,version=VERSION):
     require(sys.platform.startswith("linux"),"owner Linux PC required")
+    require(manifest["version"]==version,"version-specific owner reconstruction refused")
     clean,owner=regular(clean),regular(owner)
     out=Path(out).absolute()
     require(out.parent.resolve(strict=True)==out.parent and not out.exists() and not out.is_symlink(),"expected new private output directory")
@@ -302,7 +303,7 @@ def reconstruct(manifest,clean,owner,out,unsquash,mksquash,policy):
         work=Path(tmp)
         export_pseudo(unsquash,clean,work/"clean.pf",clean_cap)
         base=Pseudo(work/"clean.pf")
-        requirements,expected=verify_clean(base,policy)
+        requirements,expected=verify_clean(base,policy,version)
         # Owner version itself is verified by the complete pinned root digest;
         # export only exact approved file paths, not the rest of the slot.
         export_pseudo(unsquash,owner,work/"owner.pf",owner_cap,tuple(sorted(set(requirements)|set(OWNER_META))))
@@ -321,11 +322,11 @@ def reconstruct(manifest,clean,owner,out,unsquash,mksquash,policy):
         require(candidate.stat().st_size<=manifest["root_limit"],"candidate exceeds inactive root budget")
         export_pseudo(unsquash,candidate,work/"result.pf",clean_cap+owner_cap)
         rebuilt=Pseudo(work/"result.pf")
-        check_root(rebuilt,VERSION)
+        check_root(rebuilt,version)
         require(rebuilt.semantics()==expected and rebuilt.attrs==base.attrs,"rebuilt metadata/content mismatch")
         # Check no source changed while tools were reading it.
         require(digest(clean)==manifest["clean_sha256"] and digest(owner)==policy["owner_sha256"],"source changed during reconstruction")
-        receipt={"format":FORMAT,"family":FAMILY,"version":VERSION,"clean_sha256":manifest["clean_sha256"],
+        receipt={"format":FORMAT,"family":FAMILY,"version":version,"clean_sha256":manifest["clean_sha256"],
                  "owner_sha256":manifest["owner_sha256"],"candidate_sha256":digest(candidate),
                  "candidate_bytes":candidate.stat().st_size,"firmware_entries":len(requirements),
                  "all_clean_entries_verified":len(base.entries),"physical_boot_verified":False,"ota_enabled":False,

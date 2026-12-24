@@ -1,0 +1,1921 @@
+{
+  "archive_format": "USTAR uncompressed, deterministic sorted text source entries",
+  "archive_sha256": "5e3dc4d2f7f0c4460bda37c87b7735eafe63e6039bdceba2e028af8f42118795",
+  "commit": "074ff1614f2a685f2b5a95b0e788bff6297d5680",
+  "compressed_archive_sha256": "40ec554ab98ad93f582c3ce2bf7591773cd216d5f1c4af6e68900385a2d2814a",
+  "files": [
+    {
+      "blob": "b9de99402e7f50d8a789f95722e2b46b1e99566f",
+      "mode": "100644",
+      "path": "CMakeLists.txt",
+      "sha256": "a5c5b3dbfe419f69656b447ef3b0a83c98396b09906c735ee70242ffc9a1d5d3",
+      "size": 4568
+    },
+    {
+      "blob": "1c36e5b593498866a8ea21aa968c180acac3b967",
+      "mode": "100644",
+      "path": "LICENSE.txt",
+      "sha256": "e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+      "size": 1493
+    },
+    {
+      "blob": "940920a53624e4c44b0f8fb154f4c88abda80e73",
+      "mode": "100644",
+      "path": "README.md",
+      "sha256": "131b330692e1adcf1f3c1e02a6d0259ca74e521b62707615edd1006934b45af4",
+      "size": 454
+    },
+    {
+      "blob": "64eafd26b051bb2d40b10bdbf4f0e7da0bd2da99",
+      "mode": "100644",
+      "path": "deps/crypto/README.md",
+      "sha256": "e3e04bbc27f68266c02af3a3ef6cb5e1bd217a3c92f2893b66d9f2220f732460",
+      "size": 1576
+    },
+    {
+      "blob": "800395b1a023affe1c19926e7c2d1665e707b8cf",
+      "mode": "100644",
+      "path": "deps/crypto/aes.c",
+      "sha256": "f59be01f535478a16264a82f304802a627362ca27328c35efd9af816ea0e0d45",
+      "size": 42361
+    },
+    {
+      "blob": "25721c8cd39a349327c85e2b27145141e65099f4",
+      "mode": "100644",
+      "path": "deps/crypto/aes.h",
+      "sha256": "295eca4ebe89419c2d3fbd78e975aa800972986248989b6757f0a2211e21174a",
+      "size": 7589
+    },
+    {
+      "blob": "b8da963bca079a29dd5c2e0e7bf4b593a6d3be14",
+      "mode": "100644",
+      "path": "deps/crypto/aes_test.c",
+      "sha256": "84c73636ee7bc0ee29215bbebd45400829b6ab13b0bab307e4a7ec748bf41849",
+      "size": 9981
+    },
+    {
+      "blob": "37a88e10426231dbc5a94627b8cb1fe1b0f95252",
+      "mode": "100644",
+      "path": "deps/crypto/arcfour.c",
+      "sha256": "1ff12d57f47ea299ccdb51bec9b23166593866895e74ac3b17db328ff46ddeb8",
+      "size": 1351
+    },
+    {
+      "blob": "f9f1e87df6db44fc004f3d211b5c72ca6a1dc156",
+      "mode": "100644",
+      "path": "deps/crypto/arcfour.h",
+      "sha256": "560dadb506ef6e388dccd282919c67c8ef06428d6474b8329168347a0b575776",
+      "size": 1237
+    },
+    {
+      "blob": "985f8a788d098d47b655d436e95ad026b24b6fa2",
+      "mode": "100644",
+      "path": "deps/crypto/arcfour_test.c",
+      "sha256": "d3b699c77076633c7f1aa1c93aac233c9db7afd03954ee6365ebabd44f6ddc7a",
+      "size": 1632
+    },
+    {
+      "blob": "5e89808cb15fa851f5d213df45d01cff2e75fb5a",
+      "mode": "100644",
+      "path": "deps/crypto/base64.c",
+      "sha256": "2c6c1eb346ec85ec7e21e1eeba1ed1a349e53692408ab6cdf6644c37c4daabd6",
+      "size": 3936
+    },
+    {
+      "blob": "e35c6c7d9e95f9deaeee4e9f3f4dbaedf043924c",
+      "mode": "100644",
+      "path": "deps/crypto/base64.h",
+      "sha256": "f18434438b25705fd8dce08320b47dec2b7522855ba327c691accf7e0884a0f7",
+      "size": 1175
+    },
+    {
+      "blob": "c59cc98d4c3afc28779b6da786c68119a2cf8386",
+      "mode": "100644",
+      "path": "deps/crypto/base64_test.c",
+      "sha256": "7395d1d0ba14ff226285d1cd7cba552f2e3ac3f9de290bd45729fc635ee30491",
+      "size": 2458
+    },
+    {
+      "blob": "cea8f280b00414bef6deb124e1c8559c2a07ba6e",
+      "mode": "100644",
+      "path": "deps/crypto/blowfish.c",
+      "sha256": "a096d3338a43b390f801516e1461bcbcdce434188176a3c138136826989c6de6",
+      "size": 16451
+    },
+    {
+      "blob": "d8e9d4a6a24515c86d30e0b4f818c45f177d5074",
+      "mode": "100644",
+      "path": "deps/crypto/blowfish.h",
+      "sha256": "44b4f981562d13a1f67600402285d81a1c0e63d0a82c8efa4279eb391aa1545d",
+      "size": 1294
+    },
+    {
+      "blob": "0f0aa3876557e4f35df49fa66345b8182ff78823",
+      "mode": "100644",
+      "path": "deps/crypto/blowfish_test.c",
+      "sha256": "d62348325c7dc026b459522b64057ba5c58368b7cbaecd776b3f1c2e740615d6",
+      "size": 2633
+    },
+    {
+      "blob": "d20db6f137c61df5ddde85c1702b7a95e50a6a14",
+      "mode": "100644",
+      "path": "deps/crypto/des.c",
+      "sha256": "a19af365968d4b5f4f99958b05ab50c8127e11b05e1d804a356be5a39dd1a29f",
+      "size": 12621
+    },
+    {
+      "blob": "1503772a2b5906b469f318d86d41742e090dfc7d",
+      "mode": "100644",
+      "path": "deps/crypto/des.h",
+      "sha256": "f5c76b3d45b2083d48040270cc2f94c07dada6caabf6d6836f958e3b134ead9f",
+      "size": 1484
+    },
+    {
+      "blob": "3e46134f17de3a5560da07b73a85479c57191974",
+      "mode": "100644",
+      "path": "deps/crypto/des_test.c",
+      "sha256": "e585947bed79509313cdb08c2b4a3f0ff8c58ad06d18816f71cb451a19d122ed",
+      "size": 3374
+    },
+    {
+      "blob": "de6bb6b95a66ba078b3980ef0749cdc607ad0489",
+      "mode": "100644",
+      "path": "deps/crypto/md2.c",
+      "sha256": "b1c31c3fe5d28a65de8e33549956dfeba7dbd74eb265b8e3b25460a1457ca9a8",
+      "size": 3142
+    },
+    {
+      "blob": "97706af1e2491425008a0d98d97a6d141b9d711b",
+      "mode": "100644",
+      "path": "deps/crypto/md2.h",
+      "sha256": "e35ba4d34832ff54d0570e4262f6e3679978dbc9b6b48609df956e3a576adb0c",
+      "size": 1076
+    },
+    {
+      "blob": "883f20a28a87012fe93d104a13f1c9e2b15a8fe4",
+      "mode": "100644",
+      "path": "deps/crypto/md2_test.c",
+      "sha256": "8c79e70a376ccb3dffa80492330c8241e9a99d74d9cb618e5de26764249a660f",
+      "size": 2115
+    },
+    {
+      "blob": "cdba052e00cbb7cecca64bec749d4de44a5b0df6",
+      "mode": "100644",
+      "path": "deps/crypto/md5.c",
+      "sha256": "c97df0fa155b7b421a9ea8815f0e6ff9c64b2a2096a3cfd445b7e288a126aa84",
+      "size": 5832
+    },
+    {
+      "blob": "1370387ceef41e685aa266404350f594f5af1497",
+      "mode": "100644",
+      "path": "deps/crypto/md5.h",
+      "sha256": "374c758fcc838bb4c23f591e284be41bb67d059cfa0dbd65997d65fee81c3e07",
+      "size": 1186
+    },
+    {
+      "blob": "e945c8b23bfdd2c01cef285152cbf2c07264ca62",
+      "mode": "100644",
+      "path": "deps/crypto/md5_test.c",
+      "sha256": "48a53ab398cb4dbe92e2f4bdbe9e13e8d19d1a7b8ec7def5c17ee2447ef39b9c",
+      "size": 2097
+    },
+    {
+      "blob": "0ab84975e0f6326c39c93e17e5934e7913f91712",
+      "mode": "100644",
+      "path": "deps/crypto/rot-13.c",
+      "sha256": "5e5846d76e35d6db61d18226253868a13c2855842cc8e576b99790458bb47130",
+      "size": 1265
+    },
+    {
+      "blob": "4c581c39a0815b95ef6a4c34afd4297c241e0993",
+      "mode": "100644",
+      "path": "deps/crypto/rot-13.h",
+      "sha256": "e424db1f39490d8e120ca566018d49e321ce6fabb096799904e9f6277270f63d",
+      "size": 761
+    },
+    {
+      "blob": "a6fd01d77bc2ef7eade0f21396a9154a11caf262",
+      "mode": "100644",
+      "path": "deps/crypto/rot-13_test.c",
+      "sha256": "c816b38c967db03cc86de01098681ec712bfd80700191dbd56370b3a2a4f3356",
+      "size": 1381
+    },
+    {
+      "blob": "2f9622d437954a77cf82059c4607289ff0a3cbcb",
+      "mode": "100644",
+      "path": "deps/crypto/sha1.c",
+      "sha256": "7e5965e83bcafc361e31aff99136ba5ebae338448d4d33496e11e071ec437029",
+      "size": 3941
+    },
+    {
+      "blob": "f32bb7c04de1850bed8858efa48825ca9c045897",
+      "mode": "100644",
+      "path": "deps/crypto/sha1.h",
+      "sha256": "b76cc80cfc7a760150f2d0047ad39673d472d09900115bf8361b4e30f398f5b8",
+      "size": 1203
+    },
+    {
+      "blob": "6c78f7d229d4b1ee56eb64ab0304a3b51687d527",
+      "mode": "100644",
+      "path": "deps/crypto/sha1_test.c",
+      "sha256": "29379697b92244ce246174461cf7e4ff6418861b2d9acc63236943295ebd0975",
+      "size": 2083
+    },
+    {
+      "blob": "eb9c5c0733e7a6234998e1dff49300c4b58e7d71",
+      "mode": "100644",
+      "path": "deps/crypto/sha256.c",
+      "sha256": "4cbc93d30c28cee2a056d6f52cbce6e66ff9450f1d712ee4f59761b9b4486fad",
+      "size": 5263
+    },
+    {
+      "blob": "7123a30dd49628d6ca15345c33968c50ca328cb7",
+      "mode": "100644",
+      "path": "deps/crypto/sha256.h",
+      "sha256": "a946e621775fd8251624e77d19f25407c4b6074ab780027e5797b77c7acf79b5",
+      "size": 1215
+    },
+    {
+      "blob": "726a6686053853940215b932c37252ea3bf6bb26",
+      "mode": "100644",
+      "path": "deps/crypto/sha256_test.c",
+      "sha256": "26256d607df3798a111b81b3d504c7f6c4ed84edfbd66ab1a52f0fd4090f5569",
+      "size": 2408
+    },
+    {
+      "blob": "8fe9092fc00f8fc64605ececb89590c7da33461d",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/AUTHORS",
+      "sha256": "a94c7269d91073b1e1675dd2006481dee1a9cd1d81e8f7ac3e735f28ef31daec",
+      "size": 2155
+    },
+    {
+      "blob": "4a0fe1c8deeb9861435d0aafa0c2096a6d624d2b",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/COPYING.FDL",
+      "sha256": "f45cc81b400a048b56c9edbd4c3317f7a8958463dfd55aa96f268ecfd6baa12c",
+      "size": 20403
+    },
+    {
+      "blob": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/COPYING.GPL",
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "size": 18092
+    },
+    {
+      "blob": "5ab7695ab8cabe0c5c8a814bb0ab1e8066578fbb",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/COPYING.LGPL",
+      "sha256": "5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a",
+      "size": 26436
+    },
+    {
+      "blob": "d8295f0ed7dfa373a4024ce111c636ed3466c6c9",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/COPYING.Xiph",
+      "sha256": "fa27cb11f13f97b0c5f3ff363b1e2610c6efe87ed175779cb2a78e44eb19d34c",
+      "size": 1509
+    },
+    {
+      "blob": "dd5e6e7d796e6a63575c0023d6e2c0fcd87d68d5",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/README",
+      "sha256": "ce9c183794f0ab9696b6694777ef8a47adb62ee6169cdf3231903a1d8425d584",
+      "size": 10342
+    },
+    {
+      "blob": "b679d0f19b62aff1b2d3e13fe1b0f6ca7fbc41a0",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC++/all.h",
+      "sha256": "0a0c85eabc6f30880a4fd7432cdc8e4426b02df2c33d0bf3ce4f153e85bb2624",
+      "size": 1976
+    },
+    {
+      "blob": "0b9390610d2b7d543810fdeb3a7ad2136b2b65a4",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC++/decoder.h",
+      "sha256": "5cec12bacd2d1e649c7454edd36b91c9ae8203b29e5e3b1ee906b18dcd49b05a",
+      "size": 12792
+    },
+    {
+      "blob": "b01a5450096a776e0d57c654ab049791bb9974df",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC++/encoder.h",
+      "sha256": "add863c1b9dbbbee78f5c45b4ddd9d281993df37b70886e1b7d1c53a042b4656",
+      "size": 15434
+    },
+    {
+      "blob": "164536214e5df9583bdca0663c17a220df0d9b45",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC++/export.h",
+      "sha256": "851939a76f5399613037bdf39cf0e2c70166b31446749283186d85193a9f3a5e",
+      "size": 3001
+    },
+    {
+      "blob": "60051d69d81389d87e8b8f1d3e717edf9374b69b",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC++/metadata.h",
+      "sha256": "73dc432fb8357fabdb517b9b9801d339688937a42ca2ca55c9c5cc206115c261",
+      "size": 51182
+    },
+    {
+      "blob": "11d47d79744193d8becca771c5f7b30e6f5abbe3",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/all.h",
+      "sha256": "a5a4d84fbca466bb879f16a14c1096d4bf0f4d58451a7bda2fbbc202403add81",
+      "size": 15976
+    },
+    {
+      "blob": "b546fd070650707401efe0d1d4637a02ee545419",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/assert.h",
+      "sha256": "979f3be3c7b50c782108f614bd4ea412d77c89d78bf5e4c4b68f7543b88499d9",
+      "size": 2000
+    },
+    {
+      "blob": "f942dd25999ea3d45d41ab3e1cc7ac22fbcc7edc",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/callback.h",
+      "sha256": "bc71ffc80b01fe1d9d57419756d5763f15414eec2e58c52e2970526c904feb69",
+      "size": 7233
+    },
+    {
+      "blob": "d52f0bbb54923b34a265b6e0c4f0ab2a4b3495bf",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/export.h",
+      "sha256": "73c56856c392dcd1c2fd10d23741d9f127bfb3f43d9e35b0d20ab0a5a918180c",
+      "size": 3204
+    },
+    {
+      "blob": "c087d4a70ee94657067b574dd97ff13ca653ef37",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/format.h",
+      "sha256": "57b6122cefb1ca7523f4439b055297cd0ff6ea4cd873e9bb579d8f4eb19f3159",
+      "size": 40463
+    },
+    {
+      "blob": "4e18cd68483daa205166325cad0d5338e7ece7dd",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/metadata.h",
+      "sha256": "679242a1e16a05a256f4bf8fa6085bcb12d49266aed9ecaf708ad1cd7238477c",
+      "size": 99363
+    },
+    {
+      "blob": "ea52ea637e8b54b9d30ba2d9f56b3177f8e2c237",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/ordinals.h",
+      "sha256": "25f1fd2c967e46fe483dec2d173dd9797ab4a555c7b9369de3261ec9cc4b0a0a",
+      "size": 2666
+    },
+    {
+      "blob": "39c958dbd069d212245b9a4dc08e0d01c4fad747",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/stream_decoder.h",
+      "sha256": "73be498bf96059cc7a051e1d6040a99e710a5e8fe472fa36f1dc022370a16d6e",
+      "size": 70482
+    },
+    {
+      "blob": "40a2fd361947b659cad081900de979e6c46c75e7",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/FLAC/stream_encoder.h",
+      "sha256": "bd7e20342012cab7048fd5bdba0987cd9f293f8b3de129e86ce5fed20d194526",
+      "size": 82345
+    },
+    {
+      "blob": "914de9ba6b02b191871993ec0bef5bd975a74477",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/alloc.h",
+      "sha256": "03f28e407b0a4b1981541132ebd5b250d65e829e9dbdc8d1084b202c28aaf145",
+      "size": 6215
+    },
+    {
+      "blob": "2083f3a23b0fcf646578e67a0489d4211a73724f",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/compat.h",
+      "sha256": "d42ade24d4ad5755ee3fc50c8faee264bb6a94bacf711613dfd69cf0f0e3df7c",
+      "size": 6152
+    },
+    {
+      "blob": "9088a747487352e17003cd388cf9fd501dc535fc",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/endswap.h",
+      "sha256": "9af8beeab0a9709d38203d15b12ede8ed05c0c9b8b28f8295fdaea0ae4f423d2",
+      "size": 2937
+    },
+    {
+      "blob": "66aced0f4ea842e362b27fc02fb04439125ab686",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/getopt.h",
+      "sha256": "de17039a52cc664b852f280e1e3dea1e6398314c55f1602ac655c4e358df578e",
+      "size": 7034
+    },
+    {
+      "blob": "92ec998b5d4c02d62520c2ad7d5765b59fa4f851",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/grabbag.h",
+      "sha256": "6cfe86e1e31575f2b064194d4d7ab6539310a06dd738bf92d6387c95dc7cff07",
+      "size": 1191
+    },
+    {
+      "blob": "b465ae6ac1f751b459b208a8e28e63352727b30f",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/grabbag/cuesheet.h",
+      "sha256": "fe4e05045fed4a7c331d534867b12e3d1e0cfc29c62b25a1943fd5cbbb314f8c",
+      "size": 1671
+    },
+    {
+      "blob": "b3f41484e12a37e89fb6a727dd3603badde34a35",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/grabbag/file.h",
+      "sha256": "5d1339bba4a1d2c0e55f8186d066028debab3d5151db8e5b5b5602e40764e46d",
+      "size": 2293
+    },
+    {
+      "blob": "ea308f1e8e2bdcc179dc34dbb86c639bf68b1c98",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/grabbag/picture.h",
+      "sha256": "569c1d23b137fa05003d35114b818c78174361ece15d536afa81ebbf0331aed9",
+      "size": 2062
+    },
+    {
+      "blob": "faa32720bc91ab465717a9e20bc6275f41218bf0",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/grabbag/replaygain.h",
+      "sha256": "58dd68be438cc29043f06cde6fa7e5b623ac2c5a628ed3013083ea2bcd2ab458",
+      "size": 3932
+    },
+    {
+      "blob": "ac294a3e7a38ddecb6ad350316ab4a7aa37c06dd",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/grabbag/seektable.h",
+      "sha256": "af2055cc9798cb819f8dcd491e4b48008afcaf189af703dfd88c2842f7482009",
+      "size": 1468
+    },
+    {
+      "blob": "20b3ea56b266924260c7649dbc26e2f7ee4f1439",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/macros.h",
+      "sha256": "24e07d60e8dc8372ed1437fe144a277f59ffcd0140f0c08d4a1a219db230feb5",
+      "size": 2055
+    },
+    {
+      "blob": "f7e3b8532ccd1be5587dd0df439ca119faa5c18d",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/private.h",
+      "sha256": "aff7fd3d698a106fe6946b246f3412ca318c0345af710f7ca74324a6bda8ab05",
+      "size": 2386
+    },
+    {
+      "blob": "f06a9b29f69506ddfffdecc030f99a48bb0ba2bf",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/replaygain_analysis.h",
+      "sha256": "ec259a43ab698d4fbc9a568bd7bd9dba72b94073db4639a083badc6dfd7f74cd",
+      "size": 2212
+    },
+    {
+      "blob": "5f4c3ffbd112cd33fa3b152b096ce6e79dca1c48",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/replaygain_synthesis.h",
+      "sha256": "0d01f459cd864b8d098d09fa1021e89b6514e5847b2aa2a3f959d12d45b74fcb",
+      "size": 2238
+    },
+    {
+      "blob": "eb974c517e977926e1bc4368a51e6377cb318b6b",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/safe_str.h",
+      "sha256": "b2b9417d3b389422898d7abda49f7a346235d7b2b26931071b28edce9cf9425f",
+      "size": 2396
+    },
+    {
+      "blob": "7d6650d60d9bdaaf147369a38ee56a3928e05dce",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/utf8.h",
+      "sha256": "b9668c8a20a2bff212945d705fbad09e0f68a84ad507b6f6111a6f106706f7c3",
+      "size": 816
+    },
+    {
+      "blob": "13fd1186602594c05e02b85a1d48dcf1f8e4664c",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/win_utf8_io.h",
+      "sha256": "d276e3e63e3c1b76c931dc4a9441b7b0de27779b9b862353da4dfa652da82530",
+      "size": 2099
+    },
+    {
+      "blob": "86820ca15730ba691a8c75242d8edf7f9b07f884",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/share/windows_unicode_filenames.h",
+      "sha256": "cedc2947f751d6aca059dfb82d8dc6d7d8bb748efa1d2cec275b62bb7f931059",
+      "size": 2853
+    },
+    {
+      "blob": "8b809b859c8fb31288b565564be49f57be84e8a6",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/test_libs_common/file_utils_flac.h",
+      "sha256": "9c3b1d8fe86c3d250f58e3d688c3c18228754d5e1b35e6ea8abfcbcf8cc15644",
+      "size": 1400
+    },
+    {
+      "blob": "ad0f6f58a3aac17660f3e15f911a3208e173f8bb",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/include/test_libs_common/metadata_utils.h",
+      "sha256": "6e9a16d6f10a285996d0f2383656b82f0cb2dcbc108f1f58c213a507000a3bc2",
+      "size": 3094
+    },
+    {
+      "blob": "b3d797d39bf73844ad49da3db351217fe0b14eb4",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/bitmath.c",
+      "sha256": "c73797529defdccc1fc1f9fa37dcdae3403ffe74247bbe7f479db6b30e0a2abd",
+      "size": 2353
+    },
+    {
+      "blob": "ab62d414f34f9c8242df251a37d86391b6f917ac",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/bitreader.c",
+      "sha256": "1aecd7d79dab95015aebcaf35255c374704aeb46fc342330d6cd006e892e540a",
+      "size": 33281
+    },
+    {
+      "blob": "402b1c493eee3f60ec906c926dca465fbd02f789",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/bitwriter.c",
+      "sha256": "edafe6d2d919e98bae5891b9d9a1f2e7acbb42bbc2223b8ab7c71b877ad2b7dd",
+      "size": 28208
+    },
+    {
+      "blob": "b9df19a9514dc4992983440e1957ae13db8cb7ab",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/cpu.c",
+      "sha256": "4ddf83928f6bcb5131231a15083288f7e7495e3ee61dc712246ff9dc62815cc8",
+      "size": 10793
+    },
+    {
+      "blob": "8123c3b69d9dd0938b38c87c5671dade1309b47e",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/crc.c",
+      "sha256": "ab46393a3272b055fd6bb3fd0cdc445557a7e0258f5913aa72cc4c4f23ac8f22",
+      "size": 6386
+    },
+    {
+      "blob": "1e2d5b284f4c3d1eaa0a038c450ca836263b6dc7",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/fixed.c",
+      "sha256": "bdda2576c66bbdedb7460a123a74fcf5f5cfc41f08089c28672f6624cc055b50",
+      "size": 15129
+    },
+    {
+      "blob": "6a9b4dd0a8f5758e058c506bec2abab2a6563bde",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/fixed_intrin_sse2.c",
+      "sha256": "22afd7178fdc0b77fbf06bdf42031f23f8bbf337a1e6b4317f90462fc350d3f7",
+      "size": 11686
+    },
+    {
+      "blob": "f4d93e8fdfd3a41d139a6f93fc3cbe632aecd646",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/fixed_intrin_ssse3.c",
+      "sha256": "d5e423311e2e19404441cfe51dec8317a9335dc58ca28d3f1bbad9479867c5fc",
+      "size": 11151
+    },
+    {
+      "blob": "25d1a78615f1ea397c87c010fc11489f87f7146e",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/float.c",
+      "sha256": "5a970aca025ddd6e4daad2e8db2ba75942cac50c22db53faadf320f32847b313",
+      "size": 9168
+    },
+    {
+      "blob": "214bd09a9b4d59de17d6e7ac6f146f09da564109",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/format.c",
+      "sha256": "4a297f6d604b3e90055b54951336087b484aa7c98a846a37dffcb3124de2bcc3",
+      "size": 21138
+    },
+    {
+      "blob": "ff479bf7004211b70bfb7277ed58d374cc18120e",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/ia32/nasm.h",
+      "sha256": "28b4b4c53eaf6c29d1294aa610a6c487d858edddb06a4e7e10a3efbe1353f5b1",
+      "size": 3091
+    },
+    {
+      "blob": "7715962062533d67bad8c371e04a3557986652d6",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/all.h",
+      "sha256": "6901348cf676127cc4a2336ab1ee272939bc26ed599ddcc0e745558e6afbead9",
+      "size": 1981
+    },
+    {
+      "blob": "9c75f85bf4ac5579a4c10ebfde3e3e1916347eac",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/bitmath.h",
+      "sha256": "476c3fd8c4c77deee468fa8d7274af0e89ad7b10b370caa18c4c7a90abc567b1",
+      "size": 6535
+    },
+    {
+      "blob": "7c7316556a616b0045c2c6306bbf784d260981a9",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/bitreader.h",
+      "sha256": "bbe50502e72afc2b72dd1eececae617b547f9ba28843215c76a2128ee0c428ab",
+      "size": 4563
+    },
+    {
+      "blob": "ef3ad1b6d22a1918bc4f43315c7c00c6e3585a70",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/bitwriter.h",
+      "sha256": "12a5b49fb80aebc452181f80464682dd0a487ea427bc2b0554be405863ca0662",
+      "size": 4887
+    },
+    {
+      "blob": "7c6518076b0aed7e130e7cfd884ef63f04e68148",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/cpu.h",
+      "sha256": "a54b1d5f6e21138b1e02f3854c7ef736194a56db78c4943169a7deca8b755067",
+      "size": 5445
+    },
+    {
+      "blob": "294f60eaa250a903f12b3a29ee0830c4d014c7c7",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/crc.h",
+      "sha256": "2033a2be847e2376489edad845d4e7cc06fdbbdb9d85673aeaccc905b71b00d8",
+      "size": 2659
+    },
+    {
+      "blob": "68cdfceb3731464f099db7db1110328ce54075b2",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/fixed.h",
+      "sha256": "553b578e863c34fdbc0ec4df31b2f99e8563c39cc3dc973c88d30820d114ca45",
+      "size": 5324
+    },
+    {
+      "blob": "12ece605652b3d146cf9ebfa17710a6845e3e5f2",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/float.h",
+      "sha256": "bafa3c7143f884a93c450c1d927ad9aafe747de4557c0b84c3ff1bf05aa504d8",
+      "size": 3632
+    },
+    {
+      "blob": "5b9cfbd0ed4ff2d69466f52b316ff791a4ff08b6",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/format.h",
+      "sha256": "29a883f73c1bf7b37b21b0d31e7ed9279815b5226ec88a2d81078d25875bd419",
+      "size": 2525
+    },
+    {
+      "blob": "6eb02be63ae87b1d1d1f7ad8edf7f28605755b2c",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/lpc.h",
+      "sha256": "9a08eb99c12fe67092db6824eea8bb8d9c611337568c77bb323665d208e34e42",
+      "size": 14243
+    },
+    {
+      "blob": "becc59f9301e5b8a45bbcc33d12e9e556dc536f3",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/macros.h",
+      "sha256": "2cf8c388920d2a7981ef10e6084835baa7f1f172e4f38c2c880b804fa0f0fb76",
+      "size": 2596
+    },
+    {
+      "blob": "c665ab313f6b91588d31659a9f4e0df7db437e34",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/md5.h",
+      "sha256": "6542a1e97efdca4a7064156f6ea366ad8c0420e43408b9a41f79a36fc787f4e8",
+      "size": 1642
+    },
+    {
+      "blob": "f103c531ffc1e69e145dbe019a474c565b3a638d",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/memory.h",
+      "sha256": "1e4d1d1954fab7aa65420f84af27d02f556a5dac02bef44a6b6131b0af67ca00",
+      "size": 2812
+    },
+    {
+      "blob": "161947fd7f4f956c86ae5192d22214128ab2db7b",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/metadata.h",
+      "sha256": "82befb0ba64ef366f79151e9c66c490083e12343b08afa776cf59f08d45c7ea2",
+      "size": 2107
+    },
+    {
+      "blob": "218f44ed8ffddb0e42b96e66c7e3a1105ec1b111",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/ogg_decoder_aspect.h",
+      "sha256": "5f63cbc9f90c90e3ab25e6a67a0c6f486295b737521589294c053d8695031fe5",
+      "size": 3937
+    },
+    {
+      "blob": "f55ef322e75735f1a7c66ff5f5729441dd712096",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/ogg_encoder_aspect.h",
+      "sha256": "ae0e1d7a8e411f5d7a0e25afb6440f0be615653cf078199a3f71f62465c28186",
+      "size": 3230
+    },
+    {
+      "blob": "4c1000c8f8928089c2c4c0db1ce78f067f2cd6c6",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/ogg_helper.h",
+      "sha256": "b63842540840a5ea0f787bb6648aadf5d356daa56cce7b8433e2a5e65d67ade0",
+      "size": 2328
+    },
+    {
+      "blob": "1fa022d0fc019ab3a176afbef8a03471b4b465a1",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/ogg_mapping.h",
+      "sha256": "63f846dc14fd8daee73bc433a91c6f921c2e3076c5e341cef7300b0f87630f4c",
+      "size": 2755
+    },
+    {
+      "blob": "ab1721f633292a419a8d82ade5307980500ba61c",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/stream_encoder.h",
+      "sha256": "0f0758103be04dd14d5a2c3284953ae69099dc5b8f5f869b9e78242bafe03395",
+      "size": 3014
+    },
+    {
+      "blob": "f633a9d3abe40d8a6639bfc3a268f67c64dafaa3",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/stream_encoder_framing.h",
+      "sha256": "c1ce9fdf9f6f3b32c57e98a4da252c08603cbca9609d67ced69a74a05d18847d",
+      "size": 2626
+    },
+    {
+      "blob": "bfed7740ba583f00de2411edc163bab7576516dc",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/private/window.h",
+      "sha256": "e6c99903df6b203dd8e0373e224c98a53c3fa7c308ea10f4f2ade436f94a3005",
+      "size": 3554
+    },
+    {
+      "blob": "9468bd3bae990ab10c3e525cdc4a09dc4edd27d3",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/protected/all.h",
+      "sha256": "7c7e9cd97f2358ab8919d1d89ddeeea3d69118c451e0d0534b62c034bac01a24",
+      "size": 1770
+    },
+    {
+      "blob": "5c31c1618d115b567566cbc4d9bf9c43c122ab52",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/protected/stream_decoder.h",
+      "sha256": "73e30f154c518065685aa1969a7d94008d6f892d588ddc4f725ebcf58d09f4da",
+      "size": 2526
+    },
+    {
+      "blob": "8850c6bc1f13fc94458d3d4abe8914da9c82d28c",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/include/protected/stream_encoder.h",
+      "sha256": "3858651f0ed2a01abe32c6228407654ada34566647e5266d2ea0bc89685091f6",
+      "size": 3845
+    },
+    {
+      "blob": "531247b595a86016dbaaf8dc50eb381a4f2d8c10",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/lpc.c",
+      "sha256": "a42748b2dc8e0b69d4ab4feb680e0a2aadaf9498807ff94ebdee93c9a2d46b72",
+      "size": 46768
+    },
+    {
+      "blob": "f9f5ccdb02323950aaf174f2274eb83ceea836f6",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/lpc_intrin_avx2.c",
+      "sha256": "9203b0f66ee0038e7db26ae6dab7b28e7a3022bbcad109a151833aea15533060",
+      "size": 65579
+    },
+    {
+      "blob": "430e73f08e2ed7d05f3c3cd6c5636c6f4dcf972d",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/lpc_intrin_sse.c",
+      "sha256": "483f179cbc196acbbce3416b645015b1b960a826877b9eea6ea086149137a296",
+      "size": 12521
+    },
+    {
+      "blob": "138339483f2af4f303288261715a7b83f28be4d7",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/lpc_intrin_sse2.c",
+      "sha256": "d3a9ddcd5ae0ee633ec90085453191ca2342da23907acbeba599d0aa23bc0566",
+      "size": 50710
+    },
+    {
+      "blob": "bef73f41f6c5db882c44cd6a1065be20af044bf2",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/lpc_intrin_sse41.c",
+      "sha256": "eb0a185479b614ea37a466e20d07aaa5e2bbfb91d33f3adc61bd8be341e19ee9",
+      "size": 63009
+    },
+    {
+      "blob": "e9013a9a3fcf164a74ccba539858629129bfc5aa",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/md5.c",
+      "sha256": "a42ab6d5ebce8426b70458107cf539aee817dc6171164b4d6a2596fc52545dcf",
+      "size": 16999
+    },
+    {
+      "blob": "a8ebd10fb128b4632da7dcbb2b5fa1e04156659f",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/memory.c",
+      "sha256": "9b5b64a0825767c7defcf6f8892127bd4db71615f5c9396c8b6f319d97479125",
+      "size": 6564
+    },
+    {
+      "blob": "0a84d03bcc4dd69016f9cd00ce2307c1fc904268",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/metadata_iterators.c",
+      "sha256": "922041b3ac64bceeb8606c755b0d857d8ca7adbce8dce168951a153c5367f0e6",
+      "size": 122559
+    },
+    {
+      "blob": "9cb95019debddde5828ae68513788e6f2147a1a8",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/metadata_object.c",
+      "sha256": "dee4df30160c176760b8e60d801c6c38b1cb06f17b2db2d316fc7c86acd6539a",
+      "size": 62218
+    },
+    {
+      "blob": "40cee19caa1fc9ab120e649b80cac5d42b28d0c9",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/ogg_decoder_aspect.c",
+      "sha256": "0ab64cfbb2f13ab097ebbb494ec4e0e41c5e249496664d4608b072f0ee296c6b",
+      "size": 9719
+    },
+    {
+      "blob": "ebd4614b021f29681420242438e5cbd9a8993b84",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/ogg_encoder_aspect.c",
+      "sha256": "50747b47ed9b36ed677b8c4d128993507c5ee27e18bc799a858662f8fcf80497",
+      "size": 8896
+    },
+    {
+      "blob": "7ca9160bb6611d89fea9f34bc6bed8f8faa52363",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/ogg_helper.c",
+      "sha256": "0a7f557bba779c3b86c525038c2fa2461299c3723a1da91aa1ff952dc11bc6ba",
+      "size": 7493
+    },
+    {
+      "blob": "08fa5146ce28847a44cf7c398527575abb69867f",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/ogg_mapping.c",
+      "sha256": "6177fc806bb6b9d33437a3225e922497d3fce318352be7540f96124adcb830d3",
+      "size": 2142
+    },
+    {
+      "blob": "d364b0ce938cfbf2211b655c17df1bf27a26bad5",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/stream_decoder.c",
+      "sha256": "f75e61c90424872f04bc54d6e6805fc41791a56819c6692c7b6a12092f3d685c",
+      "size": 134314
+    },
+    {
+      "blob": "037b8cb52b2f3d45f9ceaee059cb807caa2ff315",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/stream_encoder.c",
+      "sha256": "33ae70f6337657c437af99ab8d1b828c37ad60780c77a4f216f6bd35e34aceb8",
+      "size": 187440
+    },
+    {
+      "blob": "0929cd7bbd18ca0e204c34f5dfc0e152d9137f0f",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/stream_encoder_framing.c",
+      "sha256": "f9925509fdeb8aeffa02d54adb98e2d0bd43cdf74bc940b04f11aacfa5fd22c6",
+      "size": 23870
+    },
+    {
+      "blob": "a94a02bf07f343d4696e3a87f161770dff1c26b2",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/stream_encoder_intrin_avx2.c",
+      "sha256": "ec8f4952f76b6d2cc87da8d316037a9724a20eb2d6ba9094c0671af35c401354",
+      "size": 6080
+    },
+    {
+      "blob": "0f1d7aaf3e08d91b9c5050bb4ec3c981444994d8",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/stream_encoder_intrin_sse2.c",
+      "sha256": "b71a04f9aba9472d0ccd947574b8ac47fc2d58a0002f8a8b5636494a3bad629e",
+      "size": 6454
+    },
+    {
+      "blob": "21a08fc22c95b8a43316923517ebc813e21768b1",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/stream_encoder_intrin_ssse3.c",
+      "sha256": "c71ff67db6667b2657cd856b8fdb8d29ac03bb3ebaa633ed257bb0d7aa1412aa",
+      "size": 6183
+    },
+    {
+      "blob": "e977fd862b46aa6f0ebb70f3c93322f396668865",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/window.c",
+      "sha256": "14ed0494f0a8079782340e2e7218276efc4ab96c894fbe7a553aa85b3491d71d",
+      "size": 8559
+    },
+    {
+      "blob": "2404e319305cc1ba3c8c8fcf2bf69132b6b99043",
+      "mode": "100644",
+      "path": "deps/flac-1.3.2/src/libFLAC/windows_unicode_filenames.c",
+      "sha256": "9e83bdf12b73e6ec7e1ef6a4520f27ed98c25d355deccf47847e39e2e1b48f36",
+      "size": 5186
+    },
+    {
+      "blob": "216f381cadfacb1255a591baf95a58503ce30917",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7z.h",
+      "sha256": "2a48229a1e850e87a8c2893253e4b7b10d3cef06f66e6090ca040b6429cb4c76",
+      "size": 5263
+    },
+    {
+      "blob": "360da0516a2db34e6b302c2189e302b38dd31d36",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zAlloc.c",
+      "sha256": "9fcdb1809c204ab6b329e260b1a591e67f05a145c59e0aee4212a64cafea33ae",
+      "size": 1548
+    },
+    {
+      "blob": "4d7502ffb1c969ab075ac7d21c656832fdd5126f",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zAlloc.h",
+      "sha256": "d4e60e593e14a3f537674f34bd41df4421e64185fdabea681ba8591355661f8d",
+      "size": 403
+    },
+    {
+      "blob": "c324c37bad25ce6bcc1a00660b6c938cdde8f903",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zArcIn.c",
+      "sha256": "4df4bea16457d70af659f3e77afbf83cf32d39850a0569f8e59adc95316c9524",
+      "size": 45342
+    },
+    {
+      "blob": "b0ac1104b91fc84f8ba3deefd15f718905220153",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zBuf.c",
+      "sha256": "0093294551479e5aa13abff367211d923a4e725aa68aaae5e039a94b4fe4b5b8",
+      "size": 563
+    },
+    {
+      "blob": "e5f9218bedb12e7716ffa3dbc5873d0dfd481846",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zBuf.h",
+      "sha256": "6a4d5dfd7fea4297410ed3601665775494ca71f413ca1e43e9096355a0e47a6d",
+      "size": 647
+    },
+    {
+      "blob": "8e3fe92970c47295e7585bbd249f59e0684da4cc",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zBuf2.c",
+      "sha256": "c6b1efb7ce0bd9c8053d34edb4fc64dafc9d9ca9dfc0adbdddb0077e97dd8471",
+      "size": 940
+    },
+    {
+      "blob": "607db3404168a8d0f46795ca8b4f89a660628430",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zCrc.c",
+      "sha256": "c79b47a18ec32eca5275944f205c7f9ec2d0e4fbd5c118bca2b77bf4f072e8a1",
+      "size": 3213
+    },
+    {
+      "blob": "3b0459402b94313c580e35701eccde4efdd43d96",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zCrc.h",
+      "sha256": "84ae571634f80ef906202467fc82456cfe631e44cdd20840047874daf25cbebb",
+      "size": 637
+    },
+    {
+      "blob": "58628efe56c610963929552b71ea3a6e685d00c0",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zCrcOpt.c",
+      "sha256": "1592688d4a28eeea18739fdd503419518b8919bc81144aefa3ad2611950a3a7a",
+      "size": 3441
+    },
+    {
+      "blob": "e39b4ff12a520c52b4de54f791013d1a087f7c33",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zDec.c",
+      "sha256": "f31f674877fbbf5aa38d8fca9cf48eddf04525ae84c198458d6e0031e53bf445",
+      "size": 15734
+    },
+    {
+      "blob": "98fe7164f56f85d4819f5a4921a7e8a9a49f05a7",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zFile.c",
+      "sha256": "e171a1c39790164e7c06a8a26a862bd4bd13ab86de1128be5dafe53c6ce05272",
+      "size": 6966
+    },
+    {
+      "blob": "d62a192609240fa9db5545358f41afe0aa2408ed",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zFile.h",
+      "sha256": "2889181a7b672bac59f8f9135e873bb15da4984bb968ba5ccbc99ec57d36599e",
+      "size": 1581
+    },
+    {
+      "blob": "5a92d532ccaa8887c223584bedc711e436743f69",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zStream.c",
+      "sha256": "8c3ee732749e5db8ae45b490b7ba5a85b97b43c952f8359c6e13522020bb0ada",
+      "size": 4188
+    },
+    {
+      "blob": "903047b10fb3d57aaaa6fe726871ff46c3316361",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zTypes.h",
+      "sha256": "b3a6dd443273a3dc68176ad27f59db6dd68f6b0b78d6e3186dc1edfc6907b9f6",
+      "size": 5737
+    },
+    {
+      "blob": "acb67a94e5db1f9bbb1bf37f3c3e8a765176ee6c",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/7zVersion.h",
+      "sha256": "bc73cf4ea0b622eb50c5e9d18f88baac20725fed43c6204cf1493f1871fa67f1",
+      "size": 582
+    },
+    {
+      "blob": "8e658e75172343e7b80d98db2912ebb07e3228b2",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Aes.c",
+      "sha256": "5188ac129370179d5f69f384f06003defd939205fcdbfdc42be9f9cf16d794b5",
+      "size": 8639
+    },
+    {
+      "blob": "381e979d1b9efe8c10965a5c7542cb974ea56b80",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Aes.h",
+      "sha256": "b9e6217b8752a558d0b22dabe85fbc091c41617759495e2be92e86d25918ebdd",
+      "size": 1364
+    },
+    {
+      "blob": "e5d4d26114172ce532069024ef0c30b92e7d357a",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/AesOpt.c",
+      "sha256": "5f3c23e9c3f42dc18e786fcb382364980bc4c67024d7a5849d62def849e012af",
+      "size": 4618
+    },
+    {
+      "blob": "9f1d036afe9759640c0b481cc0654b64ca4efcc3",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Alloc.c",
+      "sha256": "8e8d42e5a32dec76f4b982e884d612fbd01a39266824378682d5b5453d08a52f",
+      "size": 3272
+    },
+    {
+      "blob": "73b282a07152082afdd544f2429082d35f0741f0",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Alloc.h",
+      "sha256": "b8a7c6444707ee52959fb1ae173a2f5585b4a4957ebedc53b376eb2dc44d35b7",
+      "size": 675
+    },
+    {
+      "blob": "707362a6154aa01ef61b7720989e05e7ff322a89",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Bcj2.c",
+      "sha256": "c0de314f15537ba8c089febe7a61500f227ff9698f7a3a25e9336011ddf34cee",
+      "size": 6177
+    },
+    {
+      "blob": "68893d2d1239e5df1fb67e2b820b9650fc36d0ba",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Bcj2.h",
+      "sha256": "f4038a4f8ad768c99e60facb7562331988aed919ea26ff1d4347271563554a52",
+      "size": 3287
+    },
+    {
+      "blob": "6a210151e3202ce8d9a4fa91be6b0965f2e5f5d0",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Bcj2Enc.c",
+      "sha256": "3cc920b4b5c0836cd3740db4c9e0da1c7696cfc01572458b47a6dcd05dba0dad",
+      "size": 7524
+    },
+    {
+      "blob": "976810c96ea6fc174535aee3fe06ed3e25ae5087",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Bra.c",
+      "sha256": "c95c0691ca068fa4584cdd1717f631e169a50a2f53fab83fda0ddabfbfb919e2",
+      "size": 3301
+    },
+    {
+      "blob": "aba8dce14f19cf33840b18d92a376789d920360d",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Bra.h",
+      "sha256": "fff20b5da3821ac5a11bcde5acb2c2fabdba79f0377095f396e8c65d6bcb5dfc",
+      "size": 1926
+    },
+    {
+      "blob": "8dd3ed48d9aba8788489a5ba4ec3fb102694a4b7",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Bra86.c",
+      "sha256": "106dbfa80bef7487237b8158af59ec93eea3ab2dd7087f5939bbb4d720e86ff0",
+      "size": 1799
+    },
+    {
+      "blob": "813830c79de5166f088c49c13e14f9e12d9bbdfe",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/BraIA64.c",
+      "sha256": "62746fea7a89dfe648386acb69af9f83f459abcfaa1b064b29f9f0467f47e389",
+      "size": 1839
+    },
+    {
+      "blob": "de8fab3749105442ec948d1be054ae274d788df6",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Compiler.h",
+      "sha256": "a73756e40d93584ce0746cff660068c8f6b7f796b7c020b89b43cc2816452518",
+      "size": 1168
+    },
+    {
+      "blob": "f835c2b7bf8816ee6479e4d2ec1a50b66b5aaef8",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/CpuArch.c",
+      "sha256": "721ea02ea090363032a7470bee2007742790ed24aba90589bdcff119a44dfe43",
+      "size": 4339
+    },
+    {
+      "blob": "ef6083c3b8ba468bb4c793c774c28c2fea757a90",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/CpuArch.h",
+      "sha256": "80a1aa3fd8173d19d21960b95d19974866d5171b1171c89cfe8c4840f795229b",
+      "size": 5909
+    },
+    {
+      "blob": "6cbbe46012f590eec85406a86974cb4830b21fb0",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Delta.c",
+      "sha256": "ff20849ee9472b27ce5ba0e184130e46f32ce1bf0d2d88fb7df67239bd13e1a1",
+      "size": 1337
+    },
+    {
+      "blob": "e59d5a252b02bbafab2072ac126ed3645ca3da6a",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Delta.h",
+      "sha256": "b892bfea8bb79ff7a463939455cef30fb5186f20bb947bcb61fa1b5be91aa6d8",
+      "size": 395
+    },
+    {
+      "blob": "8745421aca70da8fa6428707f9ea618d0ab26dde",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/DllSecur.c",
+      "sha256": "440258a48f4c87c231a364d48c039d2d6a82c3e92ee96eb51d941d00213f86d4",
+      "size": 1894
+    },
+    {
+      "blob": "023c509602df37cac64b063b3601a57c8ac33758",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/DllSecur.h",
+      "sha256": "ef307dbfe7db562359dacb777fab2921d5d122a8b164eff375f4b09c9abeb6f1",
+      "size": 259
+    },
+    {
+      "blob": "c335d363ce75aae880243f2b52c7a243e21fdfdd",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzFind.c",
+      "sha256": "799c60d1af671754bab5b89f30ec7ac74b638d7ed9a16d3a18d64d00b7eb7773",
+      "size": 25218
+    },
+    {
+      "blob": "2ff667377166b6bb54b5306a4641515c9ccf1039",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzFind.h",
+      "sha256": "42a24560766fad290cb4c9b611c64a5a02fee1e401762e155b4f7d5aa6ccf138",
+      "size": 3437
+    },
+    {
+      "blob": "cb61e0953a01ec92a77bee1219389d8b8dbbb2e7",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzFindMt.c",
+      "sha256": "e613d45f1f027537c7a18e08f84576cecf876f032e0f827c22f2fc14e4618483",
+      "size": 23018
+    },
+    {
+      "blob": "46b6924ad72e2263bebe6794a70e18b3287a480a",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzFindMt.h",
+      "sha256": "241594ada9f9dad6524cacbea764125c8a5caa9b5658c79b2e882c1106162155",
+      "size": 2509
+    },
+    {
+      "blob": "2191444072a13a459ea9bbee411329e65e42f1fe",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzHash.h",
+      "sha256": "8303c1c37c1bb07cc91a1300b7b7e7d89070981e030549d63126453194b477b6",
+      "size": 1824
+    },
+    {
+      "blob": "b6884571c284d67d81fd6837d2483f5d689937ed",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Lzma2Dec.c",
+      "sha256": "b22a960eea1629d8117684d54798ff1cbd528b7869d9084d37c790af8c232f60",
+      "size": 10713
+    },
+    {
+      "blob": "026cdefe99447d6545bcc828ca484d9a424732ba",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Lzma2Dec.h",
+      "sha256": "7f199c3b1cd10c796f5b6b0a2b1ffcf65e508d3f49bdf1f3b0cf5b784c90724a",
+      "size": 2248
+    },
+    {
+      "blob": "cba013497a5014f2f3c4d2e90895acc5683ad028",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Lzma2Enc.c",
+      "sha256": "f1bbff18e67107992bb53eda8cf26037ae5ca4e620340b6ab8d4c8fb623dfc9f",
+      "size": 12989
+    },
+    {
+      "blob": "061178aafd663d6abfdbbcb6e5f3a3557d08af3f",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Lzma2Enc.h",
+      "sha256": "f8efd8f933ede96556fb373dc74bce55c4cfabe4d8e26bf2c0b1f42c92291320",
+      "size": 1827
+    },
+    {
+      "blob": "83057e5983b7d4bf884d20141ba4a1489af3dc71",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Lzma86.h",
+      "sha256": "05edfb972f9cd5fb41229d3723abc739de151f510a0e35078efcaa4ce5207652",
+      "size": 3266
+    },
+    {
+      "blob": "20ac5e7a97e985d0f2d86f6634331e4d654cc831",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Lzma86Dec.c",
+      "sha256": "6a8eac5177d8171475cb7fd9636c11449fc40e64e5c708d6f41889b761d6c000",
+      "size": 1299
+    },
+    {
+      "blob": "ee59fb7d7763b6a95c0f7c1608b6a70250554468",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Lzma86Enc.c",
+      "sha256": "8f0a68d8436c528d8c7f4211711a3be7b93f3fc8ebc743d3cf8ad0738cd8e0cc",
+      "size": 2712
+    },
+    {
+      "blob": "64f1164f3de60ad7d400929d6f8ec180c0daa387",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzmaDec.c",
+      "sha256": "67b7fbe87f42df55f56d4a6c859196a58345b0b9bf99d5bb6afa263b6c6f915d",
+      "size": 30886
+    },
+    {
+      "blob": "2633abeac9db432a032c28083ed0382e1ad1826b",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzmaDec.h",
+      "sha256": "fe98bfdc892fae1af9113fd1418e387040c32e3e44184c9e6a54b8d8ee8f4180",
+      "size": 7055
+    },
+    {
+      "blob": "462ca675652439ddb2dd504b600f62178ae52ea5",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzmaEnc.c",
+      "sha256": "bf9ad8f260908926261e231a6df75281096782bd0bb0ddb4ac5e3e96957ea66c",
+      "size": 66505
+    },
+    {
+      "blob": "c2806b45f46dc5c39a98cdc13ad4f34291304234",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzmaEnc.h",
+      "sha256": "7865a7a91214e97b5b50348ff17b5422538a47f35ce70c4c9d5a2c258e5cb073",
+      "size": 3117
+    },
+    {
+      "blob": "c10cf1a0f2cd0c42ccfd9c3b7c165e49bcad6a85",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzmaLib.c",
+      "sha256": "3927497cca9e9cc7eb6b7ad79e1421ad294b2c0f5ec4c06f511661f1f8960e15",
+      "size": 1323
+    },
+    {
+      "blob": "5c35e53654046e070a16770ba47193bb5c2a2f43",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/LzmaLib.h",
+      "sha256": "c84bf13df1163fdd453badff35a473cb3eda8e310c22d5da9a70b273c815ffe3",
+      "size": 4438
+    },
+    {
+      "blob": "8c0d9b3395657772eb4353adc5d92a2219833c46",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/MtCoder.c",
+      "sha256": "de6c41a5b8e6fd7a812be15eef859e1981d8ecb2979e5499e50da5b502c364f8",
+      "size": 8317
+    },
+    {
+      "blob": "705208ed3b4084ac20afe89361e6f94d80e04493",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/MtCoder.h",
+      "sha256": "8f52f84e1aed39775ca190372d1ce242b5f22d51f006228d3e620dada6f5abc3",
+      "size": 2072
+    },
+    {
+      "blob": "e807ca17d7d992c373c52322df467a9d5fd2dbd3",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Ppmd.h",
+      "sha256": "0e5c00b2a56c0612c293036db540e32fe54679ec8f4bc034afc4f14fbf740e50",
+      "size": 2119
+    },
+    {
+      "blob": "ba5d329193bcd6af9ed8f30619fcac07981034d6",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Ppmd7.c",
+      "sha256": "dc1444b8df2a09287bc1132c5291376bf48749b2094fbe65238d58d047e30bbb",
+      "size": 17593
+    },
+    {
+      "blob": "1c7870c4569ed4edb6c695ea421d2765bd64fb47",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Ppmd7.h",
+      "sha256": "d32fb10a665a7f7d127821ab6a85039da5136a590283fb3f3880de4cad292981",
+      "size": 3842
+    },
+    {
+      "blob": "3d01d76440fcc1c93c5c296894269e06658fc6b5",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Ppmd7Dec.c",
+      "sha256": "46d907960184a6a57f4633f137675ccd788f9fa96ffa195be174be577477ea8a",
+      "size": 4884
+    },
+    {
+      "blob": "9b49e5d44286c2cac341e31feb745598bb2f40bc",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Ppmd7Enc.c",
+      "sha256": "8b7570bc9dfc31694f1d521f98fad9c0ed7a8cc6fe29f82c79589b49f8189668",
+      "size": 4557
+    },
+    {
+      "blob": "edb58144398275515a8ec7ea0061d48fa8f9c7e3",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Precomp.h",
+      "sha256": "3850ffe13cb2207dba1c037fe41a803303883aaeec1407052f6038c4e6722ace",
+      "size": 182
+    },
+    {
+      "blob": "6c790e791ed1610e874b1adea5a7a020abc391e7",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/RotateDefs.h",
+      "sha256": "17ea79667edf075dbc181c6b6be225656b47c9430a0b8701379d78e5f7de33d5",
+      "size": 656
+    },
+    {
+      "blob": "47e2f42b99b72eabcf7e8ba7d7b477dbaed93576",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Sha256.c",
+      "sha256": "8e69726b32941115d8627469f5ebb2a817d6c372f68dcf003c1d24a39b448974",
+      "size": 5529
+    },
+    {
+      "blob": "7f17ccf9c9f98c707e9625fe7fa93afb45d4a76a",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Sha256.h",
+      "sha256": "a3d6eadf39b0489755980928c0154bd4d2abc312dd2952496ef29d6175144b49",
+      "size": 464
+    },
+    {
+      "blob": "73dcbf059629731c8c0d66f4189b2400e06db265",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Sort.c",
+      "sha256": "94c400a6a76ba8637875dad5a70bb1a5db69192558c93f7c16515510dce379eb",
+      "size": 2589
+    },
+    {
+      "blob": "7209d7824d67f7aa3ded6850034e2837db886817",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Sort.h",
+      "sha256": "91a825d39ba363ff14f8b2365613f3a50c3e1c125008d10b022ef814af3b1f38",
+      "size": 335
+    },
+    {
+      "blob": "ece07e618a5e480512cc1726b174453d89458fad",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Threads.c",
+      "sha256": "24a39105ec71102355de9599c40c43695b7f862b45192e5572ca24a9186722c1",
+      "size": 2765
+    },
+    {
+      "blob": "e927208d79affb4a053d4bb01552707ec70ade12",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Threads.h",
+      "sha256": "faa182a0387ab7f263ad19f16e55cc07ed4fe44ecca77357ae10565bb742e740",
+      "size": 2071
+    },
+    {
+      "blob": "92bce0a816a72b5be114f0c8a15b2e42db57e65d",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/7z/7zMain.c",
+      "sha256": "926a7fdfbcddfd340646e17540c618f8d67d008ffb0e7511cdcbeae31da62bb2",
+      "size": 14639
+    },
+    {
+      "blob": "34b60f8fc1f34ac05836ef50064d28e2b65fff64",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/7z/Precomp.c",
+      "sha256": "bea94cc316f1a70b295c5a0c94722e2e835908aa356acccc27388198468714ea",
+      "size": 93
+    },
+    {
+      "blob": "9f398d08fdbf215f4dc2d5674a35dc9b40970a88",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/7z/Precomp.h",
+      "sha256": "a26c45c2bbec972d8a0b71822b9cf8ed3e533d073563f8efe1e24ed5b07282af",
+      "size": 188
+    },
+    {
+      "blob": "98331b49d63e71f90a27c3501e2164de5b326f5b",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/Lzma/LzmaUtil.c",
+      "sha256": "72e070cab5941d5e64f1c7ed5ffd6c63982ceea9d5a263bb9e1f40cbef868183",
+      "size": 6429
+    },
+    {
+      "blob": "02600c724f62a8e592dce0765092be1182674067",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/LzmaLib/LzmaLibExports.c",
+      "sha256": "88967c1a29e4bac1170fa9b8173f882e3f39bb747044e7d342498ea1f372741f",
+      "size": 331
+    },
+    {
+      "blob": "34b60f8fc1f34ac05836ef50064d28e2b65fff64",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/SfxSetup/Precomp.c",
+      "sha256": "bea94cc316f1a70b295c5a0c94722e2e835908aa356acccc27388198468714ea",
+      "size": 93
+    },
+    {
+      "blob": "9f398d08fdbf215f4dc2d5674a35dc9b40970a88",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/SfxSetup/Precomp.h",
+      "sha256": "a26c45c2bbec972d8a0b71822b9cf8ed3e533d073563f8efe1e24ed5b07282af",
+      "size": 188
+    },
+    {
+      "blob": "50e57ae2f7b897ca2f35fec71966477f8454324e",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Util/SfxSetup/SfxSetup.c",
+      "sha256": "61a585a2a9d3b59809781bae05931d98da73ce5359723ab058105a3801837d8d",
+      "size": 15057
+    },
+    {
+      "blob": "92144db18fed5ac95da575444de569c02d06f4fc",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Xz.c",
+      "sha256": "5c96600ebc8d64decc010abe19fd856369438b232cee5a6cbfb9bcf8b1e0b1ed",
+      "size": 2014
+    },
+    {
+      "blob": "6937beaf6809b0215317fad72596f7668c1dce1e",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/Xz.h",
+      "sha256": "436f9bc876fb489f7e4160c87ca244f057cfd676491841ace3917092a7318abd",
+      "size": 7696
+    },
+    {
+      "blob": "bd0cf5a374e9ed153223f8c5d69245ce33a97cf5",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/XzCrc64.c",
+      "sha256": "ae06ed76286951842397f2d7d9ca41c25df5c95f1377f2f183be25fe66eae78d",
+      "size": 2192
+    },
+    {
+      "blob": "71b10d57e5c7c2bb44d4ce8f9371d2559fbd4f85",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/XzCrc64.h",
+      "sha256": "15ab222c824431b9322d885974adc66b064c140966d9847a3700550467f1a0a4",
+      "size": 641
+    },
+    {
+      "blob": "97d086e6a146056d1b6599873f772692a1d18ff5",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/XzCrc64Opt.c",
+      "sha256": "60d49f4b396cc826d36e3507280df362b5980e765c48a64d7119840cc8108a59",
+      "size": 2031
+    },
+    {
+      "blob": "29831b0ca99ac0e90356fcd38154fb0a2116608c",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/XzDec.c",
+      "sha256": "aca25c515f19fcb72ac86c3f9a182e754a52952f92bed2440785c066ada5fadd",
+      "size": 23560
+    },
+    {
+      "blob": "2e5a003ad27618e658b4435569876e0a2d40767c",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/XzEnc.c",
+      "sha256": "255d9084fb6cfb5b5b05dcee893197dbb72a1a619486c671da502fc8a3106022",
+      "size": 13454
+    },
+    {
+      "blob": "e9cea34f7ccdd77db132f6e976410ab1e71e059b",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/XzEnc.h",
+      "sha256": "81af8de28b1c268d040dd3ac87926e392b4a518d4c55b95c162aa18769cb7706",
+      "size": 691
+    },
+    {
+      "blob": "aaa0597305b257d44dbf3addc83b198ca537cf10",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/C/XzIn.c",
+      "sha256": "bdd29a99d826a01a5c3f9bd6924fae353d4efd1e78ab41fea4acdb9b804b7b14",
+      "size": 8556
+    },
+    {
+      "blob": "49276787f8e3eacc7a577b7f2ffff30b0b0548fa",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/7zC.txt",
+      "sha256": "e5cc6089348474fc82631365932b1aa09df26a8cfc9f320bbb2509a7b3fc7a0c",
+      "size": 5522
+    },
+    {
+      "blob": "6b8678fbb46513d5bcf2e58eb907da11ec5a6585",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/7zFormat.txt",
+      "sha256": "395ad336c59c49757660ef145153b0f689b5e30e6f546a3dd2afc9f1da5e06e9",
+      "size": 7573
+    },
+    {
+      "blob": "3ca905777effaabeff7ac4582d72482785fb3ca9",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/Methods.txt",
+      "sha256": "dca85b7223c170678fddc80e6e27d045f80cb69cf783e1f25cd29035cc19d58e",
+      "size": 3031
+    },
+    {
+      "blob": "70ad7dc6a6c493a1ff5ff107c49e32a4500589a7",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/installer.txt",
+      "sha256": "db28a01292806cfa2e2522801f4f5b662209b6a0d0b1af8ac8007d08012acf95",
+      "size": 5380
+    },
+    {
+      "blob": "603a9e8a42b021ee92f7029830759ca4bf882959",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/lzma-history.txt",
+      "sha256": "02e8445a12509e3d6f68cffaa9c55c54219cbcc37474d79440a7051870e54d4f",
+      "size": 10683
+    },
+    {
+      "blob": "86fef248f4d0e5a13083a4e00d2348b8904775ef",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/lzma-sdk.txt",
+      "sha256": "74eac9c5b38fff0a52465029836e88799d41df7614414189d3b6ae54620f884d",
+      "size": 12809
+    },
+    {
+      "blob": "b6796df7562c2d930e7c1dd61ec94f7b08d295a7",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/lzma-specification.txt",
+      "sha256": "6a4d441c2fa1d8d37b0189c7147a4b5424d5cdb122a7fc1fbebd022864ed54fb",
+      "size": 36761
+    },
+    {
+      "blob": "f9a80aeb4c79044a3b39e277031d219da2595e13",
+      "mode": "100644",
+      "path": "deps/lzma-16.04/DOC/lzma.txt",
+      "sha256": "1ec21874a747026d24aa9d2d58cc5dbb70f927b826f8391e4c81f67576717084",
+      "size": 10355
+    },
+    {
+      "blob": "e0c32ddc0d561ecff015747356bd5a2cfdcb77d8",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/CMakeLists.txt",
+      "sha256": "9082f4feda244b544f6005c49ad72bcd43a011218118c532e31c134952d6a8c5",
+      "size": 8110
+    },
+    {
+      "blob": "30199a65a03daa6cdd55391a041d70fef5f19002",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/ChangeLog",
+      "sha256": "4c9f1a65b9b4be8bf164a97775ef50e4db4e02ea8c9933fdbe629a640691375e",
+      "size": 78553
+    },
+    {
+      "blob": "99b7cf92e45497fc8f608777f962dce2148d108b",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/FAQ",
+      "sha256": "1e8a0078be0ff1b60d57561a9e4a8cad72892318a8831946cba1abd30d65521c",
+      "size": 16573
+    },
+    {
+      "blob": "5a77949ff068571e915b8e69e2012b9b31ad39dd",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/Makefile.in",
+      "sha256": "5021b2bac4164f48b17c91c8a2e3c225be7ad31d8bfab1bbaadd90370afe9991",
+      "size": 13680
+    },
+    {
+      "blob": "51106de4753292ad59de03de9e634e6814eeb7a2",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/README",
+      "sha256": "7960b6b1cc63e619abb77acaea5427159605afee8c8b362664f4effc7d7f7d15",
+      "size": 5187
+    },
+    {
+      "blob": "d0be4380a39c9c5bf439b1552c43585b5aafad0a",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/adler32.c",
+      "sha256": "d7f1b6e44fee20ab41cef1d650776a039a2348935eb96bcbd294a4096139be3a",
+      "size": 5204
+    },
+    {
+      "blob": "e2db404abf888bd2c85844985b5ae9784b955c63",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/compress.c",
+      "sha256": "5c11e1fc22e219cb986f6fa9e4ba939315227e84aef042737d38ec668b89b6d2",
+      "size": 2699
+    },
+    {
+      "blob": "9580440c0e6b673c43e57daab03274ebdca8f77e",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/crc32.c",
+      "sha256": "a04af273e83ecc351bf3794974ab2098d8d960df4044b7b44734c41443ee26d0",
+      "size": 14053
+    },
+    {
+      "blob": "9e0c7781025148380d130d6f7b6e590117ad3a8c",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/crc32.h",
+      "sha256": "407af59d0abfea84a6507c603eb29809411797f98249614fe76a661def783ce1",
+      "size": 30562
+    },
+    {
+      "blob": "1ec761448de926724c359256bbff0e8d9e851415",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/deflate.c",
+      "sha256": "11fd6b0328b65c4ad4b5c204d892a97a9083628a7e77dc47836c8e0c799f8da0",
+      "size": 78889
+    },
+    {
+      "blob": "23ecdd312bc06eb41a40dce73358e62dea8772d2",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/deflate.h",
+      "sha256": "0ca7fb0cf1dd63001c6e9e4ff93c8dbff2fe521199be51a4dda38a11b44919f6",
+      "size": 13150
+    },
+    {
+      "blob": "caeb99a3177f477d622870255a00ac2b72f10cad",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/gzclose.c",
+      "sha256": "94446cf8cde67c30e64d0a335b0c941fd3fbad2e77f30180d12e61f9c2a5a6b8",
+      "size": 678
+    },
+    {
+      "blob": "990a4d2514933709883a7d949ed52146675fe2c1",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/gzguts.h",
+      "sha256": "1ef4741cf10441feeca5c8dde2b6c754f0cbd96fcae697d54a604757289a5e9b",
+      "size": 6819
+    },
+    {
+      "blob": "4105e6aff92594fb9cfa557aa8349cea5a5d4a2b",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/gzlib.c",
+      "sha256": "5daf11e44149e0aba2956d35f73f04f35dca99c3dfa43f5ad43ec20b336e4a1b",
+      "size": 16599
+    },
+    {
+      "blob": "956b91ea7d9e2a7cd554f7d6561142509b655244",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/gzread.c",
+      "sha256": "6f928512cb1792cfeab31a51ff0b211814d2e455bc75290eb31079dc1e5ad2ec",
+      "size": 20428
+    },
+    {
+      "blob": "c7b5651d70b994e20222a734c620f68e11e0dc84",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/gzwrite.c",
+      "sha256": "ba3b7b7ad2ff7ef0c19319b8408c333491a4cd495da55d0b156bc73d9ddb4df4",
+      "size": 19253
+    },
+    {
+      "blob": "59679ecbfc5d778ca85d9ced87565f69bcb4635c",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/infback.c",
+      "sha256": "abe44873b5af2ea68ea1d281d915b2800f1832f846d2c05442a4711adbe6f269",
+      "size": 22715
+    },
+    {
+      "blob": "0dbd1dbc09f2f69425405863bfe1080e3ca2b3f5",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/inffast.c",
+      "sha256": "4d496ab2a3d29df5fadc3dbff6067e039806aaceae6cfcd09ea77d46c2b848fd",
+      "size": 12978
+    },
+    {
+      "blob": "e5c1aa4ca8cd5244423680865609c71ab68f9ab6",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/inffast.h",
+      "sha256": "7d8c1c873ce9bc346ad6005bb9d75cce5c6352aaf7395385be216a9452a34908",
+      "size": 427
+    },
+    {
+      "blob": "d6283277694802ce7938f537f12990d6eead4924",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/inffixed.h",
+      "sha256": "237ba710f090e432b62ebf963bee8b302867e9691406b2d3f8ee89ee7bfef9b0",
+      "size": 6332
+    },
+    {
+      "blob": "ac333e8c2edae90ec1145d06d9852002dd5d0617",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/inflate.c",
+      "sha256": "8b6c599c3563c14c447c47db0d7dc9a16e8c246a078ec95a169ddcebaaebd811",
+      "size": 54800
+    },
+    {
+      "blob": "a46cce6b6d05ef994d2a386257cf09068f0aa298",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/inflate.h",
+      "sha256": "8ec9ac297790276f7e46a961d4c6f9f944fb1dec92401339ec2666973cc5983c",
+      "size": 6618
+    },
+    {
+      "blob": "2ea08fc13ea8ec50fad1f7574fa287aa6362abc4",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/inftrees.c",
+      "sha256": "1960ca67384376f65b6ce8c08fdb501f8eb33923e11ef5f61a855708c6cb0a8a",
+      "size": 12999
+    },
+    {
+      "blob": "baa53a0b1a199ce6ea4c3f99d0306502ab4fab2c",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/inftrees.h",
+      "sha256": "c510b36402784b1f898be3b049b923469aa92701de2d9195aed19f6b65c0dce2",
+      "size": 2928
+    },
+    {
+      "blob": "eee17ce7c1591f35bef47ca27c9d6bb1961712dc",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/test/example.c",
+      "sha256": "520799662a8286725540d6d5a356efe6f595618e5fe2e591972491d719bd99aa",
+      "size": 16888
+    },
+    {
+      "blob": "2be01646cec3c6641e6a562c872328e9a84ad631",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/test/infcover.c",
+      "sha256": "f654f3fcc74b33bd95cda63d13fe0ce589bcfe965544e0c17ee597d75efbd090",
+      "size": 24723
+    },
+    {
+      "blob": "e22fb08c0a2921b47efba0ce06c3b5998212c3cc",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/test/minigzip.c",
+      "sha256": "91089b21e692797bb6208b2b45eeb90f5f1f1e4f6b67b99dea5676f51b811193",
+      "size": 15797
+    },
+    {
+      "blob": "50cf4b4571cfec347ce5891b76fcb6675fcb580d",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/trees.c",
+      "sha256": "f2a5f949ea70dde7c23a54c793aeed630a03df4bb72417cd3aa008000c44699b",
+      "size": 43761
+    },
+    {
+      "blob": "d35639d82a27807e49ea35c334f8bbcf64720f82",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/trees.h",
+      "sha256": "bb0a9d3ca88ee00c81adb7c636e73b97085f6ef1b52d6d58edbe2b6dc3adeb4d",
+      "size": 8472
+    },
+    {
+      "blob": "f03a1a865e347d10ac16f6a70b2bc2fdc5235f9c",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/uncompr.c",
+      "sha256": "31922aa982ee12fd28d1ce5fe6a94a3f07c2a941c821b566a881ca21845cdfaf",
+      "size": 2966
+    },
+    {
+      "blob": "5e1d68a004e9744cb35f9d5a2fe94fd4dbcb7f76",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zconf.h",
+      "sha256": "9c0087f31cd45fe4bfa0ca79b51df2c69d67c44f2fbb2223d7cf9ab8d971c360",
+      "size": 16298
+    },
+    {
+      "blob": "a7f24cce60ff7a2a5f98a8df59965a8eb433309e",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zconf.h.cmakein",
+      "sha256": "d740b750e9c98e6a4b4529cc2a857a3fa8001514b1ce91e0e1d9d293652bf388",
+      "size": 16349
+    },
+    {
+      "blob": "5e1d68a004e9744cb35f9d5a2fe94fd4dbcb7f76",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zconf.h.in",
+      "sha256": "9c0087f31cd45fe4bfa0ca79b51df2c69d67c44f2fbb2223d7cf9ab8d971c360",
+      "size": 16298
+    },
+    {
+      "blob": "bda4eb0737090cdd305057540892cb6a212d9dc9",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zlib.3",
+      "sha256": "5abef003e545566e5599e5ab2e7528e978be59d54546b19d763d062f7a69bac7",
+      "size": 4477
+    },
+    {
+      "blob": "f09cdaf1e0543de911d8220befdb51fa8632a9e6",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zlib.h",
+      "sha256": "4ddc82b4af931ab55f44d977bde81bfbc4151b5dcdccc03142831a301b5ec3c8",
+      "size": 96239
+    },
+    {
+      "blob": "a5e642938c69851ea57d0a4e1dcd94ea1381edfa",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zlib.pc.cmakein",
+      "sha256": "2f1d0b18ce37c2af415a469857f02aee2c41a58877aff21d29e9c6db32b55cb7",
+      "size": 294
+    },
+    {
+      "blob": "7e5acf9c77e7749e710a8960de27d8eff7d94786",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zlib.pc.in",
+      "sha256": "04c01cc2e1a0ed123518b5855f585c93a24526dd88982c414111ea1fc9f07997",
+      "size": 254
+    },
+    {
+      "blob": "a76c6b0c7e557f8c29cfcf58a5ef9ef79c5e4e8a",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zutil.c",
+      "sha256": "f7fdc9ef326a2683eb33c794face54e83c751ec17f3d1ba581847a62af36ddcd",
+      "size": 7304
+    },
+    {
+      "blob": "b079ea6a80f5abd23a6b2451d6eaee50ceda969b",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zutil.h",
+      "sha256": "9a63f6690fac1620aa3cecee5752af618806da438a256b4a047fbcd289cac159",
+      "size": 7127
+    },
+    {
+      "blob": "3f61c938c347c81d68bd3d6c058e773666cd3e1e",
+      "mode": "100644",
+      "path": "src/bitstream.c",
+      "sha256": "05137950a7d3a0f5087af75b1f5fba9063883dc640396c95c073729e1d82d653",
+      "size": 3201
+    },
+    {
+      "blob": "d376373b7634150a6c3b381c9e588e11e7297311",
+      "mode": "100644",
+      "path": "src/bitstream.h",
+      "sha256": "160d5c8f2753eabc21b26959c91ff0c0fc6d7ea64c6c9eb30b34839f3652fc12",
+      "size": 1408
+    },
+    {
+      "blob": "74a0786d5ec39592ee1c3a5624f76ced5eecb0eb",
+      "mode": "100644",
+      "path": "src/cdrom.c",
+      "sha256": "5c16f6c218a183eceaa1681b818717098c4a827e88276e0f7772c0a0214e9cd3",
+      "size": 36656
+    },
+    {
+      "blob": "65aa18218b041a9ac090f0baf4c7c9c25794155e",
+      "mode": "100644",
+      "path": "src/cdrom.h",
+      "sha256": "fbd5fa275b3428e9856399ffbc8c7d8d4fc3c5e6926ad29638c478bc7c7e2a1e",
+      "size": 3220
+    },
+    {
+      "blob": "997e6865b40a22e30498187cd4434e0db6e1377a",
+      "mode": "100644",
+      "path": "src/chd.c",
+      "sha256": "1528cfdcaeb212cccfc907f2eb7b02e9067aa9f689657d16054b22c6b310bcd9",
+      "size": 79346
+    },
+    {
+      "blob": "dc950715f5966beef9a32040a63db53abc0dbae6",
+      "mode": "100644",
+      "path": "src/chd.h",
+      "sha256": "4430052b89dd27d93f7309e349811d4c34ecb1ebf61293b38c23837c8d9255c5",
+      "size": 15303
+    },
+    {
+      "blob": "5aecc14de4f03f7f577427a5a1fc0954bdcdd4f1",
+      "mode": "100644",
+      "path": "src/coretypes.h",
+      "sha256": "d0e09e2819036d1ae5bf0f8640e39bd3575737f48edec67db03926f69ea91c06",
+      "size": 697
+    },
+    {
+      "blob": "8e31ed6b768b0c5ddac85d83df371850a98d55dc",
+      "mode": "100644",
+      "path": "src/flac.c",
+      "sha256": "9252331a2428de359da5c462fe4f89799231d2182fe7db66508bbf981a23fd62",
+      "size": 13847
+    },
+    {
+      "blob": "5a3bf2d9c35192ab40ddb4fb44bf9bfb072e8f3d",
+      "mode": "100644",
+      "path": "src/flac.h",
+      "sha256": "51474cab7981b4b96070f1d1e4eda485c78d51ef4faba237595f341e3fa7974e",
+      "size": 2197
+    },
+    {
+      "blob": "f48210ea510c4ce19a445057286ebf5ff2183092",
+      "mode": "100644",
+      "path": "src/huffman.c",
+      "sha256": "c5d2f1f655bd229ba37c273d2eab339fa2469bd36394b3f676601a753a751755",
+      "size": 16548
+    },
+    {
+      "blob": "8bcc45acdc97937a9138a8ac1123cd6ca7b799ad",
+      "mode": "100644",
+      "path": "src/huffman.h",
+      "sha256": "3b6e1a64699bbeb8c8d365a1b73eb474ddaa2898f379272fb7514644cca77ca4",
+      "size": 2933
+    }
+  ],
+  "repo": "devmiyax/libchdr",
+  "tree_sha": "074ff1614f2a685f2b5a95b0e788bff6297d5680"
+}

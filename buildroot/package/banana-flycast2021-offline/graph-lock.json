@@ -1,0 +1,1219 @@
+{
+  "banana-flycast2021-offline": {
+    "dependencies": [
+      "host-python3",
+      "host-skeleton",
+      "libegl",
+      "libgles",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [
+      {
+        "source": "banana-flycast2021-offline-603814c9f73b773c455d9a497f389d2f93a257fd.tar.gz",
+        "uris": [
+          "https+https://github.com/metallic77/flycast/archive/603814c9f73b773c455d9a497f389d2f93a257fd"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": false,
+    "install_target": false,
+    "license_files": [
+      "LICENSE",
+      "core/deps/libchdr/LICENSE.txt",
+      "core/deps/miniupnpc/LICENSE",
+      "core/deps/picotcp/COPYING",
+      "core/deps/picotcp/LICENSE.GPLv2",
+      "core/reios/banana-neep-source/README.jmk",
+      "core/deps/banana-notices/CDIrip-author-copyright.txt",
+      "core/deps/banana-notices/GLM-0.9.9.5-MIT.txt",
+      "core/deps/banana-notices/LGPL-2.1.txt"
+    ],
+    "licenses": "GPL-2.0 (CDIrip-derived parser), GPL-2.0-or-later, LGPL-2.1-or-later, BSD-3-Clause, BSD-2-Clause, MIT, Zlib (compile-only; complete source/notice review still required before release)",
+    "redistributable": false,
+    "type": "target",
+    "version": "603814c9f73b773c455d9a497f389d2f93a257fd",
+    "virtual": false
+  },
+  "expat": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [
+      {
+        "source": "expat-2.8.1.tar.xz",
+        "uris": [
+          "https+https://github.com/libexpat/libexpat/releases/download/R_2_8_1"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "target",
+    "version": "2.8.1",
+    "virtual": false
+  },
+  "host-autoconf": {
+    "dependencies": [
+      "host-libtool",
+      "host-m4",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "autoconf-2.72.tar.xz",
+        "uris": [
+          "https+https://ftpmirror.gnu.org/autoconf"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYINGv3",
+      "COPYING.EXCEPTION"
+    ],
+    "licenses": "GPL-3.0+ with exceptions",
+    "redistributable": true,
+    "type": "host",
+    "version": "2.72",
+    "virtual": false
+  },
+  "host-autoconf-archive": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "autoconf-archive-2023.02.20.tar.xz",
+        "uris": [
+          "https+https://ftpmirror.gnu.org/autoconf-archive"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING",
+      "COPYING.EXCEPTION"
+    ],
+    "licenses": "GPL-3.0+ with exception",
+    "redistributable": true,
+    "type": "host",
+    "version": "2023.02.20",
+    "virtual": false
+  },
+  "host-automake": {
+    "dependencies": [
+      "host-autoconf",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "automake-1.16.5.tar.xz",
+        "uris": [
+          "https+https://ftpmirror.gnu.org/automake"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "GPL-2.0+",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.16.5",
+    "virtual": false
+  },
+  "host-bison": {
+    "dependencies": [
+      "host-m4",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "bison-3.8.2.tar.xz",
+        "uris": [
+          "https+https://ftpmirror.gnu.org/bison"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "GPL-3.0+",
+    "redistributable": true,
+    "type": "host",
+    "version": "3.8.2",
+    "virtual": false
+  },
+  "host-expat": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "expat-2.8.1.tar.xz",
+        "uris": [
+          "https+https://github.com/libexpat/libexpat/releases/download/R_2_8_1"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "2.8.1",
+    "virtual": false
+  },
+  "host-flex": {
+    "dependencies": [
+      "host-autoconf",
+      "host-automake",
+      "host-gettext",
+      "host-libtool",
+      "host-m4",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "flex-2.6.4.tar.gz",
+        "uris": [
+          "https+https://github.com/westes/flex/files/981163"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "FLEX",
+    "redistributable": true,
+    "type": "host",
+    "version": "2.6.4",
+    "virtual": false
+  },
+  "host-gettext": {
+    "dependencies": [
+      "host-gettext-tiny",
+      "host-skeleton"
+    ],
+    "downloads": [],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "host",
+    "version": null,
+    "virtual": true
+  },
+  "host-gettext-tiny": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "gettext-0.22.4.tar.xz",
+        "uris": [
+          "https://ftpmirror.gnu.org/gettext"
+        ]
+      },
+      {
+        "source": "gettext-tiny-0.3.2.tar.gz",
+        "uris": [
+          "https+https://github.com/sabotage-linux/gettext-tiny/archive/v0.3.2"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE",
+      "extra/COPYING"
+    ],
+    "licenses": "MIT, GPL-3.0+ (extra gettext)",
+    "redistributable": true,
+    "type": "host",
+    "version": "0.3.2",
+    "virtual": false
+  },
+  "host-libffi": {
+    "dependencies": [
+      "host-autoconf",
+      "host-automake",
+      "host-libtool",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "libffi-3.4.8.tar.gz",
+        "uris": [
+          "https+https://github.com/libffi/libffi/releases/download/v3.4.8"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "3.4.8",
+    "virtual": false
+  },
+  "host-libtool": {
+    "dependencies": [
+      "host-m4",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "libtool-2.4.6.tar.xz",
+        "uris": [
+          "https+https://ftpmirror.gnu.org/libtool"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING",
+      "libltdl/COPYING.LIB"
+    ],
+    "licenses": "GPL-2.0+ (libtool), LGPL-2.1+ (libltdl)",
+    "redistributable": true,
+    "type": "host",
+    "version": "2.4.6",
+    "virtual": false
+  },
+  "host-libyaml": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "yaml-0.2.5.tar.gz",
+        "uris": [
+          "http+http://pyyaml.org/download/libyaml"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "License"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "0.2.5",
+    "virtual": false
+  },
+  "host-libzlib": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "zlib-1.3.2.tar.xz",
+        "uris": [
+          "https+https://github.com/madler/zlib/releases/download/v1.3.2"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "Zlib",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.3.2",
+    "virtual": false
+  },
+  "host-m4": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "m4-1.4.21.tar.xz",
+        "uris": [
+          "https+https://ftpmirror.gnu.org/m4"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "GPL-3.0+",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.4.21",
+    "virtual": false
+  },
+  "host-meson": {
+    "dependencies": [
+      "host-ninja",
+      "host-python-installer",
+      "host-python-pypa-build",
+      "host-python-setuptools",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "meson-1.10.1.tar.gz",
+        "uris": [
+          "https+https://github.com/mesonbuild/meson/releases/download/1.10.1"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "Apache-2.0",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.10.1",
+    "virtual": false
+  },
+  "host-ninja": {
+    "dependencies": [
+      "host-pkgconf",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "ninja-1.13.2.tar.gz",
+        "uris": [
+          "https+https://github.com/ninja-build/ninja/archive/v1.13.2"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "Apache-2.0",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.13.2",
+    "virtual": false
+  },
+  "host-pkgconf": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "pkgconf-2.3.0.tar.xz",
+        "uris": [
+          "https+https://distfiles.ariadne.space/pkgconf"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "pkgconf license",
+    "redistributable": true,
+    "type": "host",
+    "version": "2.3.0",
+    "virtual": false
+  },
+  "host-python-cython": {
+    "dependencies": [
+      "host-python-installer",
+      "host-python-pypa-build",
+      "host-python-setuptools",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "cython-3.1.3.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/18/ab/915337fb39ab4f4539a313df38fc69938df3bf14141b90d61dfd5c2919de"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "COPYING.txt",
+      "LICENSE.txt"
+    ],
+    "licenses": "Apache-2.0",
+    "redistributable": true,
+    "type": "host",
+    "version": "3.1.3",
+    "virtual": false
+  },
+  "host-python-flit-core": {
+    "dependencies": [
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "flit_core-3.12.0.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/69/59/b6fc2188dfc7ea4f936cd12b49d707f66a1cb7a1d2c16172963534db741b"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "BSD-3-Clause",
+    "redistributable": true,
+    "type": "host",
+    "version": "3.12.0",
+    "virtual": false
+  },
+  "host-python-glslang": {
+    "dependencies": [
+      "host-pkgconf",
+      "host-python3",
+      "host-skeleton",
+      "host-spirv-tools"
+    ],
+    "downloads": [
+      {
+        "source": "python-glslang-16.1.0.tar.gz",
+        "uris": [
+          "https+https://github.com/KhronosGroup/glslang/archive/16.1.0"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE.txt"
+    ],
+    "licenses": "BSD-3-Clause",
+    "redistributable": true,
+    "type": "host",
+    "version": "16.1.0",
+    "virtual": false
+  },
+  "host-python-installer": {
+    "dependencies": [
+      "host-python-flit-core",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "installer-0.7.0.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/05/18/ceeb4e3ab3aa54495775775b38ae42b10a92f42ce42dfa44da684289b8c8"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "0.7.0",
+    "virtual": false
+  },
+  "host-python-mako": {
+    "dependencies": [
+      "host-python-installer",
+      "host-python-markupsafe",
+      "host-python-pypa-build",
+      "host-python-setuptools",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "mako-1.3.10.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/9e/38/bd5b78a920a64d708fe6bc8e0a2c075e1389d53bef8413725c63ba041535"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.3.10",
+    "virtual": false
+  },
+  "host-python-markupsafe": {
+    "dependencies": [
+      "host-python-installer",
+      "host-python-pypa-build",
+      "host-python-setuptools",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "markupsafe-3.0.3.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/7e/99/7690b6d4034fffd95959cbe0c02de8deb3098cc577c67bb6a24fe5d7caa7"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE.txt"
+    ],
+    "licenses": "BSD-3-Clause",
+    "redistributable": true,
+    "type": "host",
+    "version": "3.0.3",
+    "virtual": false
+  },
+  "host-python-packaging": {
+    "dependencies": [
+      "host-python-installer",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "packaging-25.0.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/a1/d4/1fc4078c65507b51b96ca8f8c3ba19e6a61c8253c72794544580a7b6c24d"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE",
+      "LICENSE.APACHE",
+      "LICENSE.BSD"
+    ],
+    "licenses": "Apache-2.0 or BSD-2-Clause",
+    "redistributable": true,
+    "type": "host",
+    "version": "25.0",
+    "virtual": false
+  },
+  "host-python-pypa-build": {
+    "dependencies": [
+      "host-python-installer",
+      "host-python-packaging",
+      "host-python-pyproject-hooks",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "build-1.3.0.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/25/1c/23e33405a7c9eac261dff640926b8b5adaed6a6eb3e1767d441ed611d0c0"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.3.0",
+    "virtual": false
+  },
+  "host-python-pyproject-hooks": {
+    "dependencies": [
+      "host-python-installer",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "pyproject_hooks-1.2.0.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/e7/82/28175b2414effca1cdac8dc99f76d660e7a4fb0ceefa4b4ab8f5f6742925"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.2.0",
+    "virtual": false
+  },
+  "host-python-pyyaml": {
+    "dependencies": [
+      "host-libyaml",
+      "host-python-cython",
+      "host-python-installer",
+      "host-python-pypa-build",
+      "host-python-setuptools",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "pyyaml-6.0.3.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/05/8e/961c0007c59b8dd7729d542c61a4d537767a59645b82a0b521206e1e25c2"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "6.0.3",
+    "virtual": false
+  },
+  "host-python-setuptools": {
+    "dependencies": [
+      "host-python-installer",
+      "host-python-pypa-build",
+      "host-python-wheel",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "setuptools-80.9.0.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/18/5d/3bf57dcd21979b887f014ea83c24ae194cfcd12b9e0fda66b957c69d1fca"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "80.9.0",
+    "virtual": false
+  },
+  "host-python-wheel": {
+    "dependencies": [
+      "host-python-flit-core",
+      "host-python-installer",
+      "host-python-pypa-build",
+      "host-python3",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "wheel-0.46.3.tar.gz",
+        "uris": [
+          "https+https://files.pythonhosted.org/packages/89/24/a2eb353a6edac9a0303977c4cb048134959dd2a51b48a269dfc9dde00c8a"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE.txt"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "0.46.3",
+    "virtual": false
+  },
+  "host-python3": {
+    "dependencies": [
+      "host-autoconf",
+      "host-autoconf-archive",
+      "host-automake",
+      "host-expat",
+      "host-libffi",
+      "host-libtool",
+      "host-pkgconf",
+      "host-skeleton",
+      "host-zlib"
+    ],
+    "downloads": [
+      {
+        "source": "Python-3.14.5.tar.xz",
+        "uris": [
+          "https+https://python.org/ftp/python/3.14.5"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "Python-2.0, others",
+    "redistributable": true,
+    "type": "host",
+    "version": "3.14.5",
+    "virtual": false
+  },
+  "host-skeleton": {
+    "dependencies": [],
+    "downloads": [],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [],
+    "licenses": "unknown",
+    "redistributable": true,
+    "type": "host",
+    "version": "",
+    "virtual": false
+  },
+  "host-spirv-headers": {
+    "dependencies": [
+      "host-pkgconf",
+      "host-skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "spirv-headers-1.4.335.0.tar.gz",
+        "uris": [
+          "https+https://github.com/KhronosGroup/SPIRV-Headers/archive/vulkan-sdk-1.4.335.0"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.4.335.0",
+    "virtual": false
+  },
+  "host-spirv-tools": {
+    "dependencies": [
+      "host-pkgconf",
+      "host-skeleton",
+      "host-spirv-headers"
+    ],
+    "downloads": [
+      {
+        "source": "spirv-tools-1.4.335.0.tar.gz",
+        "uris": [
+          "https+https://github.com/KhronosGroup/SPIRV-Tools/archive/vulkan-sdk-1.4.335.0"
+        ]
+      }
+    ],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "Apache-2.0",
+    "redistributable": true,
+    "type": "host",
+    "version": "1.4.335.0",
+    "virtual": false
+  },
+  "host-zlib": {
+    "dependencies": [
+      "host-libzlib",
+      "host-skeleton"
+    ],
+    "downloads": [],
+    "install_images": null,
+    "install_staging": null,
+    "install_target": null,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "host",
+    "version": null,
+    "virtual": true
+  },
+  "libdrm": {
+    "dependencies": [
+      "host-meson",
+      "host-pkgconf",
+      "host-skeleton",
+      "libpthread-stubs",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [
+      {
+        "source": "libdrm-2.4.131.tar.xz",
+        "uris": [
+          "https+https://dri.freedesktop.org/libdrm"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [
+      "data/meson.build"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "target",
+    "version": "2.4.131",
+    "virtual": false
+  },
+  "libegl": {
+    "dependencies": [
+      "host-skeleton",
+      "mesa3d-adreno",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": false,
+    "install_target": true,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "target",
+    "version": null,
+    "virtual": true
+  },
+  "libgles": {
+    "dependencies": [
+      "host-skeleton",
+      "mesa3d-adreno",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": false,
+    "install_target": true,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "target",
+    "version": null,
+    "virtual": true
+  },
+  "libpthread-stubs": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [
+      {
+        "source": "libpthread-stubs-0.5.tar.xz",
+        "uris": [
+          "http+http://xcb.freedesktop.org/dist"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [
+      "COPYING"
+    ],
+    "licenses": "MIT",
+    "redistributable": true,
+    "type": "target",
+    "version": "0.5",
+    "virtual": false
+  },
+  "libzlib": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [
+      {
+        "source": "zlib-1.3.2.tar.xz",
+        "uris": [
+          "https+https://github.com/madler/zlib/releases/download/v1.3.2"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [
+      "LICENSE"
+    ],
+    "licenses": "Zlib",
+    "redistributable": true,
+    "type": "target",
+    "version": "1.3.2",
+    "virtual": false
+  },
+  "mesa3d-adreno": {
+    "dependencies": [
+      "expat",
+      "host-bison",
+      "host-flex",
+      "host-meson",
+      "host-python-glslang",
+      "host-python-mako",
+      "host-python-packaging",
+      "host-python-pyyaml",
+      "host-skeleton",
+      "libdrm",
+      "skeleton",
+      "toolchain",
+      "vulkan-headers",
+      "zlib"
+    ],
+    "downloads": [
+      {
+        "source": "mesa-26.3.1.tar.xz",
+        "uris": [
+          "https+https://archive.mesa3d.org"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [
+      "docs/license.rst",
+      "licenses/MIT",
+      "licenses/SGI-B-2.0"
+    ],
+    "licenses": "MIT, SGI, Khronos",
+    "redistributable": true,
+    "type": "target",
+    "version": "26.3.1",
+    "virtual": false
+  },
+  "skeleton": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton-init-sysv"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": false,
+    "install_target": true,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "target",
+    "version": null,
+    "virtual": true
+  },
+  "skeleton-init-common": {
+    "dependencies": [
+      "host-skeleton"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [],
+    "licenses": "unknown",
+    "redistributable": true,
+    "type": "target",
+    "version": "",
+    "virtual": false
+  },
+  "skeleton-init-sysv": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton-init-common"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": false,
+    "install_target": true,
+    "license_files": [],
+    "licenses": "unknown",
+    "redistributable": true,
+    "type": "target",
+    "version": "",
+    "virtual": false
+  },
+  "toolchain": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton",
+      "toolchain-external"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "target",
+    "version": null,
+    "virtual": true
+  },
+  "toolchain-external": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton",
+      "toolchain-external-bootlin"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": false,
+    "install_target": true,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "target",
+    "version": null,
+    "virtual": true
+  },
+  "toolchain-external-bootlin": {
+    "dependencies": [
+      "host-skeleton",
+      "skeleton"
+    ],
+    "downloads": [
+      {
+        "source": "aarch64--glibc--stable-2025.08-1.tar.xz",
+        "uris": [
+          "https+https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/tarballs"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [],
+    "licenses": "unknown",
+    "redistributable": true,
+    "type": "target",
+    "version": "2025.08-1",
+    "virtual": false
+  },
+  "vulkan-headers": {
+    "dependencies": [
+      "host-pkgconf",
+      "host-skeleton",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [
+      {
+        "source": "vulkan-headers-1.4.317.tar.gz",
+        "uris": [
+          "https+https://github.com/KhronosGroup/Vulkan-Headers/archive/v1.4.317"
+        ]
+      }
+    ],
+    "install_images": false,
+    "install_staging": true,
+    "install_target": true,
+    "license_files": [
+      "LICENSE.md"
+    ],
+    "licenses": "Apache-2.0, MIT",
+    "redistributable": true,
+    "type": "target",
+    "version": "1.4.317",
+    "virtual": false
+  },
+  "zlib": {
+    "dependencies": [
+      "host-skeleton",
+      "libzlib",
+      "skeleton",
+      "toolchain"
+    ],
+    "downloads": [],
+    "install_images": false,
+    "install_staging": false,
+    "install_target": true,
+    "license_files": null,
+    "licenses": null,
+    "redistributable": null,
+    "type": "target",
+    "version": null,
+    "virtual": true
+  }
+}

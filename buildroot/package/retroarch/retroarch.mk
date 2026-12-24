@@ -102,15 +102,19 @@ RETROARCH_LICENSE += , BSD-3-Clause (glslang), MIT (SPIR-V and libretro Vulkan A
 RETROARCH_LICENSE_FILES += deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.cpp \
 	deps/glslang/glslang/SPIRV/spirv.hpp deps/SPIRV-Cross/LICENSE \
 	gfx/include/vulkan/vulkan.h libretro-common/include/libretro_vulkan.h
+# Fail at configure time with the exact missing feature rather than waiting
+# for link. Check actual release object paths and linked symbols before strip.
+define RETROARCH_VULKAN_CONFIG_RECEIPT
+	$(HOST_DIR)/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/package/retroarch/verify-vulkan-build.py config $(@D)
+endef
+RETROARCH_POST_CONFIGURE_HOOKS += RETROARCH_VULKAN_CONFIG_RECEIPT
+define RETROARCH_VULKAN_LINK_RECEIPT
+	$(HOST_DIR)/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/package/retroarch/verify-vulkan-build.py build $(@D) \
+		--readelf $(TARGET_CROSS)readelf --nm $(TARGET_CROSS)nm
+endef
+RETROARCH_POST_BUILD_HOOKS += RETROARCH_VULKAN_LINK_RECEIPT
 ifeq ($(BR2_BANANA_DUOLITE_RA_VULKAN_QUALIFICATION),y)
 define RETROARCH_DUOLITE_VULKAN_BUILD_RECEIPT
-	set -e; for opt in VULKAN VULKAN_DISPLAY GLSLANG BUILTINGLSLANG SLANG SPIRV_CROSS OPENGLES OPENGLES3 KMS; do \
-		grep -Eq "^#define[[:space:]]+HAVE_$$opt[[:space:]]+1([[:space:]]*)$$" $(@D)/config.h; \
-	done; for obj in gfx/drivers/vulkan.o gfx/common/vulkan_common.o gfx/drivers_context/khr_display_ctx.o \
-		gfx/drivers_shader/shader_vulkan.o gfx/drivers_shader/glslang.o \
-		deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.o deps/SPIRV-Cross/spirv_cross.o; do \
-		test -s "$(@D)/$$obj"; done
-	$(TARGET_CROSS)readelf -h $(@D)/retroarch | grep -F AArch64
 	$(TARGET_CROSS)strings $(@D)/retroarch | grep -Fx /etc/banana/duolite-ra-vulkan-qualified
 	$(TARGET_CROSS)strings $(@D)/retroarch | grep -Fx BANANA_RA_VULKAN_LEASE_ONLY
 	$(HOST_DIR)/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/vulkan-qualification/verify-turnip-build.py $(TARGET_DIR)
@@ -130,13 +134,6 @@ endef
 RETROARCH_POST_PATCH_HOOKS += RETROARCH_SM7750_VULKAN_SOURCE
 RETROARCH_VULKAN_CPPFLAG = -DBANANA_SM7750_RA_VULKAN_BUILD_ONLY
 define RETROARCH_SM7750_VULKAN_BUILD_RECEIPT
-	set -e; for opt in VULKAN VULKAN_DISPLAY GLSLANG BUILTINGLSLANG SLANG SPIRV_CROSS OPENGLES OPENGLES3 KMS; do \
-		grep -Eq "^#define[[:space:]]+HAVE_$$opt[[:space:]]+1([[:space:]]*)$$" $(@D)/config.h; \
-	done; for obj in gfx/drivers/vulkan.o gfx/common/vulkan_common.o gfx/drivers_context/khr_display_ctx.o \
-		gfx/drivers_shader/shader_vulkan.o gfx/drivers_shader/glslang.o \
-		deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.o deps/SPIRV-Cross/spirv_cross.o; do \
-		test -s "$(@D)/$$obj"; done
-	$(TARGET_CROSS)readelf -h $(@D)/retroarch | grep -F AArch64
 	$(TARGET_CROSS)strings $(@D)/retroarch | grep -F "SM7750 Vulkan context denied: model WSI not admitted"
 	@echo "SM7750 RA Vulkan/Slang and GLES compiled; all Vulkan context activation denied"
 endef

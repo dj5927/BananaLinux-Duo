@@ -6,7 +6,7 @@ on:
         description: Select metadata/standalone legal witness or separately reviewed rootfs qualification (never firmware/release)
         required: true
         type: choice
-        options: [owner-clean-source-metadata, owner-clean-legal-witness, owner-clean-rootfs-only, five-sa-legal-witness]
+        options: [owner-clean-source-metadata, owner-clean-legal-witness, owner-clean-rootfs-only, five-sa-legal-witness, five-sa-integrated-rootfs-only]
       legal_source_head:
         description: Exact reviewed public commit for legal witness only (40 hex; required for that intent)
         required: false
@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ inputs.intent == 'five-sa-legal-witness' && 'public-five-sa-legal-witness' || 'public-owner-clean-rootfs' }}
+  group: ${{ inputs.intent == 'five-sa-integrated-rootfs-only' && 'public-five-sa-integrated-rootfs' || inputs.intent == 'five-sa-legal-witness' && 'public-five-sa-legal-witness' || 'public-owner-clean-rootfs' }}
   cancel-in-progress: false
 jobs:
   rootfs:
@@ -113,9 +113,9 @@ jobs:
           echo 'Incomplete owner-clean root only. Not a bootable firmware, hardware qualification, OTA, or release.'
 
   metadata_witness:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && github.repository == 'dj5927/BananaLinux-Duo' && (inputs.intent == 'owner-clean-source-metadata' || inputs.intent == 'owner-clean-legal-witness' || inputs.intent == 'five-sa-legal-witness')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && github.repository == 'dj5927/BananaLinux-Duo' && (inputs.intent == 'owner-clean-source-metadata' || inputs.intent == 'owner-clean-legal-witness' || inputs.intent == 'five-sa-legal-witness' || inputs.intent == 'five-sa-integrated-rootfs-only')
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.intent == 'five-sa-integrated-rootfs-only' && 360 || 90 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -131,7 +131,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           umask 077
-          if [[ "$WITNESS_INTENT" == owner-clean-legal-witness || "$WITNESS_INTENT" == five-sa-legal-witness ]]; then
+          if [[ "$WITNESS_INTENT" == owner-clean-legal-witness || "$WITNESS_INTENT" == five-sa-legal-witness || "$WITNESS_INTENT" == five-sa-integrated-rootfs-only ]]; then
             [[ "$LEGAL_SOURCE_HEAD" =~ ^[0-9a-f]{40}$ && "$LEGAL_SOURCE_HEAD" == "$GITHUB_SHA" ]]
           fi
           work="$RUNNER_TEMP/duolite-public-rootfs-metadata"
@@ -174,7 +174,11 @@ jobs:
           [[ -n "$minimum" && $(clean "$br/support/dependencies/check-host-cmake.sh" "$minimum" /usr/bin/cmake) == /usr/bin/cmake ]]
           clean /usr/bin/cmake --version
           clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
-          if [[ "$WITNESS_INTENT" == five-sa-legal-witness ]]; then
+          if [[ "$WITNESS_INTENT" == five-sa-legal-witness || "$WITNESS_INTENT" == five-sa-integrated-rootfs-only ]]; then
+            if [[ "$WITNESS_INTENT" == five-sa-integrated-rootfs-only ]]; then
+              (( $(df -Pk "$work" | awk 'NR==2{print $4}') >= 80*1024*1024 )) || { echo 'REFUSED: integrated root requires 80GiB free' >&2; exit 1; }
+              clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" sa-integrated-admit "$work" "$GITHUB_SHA"
+            fi
             clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" sa-combined-prepare "$work"
             clean make -s "${make_args[@]}" olddefconfig
             clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
@@ -185,7 +189,7 @@ jobs:
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
           echo 'Metadata only: no package source fetch, legal-info, rootfs, firmware, OTA, artifact, or build lock.'
       - name: Exact reviewed source graph, cold archive SHA witness and offline legal-info only
-        if: inputs.intent == 'owner-clean-legal-witness' || inputs.intent == 'five-sa-legal-witness'
+        if: inputs.intent == 'owner-clean-legal-witness' || inputs.intent == 'five-sa-legal-witness' || inputs.intent == 'five-sa-integrated-rootfs-only'
         shell: bash
         env:
           WITNESS_INTENT: ${{ inputs.intent }}
@@ -212,11 +216,11 @@ jobs:
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
           phase=
-          [[ "$WITNESS_INTENT" != five-sa-legal-witness ]] || phase=sa-combined-
+          [[ "$WITNESS_INTENT" != five-sa-legal-witness && "$WITNESS_INTENT" != five-sa-integrated-rootfs-only ]] || phase=sa-combined-
           grep -Fx BR2_DOWNLOAD_FORCE_CHECK_HASHES=y "$out/.config" || { echo 'REFUSED: generated public Kconfig did not force hashes' >&2; exit 1; }
           clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" "${phase}legal-plan" "$work" "$GITHUB_SHA"
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
-          if [[ "$WITNESS_INTENT" == five-sa-legal-witness ]]; then
+          if [[ "$WITNESS_INTENT" == five-sa-legal-witness || "$WITNESS_INTENT" == five-sa-integrated-rootfs-only ]]; then
             clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" sa-combined-https-seed "$work"
           fi
           clean make "${make_args[@]}" source
@@ -229,3 +233,32 @@ jobs:
           tail -n 30 "$work/legal-info.log"
           clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" "${phase}legal-report" "$work" "$legal_rc"
           echo 'Legal witness only: no compile, install, rootfs, firmware, OTA, release, artifact or rights approval.'
+      - name: Offline integrated owner-clean development root only (three install candidates, two inert)
+        if: inputs.intent == 'five-sa-integrated-rootfs-only'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-rootfs-metadata"; src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 ]]
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g); oldns=$(readlink /proc/self/ns/net)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" sa-integrated-build-check "$work"
+          offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2" && test "$(grep -c : /proc/net/dev)" = 1 && grep -q "lo:" /proc/net/dev' _ "$uid" "$oldns"
+          if ! offline make "${make_args[@]}" rootfs-squashfs > "$work/integrated-build.log" 2>&1; then
+            grep -Ei 'fatal error:|error:|Error [0-9]+|No space left on device|Killed|undefined reference|cannot find|ninja: build stopped' "$work/integrated-build.log" | tail -n 40 | cut -c 1-2000 || true
+            tail -n 100 "$work/integrated-build.log" | cut -c 1-2000 || true
+            exit 1
+          fi
+          clean python3 -B "$src/tools/duolite/five-sa-integrated-sealed.py" "$work"
+          echo 'Integrated incomplete owner-clean development root only. No runtime, bootable disk image, hardware proof, OTA, artifact, or release.'

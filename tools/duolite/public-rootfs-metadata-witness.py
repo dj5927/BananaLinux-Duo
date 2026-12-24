@@ -111,19 +111,97 @@ SA_COMBINED_FLAGS={
     'BR2_PACKAGE_BANANA_KYUHACHI','BR2_PACKAGE_BANANA_GBADS',
     'BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY',
 }
+FIVE_SA_LOCK='tools/duolite/five-sa-integrated-lock.json'
+FIVE_SA_RIGHTS='docs/DUOLITE-PUBLIC-FIVE-SA-INTEGRATED-RIGHTS.json'
+FIVE_SA_CONTROL_EXCLUSIONS={
+    FIVE_SA_LOCK,g['LOCK'],'tools/duolite/qt6121-common-sdk/public-compile-lock.json',
+    'tools/duolite/qt6121-common-sdk/public-graph-lock.json','tools/sm7750/public-common-build-lock.json',
+    *('tools/duolite/public-sa-locks/'+n+'.json' for n in
+      ('bananads','gbads','kyuhachi','easyrpg','duckstation-legacy','ppsspp-sa','ppsspp-sa-vulkan','armsx2','superdrastic')),
+    *('tools/duolite/public-sa-source-plans/'+n+'.json' for n in
+      ('bananads','gbads','kyuhachi','easyrpg','duckstation-legacy','ppsspp-sa','ppsspp-sa-vulkan','armsx2','superdrastic')),
+}
+def integrated_bound(work):
+    work=Path(work).resolve(strict=True)
+    info=verify_source(work);src=work/'source'
+    lock_file=g['safe_file'](src,FIVE_SA_LOCK);lock=json.loads(lock_file.read_text())
+    rights_file=g['safe_file'](src,FIVE_SA_RIGHTS);rights=json.loads(rights_file.read_text())
+    inv=json.loads(g['safe_file'](work,'witness-source-inventory.json').read_text())
+    bound=[row for row in inv if row[0] not in FIVE_SA_CONTROL_EXCLUSIONS]
+    need(lock.get('schema')=='duolite-public-five-sa-integrated-lock-v1' and
+         lock.get('scope')=='isolated-owner-clean-five-sa-development-root-only' and
+         lock.get('repository')==ROOT_REPO and lock.get('buildroot_commit')==g['BUILDROOT'] and
+         lock.get('source_inventory_sha256')==digest(canon(bound)) and lock.get('source_entry_count')==len(bound) and
+         lock.get('workflow_sha256')==info['workflow_sha256'] and set(lock['workflow_sha256'])==g['WORKFLOW_PATHS'] and
+         lock.get('rights_sha256')==g['file_digest'](rights_file) and
+         lock.get('download_graph_sha256')==SA_COMBINED_GRAPH_SHA256 and
+         lock.get('package_count')==201 and lock.get('download_count')==168,
+         'integrated exact source/rights/graph lock does not match')
+    flags={'runtime_supported':False,'redistribution_admitted':False,'bootable_image':False,
+           'ota_admitted':False,'physical_device_admitted':False,'proprietary_engine_included':False}
+    need(all(lock.get(k) is v and rights.get(k) is v for k,v in flags.items()) and
+         rights.get('schema')=='duolite-public-five-sa-integrated-rights-v1' and rights.get('scope')==lock['scope'] and
+         rights.get('repository')==ROOT_REPO and rights.get('buildroot_commit')==g['BUILDROOT'] and
+         rights.get('source_review')=='reviewed' and rights.get('omitted_payloads_review')=='reviewed',
+         'integrated development-only source rights missing')
+    for key,expected in {
+        'target_install_candidates':['bananads','banana-kyuhachi','duo-easyrpg-player'],
+        'inert_source_compile_only':['banana-gbads','banana-duckstation-legacy']}.items():
+        need(lock.get(key)==rights.get(key)==expected,'unexpected integrated install selection')
+    need(len(rights.get('packages',{}))==201,'incomplete integrated source rights matrix')
+    for notice in rights['source_notices']:g['safe_file'](src,notice)
+    prior=rights['actual_legal_witness']
+    need(prior.get('run_id')==51601434625 and prior.get('graph_sha256')==SA_COMBINED_GRAPH_SHA256 and
+         prior.get('notices_count')==440 and prior.get('added_notices_count')==61 and not prior.get('errors') and
+         prior.get('legal_target_final_message_observed') is True and prior.get('exit_code_emitted') is False and
+         lock.get('legal_witness_sha256')==digest(canon(prior)),
+         'integrated actual legal witness identity changed')
+    return info,lock,rights,g['file_digest'](lock_file)
+def integrated_admit(work,commit):
+    work=Path(work).resolve(strict=True)
+    info,lock,rights,sha=integrated_bound(work)
+    need(info['commit']==commit,'integrated exact commit mismatch')
+    mark=work/'five-sa-integrated-admission.json'
+    with mark.open('xb') as f:f.write(canon({'source':info,'lock_sha256':sha,'scope':lock['scope']}))
+    print('SA_INTEGRATED_SOURCE_LOCK '+canon({'source_entry_count':lock['source_entry_count'],
+        'source_inventory_sha256':lock['source_inventory_sha256'],'rights_sha256':lock['rights_sha256'],
+        'scope':lock['scope']}).decode(),flush=True)
+def integrated_mode(work):
+    work=Path(work).resolve(strict=True);marker=work/'five-sa-integrated-admission.json'
+    if not os.path.lexists(marker):return False
+    info,lock,rights,sha=integrated_bound(work)
+    need(json.loads(g['safe_file'](work,marker.name).read_text())=={'source':info,'lock_sha256':sha,'scope':lock['scope']},
+         'integrated admission marker changed')
+    return True
+def integrated_graph_rights(work,plan):
+    if not integrated_mode(work):return
+    _,_,rights,_=integrated_bound(work)
+    need(set(plan)==set(rights['packages']),'integrated rights package set changed')
+    for k,v in plan.items():
+        r=rights['packages'][k]
+        need(r.get('status')=='reviewed' and r.get('version')==v['version'] and r.get('licenses')==v['licenses'] and
+             r.get('archives')==v['downloads'] and r.get('declared_license_files')==v['license_files'] and
+             isinstance(r.get('basis'),str) and r['basis'].strip() and
+             isinstance(r.get('obligations'),str) and r['obligations'].strip(),
+             'integrated exact package source rights changed '+k)
 def combined_prepare(work):
     import re
     work=Path(work).resolve(strict=True);verify_source(work)
     config=g['safe_file'](work,'out/.config')
     text=config.read_text()
     need('BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT=y' in text.splitlines(),'wrong combined owner-clean base')
+    install=integrated_mode(work)
     for key in sorted(SA_COMBINED_FLAGS):
-        text=re.sub(r'^(?:# )?'+key+r'(?:=.*| is not set)\n','',text,flags=re.M)+key+'=y\n'
+        value=('# '+key+' is not set\n' if install and key=='BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY' else key+'=y\n')
+        text=re.sub(r'^(?:# )?'+key+r'(?:=.*| is not set)\n','',text,flags=re.M)+value
     config.write_text(text)
 def combined_config(work):
     work=Path(work).resolve(strict=True)
     lines=set(g['safe_file'](work,'out/.config').read_text().splitlines())
-    need(all(key+'=y' in lines for key in SA_COMBINED_FLAGS),'combined SA package configuration missing')
+    install=integrated_mode(work)
+    pkg_only='BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY'
+    need(all(key+'=y' in lines for key in SA_COMBINED_FLAGS-{pkg_only}) and
+         ((pkg_only+'=y' in lines) != install),'combined SA package configuration missing or unexpected install mode')
     need('BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT=y' in lines and 'BR2_DOWNLOAD_FORCE_CHECK_HASHES=y' in lines,'combined owner-clean/hash controls missing')
     forbidden=('BR2_PACKAGE_LINUX_FIRMWARE','BR2_PACKAGE_QCOM_ADRENO_FIRMWARE',
                'BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE','BR2_PACKAGE_DRASTIC','BR2_PACKAGE_SUPERDRASTIC',
@@ -246,13 +324,78 @@ def combined_notice_plan(work,plan):
             notices[rel]=h
     need(len(notices)==61,'combined added package notice count differs')
     return notices
+def combined_sdk_extract_proof(work):
+    """Only the exact prebuilt SDK extraction is permitted during legal-info."""
+    import tarfile
+    prefix='aarch64--glibc--stable-2025.08-1'
+    archive=g['safe_file'](work/'dl','toolchain-external-bootlin/'+prefix+'.tar.xz')
+    expected_sha='dfb47eee874eef9e8a7fc042eee4e0a183f444b6bcde6a82fef8f009918389c9'
+    need(archive.stat().st_size==91735136 and g['file_digest'](archive)==expected_sha,
+         'unexpected combined extracted SDK archive')
+    # Pinned Buildroot pkg-toolchain-external.mk POST_EXTRACT_HOOK moves
+    # tar --strip-components=1 --exclude usr/lib/locale/* into host/opt/ext-toolchain.
+    # The actual named legal-info witness reproduced all 5346 entries and no
+    # configure/build/install stamps. Do not execute anything from this SDK.
+    host=work/'out/host';sdk=host/'opt/ext-toolchain'
+    need(host.is_dir() and host.resolve(strict=True)==host and
+         (host/'opt').is_dir() and (host/'opt').resolve(strict=True)==host/'opt' and
+         sdk.is_dir() and sdk.resolve(strict=True)==sdk,
+         'missing/unsafe combined exact SDK extraction')
+    need({x.name for x in host.iterdir()}=={'opt'} and {x.name for x in (host/'opt').iterdir()}=={'ext-toolchain'},
+         'unexpected host payload outside exact SDK extraction')
+    expected={}
+    with tarfile.open(archive,'r|xz') as tar:
+        for m in tar:
+            if m.name==prefix:
+                need(m.isdir(),'unexpected SDK archive root');continue
+            need(m.name.startswith(prefix+'/'),'unexpected SDK archive prefix')
+            rel=m.name[len(prefix)+1:]
+            need(g['path_ok'](rel) and rel not in expected,'duplicate/unsafe SDK member')
+            need(not rel.split('/')[0].startswith('.'),'unexpected hidden top-level SDK member')
+            need(not rel.startswith('usr/lib/locale/'),'unexpected excluded SDK locale payload')
+            q=sdk/rel
+            # All archive parent directories must be real, not symlink aliases.
+            need(q.parent.resolve(strict=True)==q.parent and q.parent.is_relative_to(sdk),'unsafe SDK member parent')
+            st=q.lstat()
+            if m.isdir():
+                need(stat.S_ISDIR(st.st_mode),'SDK directory differs '+rel)
+                expected[rel]={'type':'directory'}
+            elif m.issym():
+                need(stat.S_ISLNK(st.st_mode) and os.readlink(q)==m.linkname and not m.linkname.startswith('/'),
+                     'SDK symlink differs '+rel)
+                expected[rel]={'type':'symlink','target':m.linkname}
+            elif m.isfile():
+                need(stat.S_ISREG(st.st_mode) and st.st_size==m.size,'SDK file metadata differs '+rel)
+                with tar.extractfile(m) as f:h=hashlib.file_digest(f,'sha256').hexdigest()
+                need(g['file_digest'](q)==h,'SDK file bytes differ '+rel)
+                expected[rel]={'type':'file','bytes':m.size,'sha256':h}
+            elif m.islnk():
+                need(m.linkname.startswith(prefix+'/') and stat.S_ISREG(st.st_mode),'SDK hardlink differs '+rel)
+                target=m.linkname[len(prefix)+1:]
+                need(g['path_ok'](target),'unsafe SDK hardlink target')
+                expected[rel]={'type':'hardlink','target':target}
+            else:raise ValueError('unexpected SDK archive member type '+rel)
+    for rel,row in expected.items():
+        if row['type']=='hardlink':
+            target=row['target']
+            need(target in expected and expected[target]['type']=='file','SDK hardlink target not exact regular archive member')
+            q=sdk/rel;t=sdk/target
+            need(t.is_file() and not t.is_symlink() and q.stat().st_ino==t.stat().st_ino and
+                 q.stat().st_dev==t.stat().st_dev,'SDK hardlink identity differs '+rel)
+    seen={x.relative_to(sdk).as_posix() for x in sdk.rglob('*')}
+    need(seen==set(expected),'unexpected or missing extracted SDK files')
+    counts={k:sum(x['type']==k for x in expected.values()) for k in ('directory','file','symlink','hardlink')}
+    need(counts=={'directory':283,'file':4953,'symlink':103,'hardlink':7},'unexpected extracted SDK inventory count')
+    print('SA_COMBINED_SDK_EXTRACT '+canon({'archive_sha256':expected_sha,'inventory_sha256':digest(canon(expected)),
+        'counts':counts,'scope':'exact prebuilt toolchain archive extraction; no compiler execution or target installation'}).decode(),flush=True)
 def combined_output_guard(work):
-    for name in ('target','images','host','staging'):
+    for name in ('target','images','staging'):
         path=work/'out'/name
         need(not path.is_symlink() and (not path.exists() or not any(x.is_file() or x.is_symlink() for x in path.rglob('*'))),'combined legal witness produced install/build payload '+name)
-    forbidden_stamps={'.stamp_built','.stamp_target_installed','.stamp_staging_installed','.stamp_host_installed','.stamp_images_installed'}
+    forbidden_stamps={'.stamp_configured','.stamp_built','.stamp_target_installed','.stamp_staging_installed','.stamp_host_installed','.stamp_images_installed'}
     build=work/'out/build'
-    need(not any(f.name in forbidden_stamps for f in build.glob('*/*')),'combined legal witness unexpectedly compiled or installed a package')
+    need(not any(f.name in forbidden_stamps for f in build.glob('*/*')),'combined legal witness unexpectedly configured, compiled or installed a package')
+    combined_sdk_extract_proof(work)
 def legal_scope(combined):
     return (SA_COMBINED_GRAPH_SHA256,201,168) if combined else (LEGAL_GRAPH_SHA256,186,153)
 LEGAL_GRAPH_SHA256='1192a552483a60a50fad3648d35cc7d0c52bed9b61e871cb486141066e5e940b'
@@ -263,6 +406,14 @@ def legal_plan(work,commit,combined=False):
     graph_sha,package_count,archive_count=legal_scope(combined)
     if combined:combined_config(work)
     need(digest(canon(plan))==graph_sha and len(plan)==package_count,'legal witness graph is not exactly reviewed')
+    if combined:
+        integrated_graph_rights(work,plan)
+        if integrated_mode(work):
+            actual=json.loads(g['safe_file'](work,'show-info.json').read_text())
+            install={'bananads':True,'banana-kyuhachi':True,'duo-easyrpg-player':True,
+                     'banana-gbads':False,'banana-duckstation-legacy':False}
+            need(all(actual[k]['install_target'] is wanted and actual[k]['install_staging'] is False and
+                     actual[k]['install_images'] is False for k,wanted in install.items()),'unexpected integrated target install profile')
     archives={}
     for k,v in plan.items():
         for entry in v['downloads']:
@@ -318,6 +469,7 @@ def legal_report(work,rc,combined=False):
             rows=list(csv.reader(p.open(newline='',encoding='utf-8')))
             need(rows and rows[0][0].strip().upper()=='PACKAGE','missing legal-info header '+name)
             manifests[name]={'sha256':g['file_digest'](p),'rows':len(rows)-1}
+            if combined:manifests[name]['canonical_sorted_rows_sha256']=digest(canon(sorted(rows[1:])))
             for row in rows[1:]:print('LEGAL_WITNESS_MANIFEST '+canon({'manifest':name,'row':row}).decode())
     for directory in ('licenses','host-licenses'):
         base=out/directory
@@ -328,7 +480,6 @@ def legal_report(work,rc,combined=False):
                     row={'path':p.relative_to(out).as_posix(),'sha256':g['file_digest'](g['safe_file'](out,p.relative_to(out).as_posix())),'bytes':p.stat().st_size}
                     notices.append(row);print('LEGAL_WITNESS_NOTICE '+canon(row).decode())
     if combined:
-        combined_output_guard(work)
         receipt=json.loads(g['safe_file'](work,'legal-witness-plan.json').read_text())
         actual={x['path']:x['sha256'] for x in notices}
         expected=receipt['new_package_notices']
@@ -337,6 +488,29 @@ def legal_report(work,rc,combined=False):
     report={'scope':'source-only legal observation; no rights or build approval','exit_code':int(rc),'log_sha256':g['file_digest'](work/'legal-info.log'),'readme_sha256':digest(readme.encode()),'warnings_sha256':digest(canon(warnings)),'errors':errors,'warnings':warnings,'manifests':manifests,'notices_count':len(notices),'notices_sha256':digest(canon(notices))}
     print('LEGAL_WITNESS_RESULT '+canon(report).decode())
     need(int(rc)==0 and readme and len(manifests)==2 and all(x['rows']>0 for x in manifests.values()) and notices and not any(errors.values()),'legal witness incomplete or unresolved ERROR; no approval')
+    if combined:
+        combined_output_guard(work)
+        if integrated_mode(work):
+            _,lock,rights,_=integrated_bound(work);prior=rights['actual_legal_witness']
+            need(report['notices_count']==prior['notices_count'] and report['notices_sha256']==prior['notices_sha256'] and
+                 report['warnings_sha256']==prior['warnings_sha256'] and
+                 all({k:v for k,v in manifests[name].items() if k!='sha256'}==expected
+                     for name,expected in prior['manifest_rows'].items()),
+                 'integrated repeated legal receipt differs from actual reviewed notice/manifest/warning evidence')
+            with (work/'five-sa-integrated-legal.json').open('xb') as f:f.write(canon(report))
+            print('PASS exact repeated integrated legal receipt and SDK extraction; compile/install gate now eligible',flush=True)
+def integrated_build_check(work):
+    work=Path(work).resolve(strict=True)
+    need(integrated_mode(work),'integrated compile admission missing')
+    check_legal_downloads(work,combined=True)
+    _,lock,rights,_=integrated_bound(work);prior=rights['actual_legal_witness']
+    r=json.loads(g['safe_file'](work,'five-sa-integrated-legal.json').read_text())
+    need(r['exit_code']==0 and not any(r['errors'].values()) and r['notices_count']==prior['notices_count'] and
+         r['notices_sha256']==prior['notices_sha256'] and r['warnings_sha256']==prior['warnings_sha256'] and
+         all({k:v for k,v in r['manifests'][n].items() if k!='sha256'}==x for n,x in prior['manifest_rows'].items()),
+         'integrated compile requires actual repeated exact legal receipt')
+    combined_output_guard(work)
+    print('PASS integrated development-only precompile gate; no firmware, boot, runtime or release',flush=True)
 if __name__=='__main__':
     try:
         if len(sys.argv)==6 and sys.argv[1]=='stage':stage(*sys.argv[2:])
@@ -344,6 +518,8 @@ if __name__=='__main__':
         elif len(sys.argv)==4 and sys.argv[1]=='legal-plan':legal_plan(sys.argv[2],sys.argv[3])
         elif len(sys.argv)==3 and sys.argv[1]=='legal-downloads':check_legal_downloads(sys.argv[2])
         elif len(sys.argv)==4 and sys.argv[1]=='legal-report':legal_report(sys.argv[2],sys.argv[3])
+        elif len(sys.argv)==4 and sys.argv[1]=='sa-integrated-admit':integrated_admit(sys.argv[2],sys.argv[3])
+        elif len(sys.argv)==3 and sys.argv[1]=='sa-integrated-build-check':integrated_build_check(sys.argv[2])
         elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-prepare':combined_prepare(sys.argv[2])
         elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-graph':
             combined_config(sys.argv[2]);observe(sys.argv[2],combined=True)

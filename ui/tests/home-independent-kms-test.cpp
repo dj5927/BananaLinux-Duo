@@ -145,6 +145,23 @@ int main() {
     assert(queued.empty() && d.leaveHome(false));
     errorCrtc=0;errorCode=0;
     d.homeDisabled=false;assert(d.presentHome(screens,all,true));
+    using O=HomeFramePacer::Outcome;
+    assert(d.homePresentOutcome()==O::queued);
+    emit(d,1);emit(d,0);
+    Damage onlyUpper[]={{0,0,1,1},{}};
+    assert(d.presentHome(screens,onlyUpper,true));
+    top[0]=123;
+    assert(!d.presentHome(screens,onlyUpper,true) && d.homePresentOutcome()==O::waiting);
+    assert(d.independentPendingMask()==1 && !d.homeHasWork());
+    emit(d,0);
+    assert(d.homeHasWork() && d.presentHome(screens,empty,true) && d.homePresentOutcome()==O::queued);
+    emit(d,0);
+    assert(!d.presentHome(screens,empty,true) && d.homePresentOutcome()==O::idle);
+    errorCrtc=11;errorCode=EBUSY;
+    assert(!d.presentHome(screens,onlyUpper,true) && d.homePresentOutcome()==O::retry && d.homeHasWork());
+    errorCrtc=0;errorCode=0;
+    assert(d.presentHome(screens,empty,true));emit(d,0);
+    assert(d.presentHome(screens,all,true));
     const int oldfd=d.pollFd();
     d.close(); // no event: actual fd is revoked before any mapped plane is released
     assert(!d.isOpen()&&!d.flipPending()&&fcntl(oldfd,F_GETFD)==-1&&errno==EBADF);

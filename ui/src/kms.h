@@ -6,6 +6,7 @@
 #include "colors.h"
 #include "panel_geometry.h"
 #include "home_flip_scheduler.h"
+#include "home_frame_pacer.h"
 #include "duo-display-trace.h"
 
 namespace banana
@@ -60,6 +61,8 @@ namespace banana
         bool homeCanDraw() const;
         bool homeHasWork() const;
         bool presentHome(const uint32_t* const screens[2], const Damage dmg[2], bool partial);
+        HomeFramePacer::Outcome homePresentOutcome() const { return homeOutcome; }
+        void rearmDuoDisplayTrace() { duoTrace.rearmInteraction(); }
         bool leaveHome(bool wait);
         void enableDuoDisplayTrace(bool enabled) { duoTrace.enabled = enabled; }
         void traceDuoDisplayView(DuoDisplayTrace::View view, unsigned composeUs=0) {
@@ -127,6 +130,7 @@ namespace banana
         bool reportedMissingTraceCrtc = false;
         void traceDuoDisplayComplete(unsigned lane, unsigned sec, unsigned usec, unsigned sequence);
         HomeFlipScheduler<Damage> homeFlip{false};
+        HomeFramePacer::Outcome homeOutcome=HomeFramePacer::Outcome::idle;
         bool submitted = false;
 		struct Buf { uint32_t handle = 0, fb = 0, pitch = 0; uint64_t size = 0; uint8_t* map = nullptr; };
 		struct Panel { uint32_t conn = 0, crtc = 0; std::string connName; uint8_t mode[68]; Buf buf[2]; int front = 0; Damage missed[2]; bool transformedValid[2] = {}; int setFails = 0; int width = 0, height = 0, rotation = 0; };

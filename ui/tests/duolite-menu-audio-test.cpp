@@ -232,6 +232,27 @@ int main(int argc, char** argv)
         delayClose=0;
         std::cout << "PASS actual close receipt gates game owner across injected 1500ms close\n";
     }
+    // A real route transition while the cold prime is executing used
+    // to lose the only request, pushing expensive setup to first input.
+    {
+        delayConfig=300;
+        const int cfgBefore=configs.load(), silentBefore=nSilent.load();
+        banana::Sound menu(dir.string(),true,false);
+        menu.prime();
+        await([&] { return configs==cfgBefore+1; });
+        route("hw:0,0");
+        await([&] { return configs==cfgBefore+2; });
+        await([&] { return nSilent>silentBefore; });
+        const int cueBefore=nSelect.load();
+        auto started=Time::now();
+        menu.play("select");
+        await([&] { return nSelect>cueBefore; });
+        assert(Time::now()-started<175ms && configs==cfgBefore+2);
+        menu.release();
+        assert(opens==closes);
+        std::cout << "PASS route change during cold prime retries once before first cue\n";
+    }
+    delayConfig=15;
     rnds::themeFiles.sounds["ready"]="off";
     {
         banana::Sound alternative(dir.string(), true, false);

@@ -49,6 +49,7 @@ namespace banana
 		const bool duoWarm, trace;
 		bool duoOwned = true; // Under m. Only prime() after an explicit handoff can reclaim it.
 		std::shared_ptr<const Clip> priming;
+		bool primingRetried = false; // one recovery for an actual route change during setup
 		std::chrono::steady_clock::time_point queuedAt;
 		std::shared_ptr<const Clip> lastDuoCue;
 		std::chrono::steady_clock::time_point lastDuoCueAt;

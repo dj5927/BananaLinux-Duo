@@ -179,6 +179,7 @@ namespace banana
 			if (it == clips.end()) it = clips.find("base:scroll");
 			if (it == clips.end() || it->second->pcm.empty()) return;
 			priming = it->second;
+			primingRetried = false;
 		}
 		cv.notify_all();
 #endif
@@ -486,6 +487,7 @@ namespace banana
 		for (;;)
 		{
 			std::shared_ptr<const Clip> next, warm;
+			bool warmRetried = false;
 			{
 				std::unique_lock<std::mutex> l(m);
 				if (!pcm) cv.wait(l, [this] { return stop || closeNow || queued || priming; });	// closed: nothing to do
@@ -522,6 +524,7 @@ namespace banana
 						duoQueuedBehindCue = false;
 					}
 					warm = std::move(priming);
+					warmRetried = primingRetried;
 				}
 				if (next) {
 					closeAfter = closeAfterQueued;
@@ -570,7 +573,7 @@ namespace banana
 						queued = std::move(next); queuedAt = firstRequest;
 						closeAfterQueued = closeAfter;
 					}
-					if (warm && !priming) priming = std::move(warm);
+					if (warm && !priming) { priming = std::move(warm); primingRetried = warmRetried; }
 					cv.wait_for(l, std::chrono::milliseconds(40), [this] { return stop || closeNow; });
 				}
 				else
@@ -645,7 +648,20 @@ namespace banana
 						std::lock_guard<std::mutex> l(m);
 						if (closeNow || stop) continue;
 					}
-					if (!openDev(*warm, "prime")) continue;
+					if (!openDev(*warm, "prime")) {
+                        // bananad may publish a different route while hw_params
+                        // blocks. Preserve one warm request (not stale audio)
+                        // under the same owner/neutral-route wait checks.
+                        if (!warmRetried && routeChanged()) {
+                            std::lock_guard<std::mutex> l(m);
+                            if (!stop && !closeNow && enabled && duoOwned && !queued && !priming) {
+                                priming = std::move(warm);
+                                primingRetried = true;
+                                if (trace) std::fprintf(stderr, "menu-audio prime-retry route-changed\n");
+                            }
+                        }
+                        continue;
+                    }
 				}
 				format = warm;
 				warmOnly = true;

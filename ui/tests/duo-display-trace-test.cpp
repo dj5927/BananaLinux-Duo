@@ -52,5 +52,14 @@ int main()
     assert(t.reports==11 && t.enabled && !t.lanes[0].stamp && t.scope==View::off);
     run(View::independentHome,1,90,90000000,130000,8);
     assert(t.reports==11); // reset cannot renew per-lane quotas
+    t.scope=View::independentHome; t.composeUs=3200;
+    t.submit(0,4300,800,6500); // already queued: don't erase its identity
+    t.rearmInteraction();
+    assert(t.lanes[0].pending==View::independentHome && t.lanes[0].pendingWork.copyUs==4300);
+    assert(t.reportsByViewLane[static_cast<unsigned>(View::settings)][1]==1);
+    t.complete(0,100000000,1,report);
+    run(View::independentHome,0,29,100016667,16667,1);
+    // New interaction replenishes only independent-view budget.
+    assert(t.reports==12);
     std::puts("PASS sparse lower lane, top cannot consume lower budget, view separation, timing and sequence, idle and clock guards");
 }

@@ -41,6 +41,16 @@ namespace banana
 		unsigned reports = 0;
 
 		void reset() { scope = View::off; composeUs = 0; lanes = {}; }
+        // Re-arm only independent Home/Library reports on a bounded user
+        // interaction. Preserve the in-flight submission's identity/work.
+        void rearmInteraction() {
+            if (!enabled) return;
+            for (auto view : {View::independentHome, View::independentLibrary})
+                reportsByViewLane[static_cast<unsigned>(view)]={};
+            for (auto& lane : lanes) {
+                lane.last=View::off; lane.stamp=0; lane.sequence=0; lane.sample={};
+            }
+        }
 		bool measuring() const { return enabled && scope != View::off; }
 		void submit(unsigned lane, unsigned copyUs=0, unsigned submitUs=0, unsigned damagePixels=0) {
 			if (!enabled || lane >= lanes.size()) return;

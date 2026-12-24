@@ -982,6 +982,8 @@ namespace banana
     bool Display::presentHome(const uint32_t* const screens[2], const Damage dmg[2], bool partial)
     {
         submitted=false;
+        using Outcome = HomeFramePacer::Outcome;
+        homeOutcome=Outcome::drain;
         if (!homeAvailable() || pending) return false;
         if (!homeActive) {
             if (!homeFlip.resetAfterModeset(true,{static_cast<unsigned>(p[0].front),static_cast<unsigned>(p[1].front)},
@@ -1014,7 +1016,12 @@ namespace banana
             homeDisabled=true;
             ++failedFlips;
             displayLog("independent Home submission refused; reverting only after queued flips drain");
-        }
+        } else if (submitted) homeOutcome=Outcome::queued;
+        else if (r==Flip::Result::busy) {
+            // A free dirty lane encountered EBUSY/EAGAIN; otherwise its
+            // staged damage is waiting for an already queued CRTC event.
+            homeOutcome=homeHasWork() ? Outcome::retry : Outcome::waiting;
+        } else homeOutcome=Outcome::idle;
         return submitted;
     }
 

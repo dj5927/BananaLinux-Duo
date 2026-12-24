@@ -3456,7 +3456,8 @@ int main(int argc, char** argv)
 	const bool duoMenuAudio = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
 	                                             "/proc/cmdline", false) == "duolite";
 	const bool duoUiPacing = duoMenuAudio;
-	disp.enableDuoDisplayTrace(duoUiPacing && envOr("BANANA_DUO_DISPLAY_TRACE","1") != "0");
+    const bool duoDisplayTrace=duoUiPacing && envOr("BANANA_DUO_DISPLAY_TRACE","1") != "0";
+	disp.enableDuoDisplayTrace(duoDisplayTrace);
 	const bool duoIndependent = duoUiPacing && envOr("BANANA_DUO_HOME_INDEPENDENT","1") != "0";
 	const bool duoPartialCopy = duoUiPacing && envOr("BANANA_DUO_HOME_PARTIAL_COPY","1") != "0";
 	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio);
@@ -3594,7 +3595,8 @@ int main(int argc, char** argv)
 	double dispRetryAt = 0;	// the panels after a game: opened again until they come back
 	bool shuttingDown = false;	// SIGTERM: rcK (a shutdown or a restart), so the shutdown animation plays
 	double gameEnded = -1e9;
-	double quietUntil = 0;	// no speculative frame before this (see present below)
+	double quietUntil = 0;	// paired/legacy: no speculative frame before this
+    HomeFramePacer homePacer;
 	bool wasIndependent = false, drawnDuoPartial = false, duoFreshPending = false;
 	unsigned drawnComposeUs = 0;
 	double duoQuitRequestedAt = -1, duoWakeSignalAt = -1;
@@ -3809,7 +3811,12 @@ int main(int argc, char** argv)
 			return;
 		}
 		if (ev.key == Key::OTHER) return;	// (L3, R3: the game panel's Companion buttons; nothing in the menu)
-		if (ev.type == InputEvent::PRESS || ev.type == InputEvent::TOUCH_DOWN) { boost.frame(nowMs()); fstat.press(ev.t); }	// what it starts drawn fast
+		if (ev.type == InputEvent::PRESS || ev.type == InputEvent::TOUCH_DOWN) { boost.frame(nowMs()); fstat.press(ev.t); }
+        if (duoDisplayTrace && duoIndependent && wasIndependent && !settingsView.isOpen() &&
+            (ev.type==InputEvent::TOUCH_DOWN ||
+             (ev.type==InputEvent::PRESS && (ev.key==Key::LEFT || ev.key==Key::RIGHT ||
+              ev.key==Key::UP || ev.key==Key::DOWN || ev.key==Key::L || ev.key==Key::R))) &&
+            homePacer.armTrace(nowMs())) disp.rearmDuoDisplayTrace();	// what it starts drawn fast
 		if (ev.type == InputEvent::PRESS || ev.type == InputEvent::TOUCH_DOWN)
 		{
 			double t = nowMs();
@@ -6143,9 +6150,14 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		const bool legacyReady = independent || disp.leaveHome(false);
 		if (wasIndependent != independent && legacyReady) {
 			drawn=false; dirty=true; want=true; // don't submit a previously composed other-view canvas
+            homePacer.reset();
 		}
 		wasIndependent = independent || (wasIndependent && !legacyReady);
-		if (want && disp.isOpen() && !drawn && (nowMs()>=quietUntil || (duoUiPacing && dirty)) &&
+        if (independent) homePacer.observe(disp.independentPendingMask());
+        const bool readyHome=independent && disp.homeHasWork();
+        const bool composeReady=independent ? homePacer.canCompose(dirty,readyHome,nowMs()) :
+            (nowMs()>=quietUntil || (duoUiPacing && dirty));
+		if (want && disp.isOpen() && !drawn && composeReady &&
 		    (independent ? disp.homeCanDraw() : legacyReady)) {
 			const auto startCompose = nowMs();
 			{
@@ -6161,13 +6173,15 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			}
 			const auto compose = nowMs()-startCompose;
 			fstat.draw(startCompose,compose);
+            if (independent) homePacer.composed();
 			drawnComposeUs=static_cast<unsigned>(compose*1000.);
 			dirty=false;
 			drawn=true;
 		}
-		const bool deferred = independent && disp.homeHasWork() && nowMs()>=quietUntil;
-		if (disp.isOpen() && (independent ? disp.homeCanDraw() && (drawn || deferred)
+        const bool deferred=independent && homePacer.readyDeferred(disp.homeHasWork(),dirty,nowMs());
+		if (disp.isOpen() && (independent ? disp.homeCanDraw() && homePacer.canPresent(nowMs()) && (drawn || deferred)
 		                     : drawn && legacyReady && !disp.flipPending())) {
+            if (deferred && !drawn) homePacer.deferred();
 			const auto presentAt=nowMs();
 			bool flipped;
 			if (duoFreshPending) {
@@ -6189,8 +6203,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             }
 			fstat.present(presentAt,nowMs()-presentAt,flipped);
 			drawn=false;
-			if (!flipped) quietUntil=presentAt+1000./60;
-			else boost.frame(presentAt);
+            if (independent)
+                homePacer.presented(disp.homePresentOutcome(),nowMs(),disp.independentPendingMask());
+            else if (!flipped) quietUntil=presentAt+1000./60;
+            if (flipped) boost.frame(presentAt);
 			continue;
 		}
 
@@ -6203,9 +6219,19 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			const int retryMs=std::max(1,(int)(dispRetryAt-nowMs()+.999));
 			if (timeout<0 || retryMs<timeout) timeout=retryMs;
 		}
-		else if ((independent && (want || drawn || disp.homeHasWork()) && disp.homeCanDraw()) ||
-		         (want && !drawn && !disp.flipPending()))
+        else if (independent) {
+            if ((want || drawn || disp.homeHasWork()) && disp.homeCanDraw())
+                timeout=homePacer.timeout(dirty,disp.homeHasWork(),nowMs());
+        }
+        else if (want && !drawn && !disp.flipPending())
 			timeout=std::max(1,(int)(quietUntil-nowMs()+.999));
+        HomeFramePacer::Trace pacing;
+        if (homePacer.finishTrace(nowMs(),pacing))
+            logf("duo-pacer interaction_ms=%.0f attempts=%u composed=%u deferred_ready=%u queued=%u pending_wait=%u busy_retry=%u idle=%u drain=%u completion_mask_changes=%u",
+                 nowMs()-pacing.from,pacing.attempts,pacing.composed,pacing.deferred,pacing.queued,pacing.waiting,
+                 pacing.retry,pacing.idle,pacing.drain,pacing.events);
+        const int traceWake=homePacer.traceTimeout(nowMs());
+        if (traceWake>=0 && (timeout<0 || traceWake<timeout)) timeout=traceWake;
 		boost.idle(nowMs());
 		if (!want && !drawn)
 		{

@@ -7,8 +7,10 @@ F=runpy.run_path(str(ROOT/'buildroot/board/duolite/gpu-sa-development/finalize-e
 class Scope(unittest.TestCase):
     def test_make_and_python_profile_match(self):
         mk=ROOT/'buildroot/package/libudev-zero/libudev-zero.mk'
-        text=mk.read_text();chunk=text.split('LIBUDEV_ZERO_SEVEN_OWNER_FLAGS = ',1)[1].split('ifeq',1)[0]
+        text=mk.read_text();chunk=text.split('LIBUDEV_ZERO_SEVEN_OWNER_FLAGS = ',1)[1].split('LIBUDEV_ZERO_SEVEN_OWNER_DENY = ',1)[0]
         self.assertEqual(set(re.findall(r'BR2_[A-Za-z0-9_]+',chunk)),F['REQUIRED'])
+        deny_chunk=text.split('LIBUDEV_ZERO_SEVEN_OWNER_DENY = ',1)[1].split('ifeq',1)[0]
+        self.assertEqual(set(re.findall(r'BR2_[A-Za-z0-9_]+',deny_chunk)),F['DENY'])
         flags=sorted(F['REQUIRED']); cfg='\n'.join(x+'=y' for x in flags)+'\n'
         self.assertTrue(F['selected'](cfg))
         self.assertFalse(F['selected'](cfg.replace('BR2_PACKAGE_EUDEV=y\n','')))
@@ -20,6 +22,9 @@ class Scope(unittest.TestCase):
         def run(v):return subprocess.check_output(['make','--no-print-directory','-f','-','all',*[x+'=y' for x in v]],input=script,text=True).strip()
         self.assertEqual(run(flags),'NO|YES')
         for x in flags:self.assertEqual(run([y for y in flags if y!=x]),'|YES')
+        for x in sorted(F['DENY']):
+            self.assertEqual(run(flags+[x]),'|YES')
+            with self.assertRaises(ValueError):F['selected'](cfg+x+'=y\n')
         self.assertEqual(run([]),'|YES')
     def test_exact_empty_tag_and_strict_rejections(self):
         good='Class: ELF64\nMachine: AArch64\nType: DYN\n0x0000000000000001 (NEEDED) Shared library: [libc.so.6]\n0x000000000000000e (SONAME) Library soname: [libfixture.so.1]\n'

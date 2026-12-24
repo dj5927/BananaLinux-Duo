@@ -51,7 +51,7 @@ jobs:
           set -Eeuo pipefail
           sudo apt-get update
           sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils util-linux nasm cmake
-      - name: Cold fetch, package-only license audit and offline ARM64 link
+      - name: Resolve exact source graph (no package download or build)
         shell: bash
         env:
           SA_ENGINE: ${{ inputs.engine }}
@@ -122,6 +122,38 @@ jobs:
             clean make -s "${make_args[@]}" "$pkg-show-recursive-depends" > "$work/closure.txt"
             clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
             clean python3 -B "$check" closure-witness "$SA_ENGINE" "$work"
+          else
+            clean python3 -B "$check" graph "$SA_ENGINE" "$work"
+          fi
+      - name: Cold fetch exact public source archives
+        shell: bash
+        env:
+          SA_ENGINE: ${{ inputs.engine }}
+          SA_INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-sa"
+          src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 ]]
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          check="$src/tools/duolite/public-sa-gate.py"
+          pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
+          clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
+          [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
+          clean python3 -B "$check" witness-graph "$SA_ENGINE" "$work"
+          if [[ "$SA_INTENT" == source-witness-only ]]; then
             mapfile -t pkgs < <(clean python3 -B "$check" source-packages "$SA_ENGINE" "$work")
             [[ ${#pkgs[@]} -gt 0 ]]
             for p in "${pkgs[@]}"; do clean make "${make_args[@]}" "$p-source"; done
@@ -132,6 +164,34 @@ jobs:
           clean python3 -B "$check" graph "$SA_ENGINE" "$work"
           clean make "${make_args[@]}" "$pkg-all-source"
           clean python3 -B "$check" witness-downloads "$SA_ENGINE" "$work"
+          clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
+      - name: Offline package legal-info witness (no compile)
+        if: success() && (inputs.intent != 'source-witness-only')
+        shell: bash
+        env:
+          SA_ENGINE: ${{ inputs.engine }}
+          SA_INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-sa"
+          src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 ]]
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          check="$src/tools/duolite/public-sa-gate.py"
+          pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
+          clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
           clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
           oldns=$(readlink /proc/self/ns/net)
           offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
@@ -146,9 +206,41 @@ jobs:
           clean python3 -B "$check" legal "$SA_ENGINE" "$work"
           clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
           clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
+      - name: Offline selected SA ARM64 compile and ELF link
+        if: success() && (inputs.intent == 'package-only')
+        shell: bash
+        env:
+          SA_ENGINE: ${{ inputs.engine }}
+          SA_INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-sa"
+          src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 ]]
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          check="$src/tools/duolite/public-sa-gate.py"
+          pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
+          [[ "$SA_INTENT" == package-only ]]
+          clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
+          clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
+          clean python3 -B "$check" legal "$SA_ENGINE" "$work"
+          oldns=$(readlink /proc/self/ns/net)
+          offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
           # Package build target only; no package install, rootfs, or all.
           if ! offline make -j2 "${make_args[@]}" "$pkg-build" > "$work/build.log" 2>&1; then
-            grep -Ei '(fatal error:|error:|CMake Error|Error [0-9]|No space|hash mismatch)' "$work/build.log" | tail -n 30 | sed "s#$work#<work>#g" || true
+            grep -Ei -B 3 -A 14 '(fatal error:|error:|CMake Error|Error [0-9]|No space|hash mismatch)' "$work/build.log" | tail -n 120 | sed "s#$work#<work>#g" || true
             exit 1
           fi
           clean python3 -B "$check" elf "$SA_ENGINE" "$work"

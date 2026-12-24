@@ -1,0 +1,164 @@
+name: SM7750 public kernel-only qualification
+on:
+  workflow_dispatch:
+    inputs:
+      intent:
+        description: Compile the exact public Linux/Armada kernel source only; no firmware, bootable image, OTA or binary artifact
+        required: true
+        type: choice
+        options: [public-kernel-compile-only]
+      source_head:
+        description: Exact separately reviewed public main commit (40 hex)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: sm7750-public-kernel-only
+  cancel-in-progress: false
+jobs:
+  kernel:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'dj5927/BananaLinux-Duo' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && inputs.intent == 'public-kernel-compile-only' && inputs.source_head == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Materialize only the reviewed kernel text helpers
+        shell: bash
+        env:
+          REVIEWED_HEAD: ${{ inputs.source_head }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$REVIEWED_HEAD" =~ ^[0-9a-f]{40}$ && "$REVIEWED_HEAD" == "$GITHUB_SHA" ]]
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" && $(id -u) != 0 ]]
+          root="$RUNNER_TEMP/sm7750-public-kernel"
+          [[ ! -e "$root" && ! -L "$root" ]]
+          mkdir -m700 "$root" "$root/helpers" "$root/home" "$root/tmp" "$root/cache" "$root/tools"
+          prefix=tools/retroid-sm7750/public-kernel
+          # Only these three exact UTF-8 text helpers are executed or consumed.
+          # Never materialize or build the rest of the checkout.
+          for f in kernel-source.py kernel-source.lock.json kernel-image-receipt.py; do
+            git show "$GITHUB_SHA:$prefix/$f" > "$root/helpers/$f"
+          done
+          (cd "$root/helpers"; sha256sum -c - <<'EOF'
+          45171088661219f5a8053ca039fef0020d236ce3a78ef700bc1ba8d5a4e0bdb5  kernel-source.py
+          74660af64f42ec59d53e55b7a1aa5560007ee21dad5337bd5586a4fd714a1332  kernel-source.lock.json
+          7a254b26dc2cd32dc4b83bc86840ae86dd1c718bc4594c16fe3d95c1a7360776  kernel-image-receipt.py
+          EOF
+          )
+          env -i PATH=/usr/bin:/bin HOME="$root/home" LC_ALL=C.UTF-8 python3 -B - "$root/helpers/kernel-source.lock.json" <<'PY'
+          import json,re,sys
+          d=json.load(open(sys.argv[1]));a=d['armada'];l=d['linux']
+          assert l=={'version':'7.2.6','url':'https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.6.tar.xz','sha256':'039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606'}
+          assert a['repository']=='armada-os/armada' and a['commit']=='ace4239ce689e4dc24eea1dca7f45684eb9e9702' and a['series_count']==373 and len(a['files'])==378
+          for path,(oid,size) in a['files'].items():
+              assert re.fullmatch(r'BASE\.env|config/armada-kernel\.config\.overrides|patches/(?:series|[A-Za-z0-9_.+-]+\.patch)|dts/sm7750-retroidpocket-duo(?:-lite-plus)?\.dts',path)
+              assert re.fullmatch(r'[0-9a-f]{40}',oid) and type(size) is int and 0<size<=8*1024**2
+          assert d['dtbs']==['qcom/sm7750-retroidpocket-duo-lite-plus.dtb','qcom/sm7750-retroidpocket-duo.dtb']
+          print("Exact kernel-only source lock: 378 text objects, 373 patches; no firmware subtree")
+          PY
+      - name: Standard Ubuntu native build dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential bc bison flex m4 pkg-config libelf-dev libssl-dev zlib1g-dev libbpf1 libdw1t64 libelf1t64 zlib1g curl xz-utils patch perl python3 binutils util-linux
+      - name: Fetch exact public code and toolchain only, then compile offline
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          root="$RUNNER_TEMP/sm7750-public-kernel"
+          h="$root/helpers"
+          # Fail rather than upgrade this job to a larger/paid runner or prune other work.
+          (( $(df -Pk "$root" | awk 'NR==2{print $4}') >= 30*1024*1024 ))
+          clean_env=(PATH="$root/tools/pahole/bin:/usr/bin:/bin" HOME="$root/home" TMPDIR="$root/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https
+            KBUILD_BUILD_USER=bananaos KBUILD_BUILD_HOST=source-qa KBUILD_BUILD_VERSION=1 KBUILD_BUILD_TIMESTAMP="2026-12-23 00:00:00 UTC" SOURCE_DATE_EPOCH=1797984000)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          # Exact public Bootlin cross-toolchain and Ubuntu pahole package.
+          tc=aarch64--glibc--stable-2025.08-1.tar.xz
+          clean curl --proto =https --proto-redir =https --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 300 \
+            "https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/tarballs/$tc" -o "$root/tools/$tc"
+          printf '%s  %s\n' dfb47eee874eef9e8a7fc042eee4e0a183f444b6bcde6a82fef8f009918389c9 "$root/tools/$tc" | sha256sum -c -
+          clean tar --no-same-owner --no-same-permissions -xJf "$root/tools/$tc" -C "$root/tools"
+          cross="$root/tools/aarch64--glibc--stable-2025.08-1/bin/aarch64-linux-"
+          [[ $(clean "${cross}gcc" -dumpfullversion) == 14.3.0 && $(clean "${cross}gcc" -dumpmachine) == aarch64-buildroot-linux-gnu ]]
+          clean "${cross}ld" --version | sed -n '1p'
+          pkg=pahole_1.25-0ubuntu3_amd64.deb
+          clean curl --proto =https --proto-redir =https --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 120 \
+            "https://archive.ubuntu.com/ubuntu/pool/universe/d/dwarves/$pkg" -o "$root/tools/$pkg"
+          printf '%s  %s\n' c352a439c4c792397d36c26545d954940370a1147cd91d5a251fff82413a8b70 "$root/tools/$pkg" | sha256sum -c -
+          [[ $(stat -c %s "$root/tools/$pkg") == 276778 ]]
+          mkdir -m700 "$root/tools/pahole"
+          clean dpkg-deb -x "$root/tools/$pkg" "$root/tools/pahole/extracted"
+          mkdir -m700 "$root/tools/pahole/bin"
+          printf '#!/bin/sh\nexec env LD_LIBRARY_PATH="%s" "%s" "$@"\n' \
+            "$root/tools/pahole/extracted/usr/lib/x86_64-linux-gnu" "$root/tools/pahole/extracted/usr/bin/pahole" > "$root/tools/pahole/bin/pahole"
+          chmod 0700 "$root/tools/pahole/bin/pahole"
+          [[ $(clean pahole --version) == v1.25 ]]
+          clean pkg-config --exists libelf openssl zlib
+          # Copyright/license notice only from exact donor revision, not donor firmware or image.
+          clean curl --proto =https --proto-redir =https --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 90 \
+            https://raw.githubusercontent.com/armada-os/armada/ace4239ce689e4dc24eea1dca7f45684eb9e9702/LICENSE.md -o "$root/Armada-LICENSE.md"
+          printf '%s  %s\n' 334de5b799cb2aefec9d9da13bb8ceeb17fde1729d6d747db77f4b481b0e34b3 "$root/Armada-LICENSE.md" | sha256sum -c -
+          clean python3 -B "$h/kernel-source.py" fetch "$root/cache" --jobs 4
+          # Source prepare and Kbuild cannot access network. No secret/env passthrough.
+          oldns=$(readlink /proc/self/ns/net)
+          offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
+          offline python3 -B "$h/kernel-source.py" prepare "$root/cache" "$root/linux"
+          [[ -f "$root/linux/COPYING" && -d "$root/linux/LICENSES" ]]
+          (( $(df -Pk "$root" | awk 'NR==2{print $4}') >= 24*1024*1024 ))
+          offline python3 -B "$h/kernel-source.py" dtbs "$root/linux" "$root/kbuild" --cross-compile "$cross" --jobs 3
+          grep -Fx 'CONFIG_EXTRA_FIRMWARE=""' "$root/kbuild/.config"
+          grep -Fx 'CONFIG_DEBUG_INFO_BTF=y' "$root/kbuild/.config"
+          # Bounded watchdog protects disk while running offline Kbuild. It stops only
+          # the specific new process group launched for this qualification.
+          cat > "$root/watch.py" <<'PY'
+          import os,pathlib,shutil,signal,subprocess,sys,time
+          root=pathlib.Path(sys.argv[1]);cmd=sys.argv[2:]
+          log=root/'image-modules.log';status=root/'image-modules.exit'
+          assert not log.exists() and not status.exists() and shutil.disk_usage(root).free>=8*(1<<30)
+          with log.open('xb') as f:
+              p=subprocess.Popen(cmd,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
+              while p.poll() is None:
+                  if shutil.disk_usage(root).free<8*(1<<30):
+                      os.killpg(p.pid,signal.SIGTERM)
+                      try:p.wait(timeout=30)
+                      except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+                      break
+                  time.sleep(15)
+              rc=p.returncode if p.returncode is not None else p.wait()
+              if rc==0 and shutil.disk_usage(root).free<8*(1<<30):rc=125
+              if rc<0:rc=128-rc
+              f.write(('\nFINISH kernel-only status=%d\n'%rc).encode())
+          status.write_text(str(rc)+'\n')
+          sys.exit(rc)
+          PY
+          if ! offline python3 -B "$root/watch.py" "$root" make -C "$root/linux" O="$root/kbuild" ARCH=arm64 CROSS_COMPILE="$cross" -j3 Image modules; then
+            tail -100 "$root/image-modules.log"
+            exit 1
+          fi
+          clean "${cross}readelf" -SW "$root/kbuild/vmlinux" > "$root/sections.txt"
+          grep -E '[[:space:]]\.BTF[[:space:]]' "$root/sections.txt"
+          grep -E '[[:space:]]\.BTF_ids[[:space:]]' "$root/sections.txt"
+          grep -Fx '0' "$root/image-modules.exit"
+          clean python3 -B "$h/kernel-image-receipt.py" "$root/kbuild" "$root/linux" "$root/image-modules.log" "$root/image-modules.exit" > "$root/receipt.json"
+          clean python3 -B - "$root/receipt.json" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1]);assert p.stat().st_size<65536
+          r=json.loads(p.read_text());assert r['module_count']==1619 and r['machine']=='AArch64' and r['release']=='7.2.6'
+          print(json.dumps(r,indent=2,sort_keys=True))
+          print("Kernel-only compile qualification; no firmware, image, owner input, binary artifact, boot or release.")
+          PY
+          # No upload-artifact, cache, release/OTA action, installer or SD builder.

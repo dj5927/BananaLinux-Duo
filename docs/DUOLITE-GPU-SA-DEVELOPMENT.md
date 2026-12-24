@@ -64,6 +64,25 @@ ICD/driver identity. Any RPATH/RUNPATH or host/build provider is
 refused. No raw binaries or images uploaded. Receipt evidence is not
 runtime/device proof.
 
+### Owner-local reproducibility of the exact legal receipt
+
+Buildroot's target `manifest.csv` records five repository-local or
+locally generated source origins as absolute host workspace strings.
+The reviewed public receipt fixed them at its real runner path. A
+separate owner-local cold run can resolve the same 213 packages, 182
+exact archives and all identical notice bytes yet differ only in those
+five absolute path cells. `gpu-sa-seven-gate.py` now checks each of
+the five named packages' exact actual origin against the actual
+canonical workspace, URI scheme and expected directory suffix, then
+maps only that column to the reviewed public receipt's path. The
+actual source directory must resolve to the expected directory, each
+of the five rows must occur exactly once, and the actual observed
+rows are still logged. Host-manifest rows, all other target cells,
+archive/transport/notice evidence, warning/error sets and the original
+reviewed legal receipt SHA remain exact. No prefix-wide replacement,
+unknown local origin, source/notice substitution, cached public compile,
+lock waiver or runtime/redistribution approval is implied.
+
 ## Storage and model policy
 
 Provision ROM folders psp and ps2 under the data root only with the

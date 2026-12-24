@@ -50,7 +50,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils util-linux nasm
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils util-linux nasm cmake
       - name: Cold fetch, package-only license audit and offline ARM64 link
         shell: bash
         env:
@@ -84,6 +84,15 @@ jobs:
           clean python3 -B "$check" configure "$SA_ENGINE" "$work"
           clean make -s "${make_args[@]}" olddefconfig
           clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
+          # Buildroot selects host-cmake if its exact resolved minimum is
+          # unavailable on the clean PATH. Make this host prerequisite
+          # explicit and fail closed before graph admission if unsuitable.
+          cmake_min=$(sed -n 's/^BR2_HOST_CMAKE_AT_LEAST="\([^"]*\)"$/\1/p' "$out/.config")
+          [[ "$cmake_min" =~ ^[0-9]+\.[0-9]+$ ]]
+          cmake_host=$(clean "$br/support/dependencies/check-host-cmake.sh" "$cmake_min" cmake)
+          [[ "$cmake_host" == /usr/bin/cmake ]]
+          echo "Buildroot minimum host CMake: $cmake_min"
+          clean "$cmake_host" --version
           pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
           if [[ "$SA_INTENT" == source-witness-only ]]; then
             mapfile -t pkgs < <(clean python3 -B "$check" source-packages "$SA_ENGINE" "$work")

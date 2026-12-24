@@ -4,6 +4,8 @@
 import csv
 import hashlib
 import json
+import os
+from urllib.parse import urlsplit
 from pathlib import Path
 import re
 import runpy
@@ -14,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 BASE = '679b9ead7620bbf193620d1ebf56f53c1764d37a'
 QT_DIR = 'tools/duolite/qt6121-common-sdk'
 WORKFLOW = '.github/workflows/duolite-public-qt.yml'
-WORKFLOW_SHA = '53cc18429c059779c91040de4f3d8e7005290dcc72ba049cd6765bdddcaa4422'
+WORKFLOW_SHA = '2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff'
 LOCK = QT_DIR + '/public-graph-lock.json'
 COMPILE_LOCK = QT_DIR + '/public-compile-lock.json'
 COMPILE_SCOPE = 'isolated SDK compile/link only; no binary distribution, firmware or device activation'
@@ -116,8 +118,110 @@ def admit(repo,commit,work):
     (work/'package-targets.txt').write_text('\n'.join(sorted(result['graph']))+'\n')
     print('QT_SOURCE_PLAN_ONLY',result['graph_sha256'])
 
+
+# Official HTTPS transport equivalents, independently downloaded and checked
+# byte-for-byte before approval. This does not change package recipes,
+# declared source origins, versions, hashes, or legal manifest content.
+HTTPS_TRANSPORTS = {
+    'cairo/cairo-1.18.4.tar.xz': ('http+http://cairographics.org/releases', 'https://cairographics.org/releases/cairo-1.18.4.tar.xz', 32578804, '445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb', ('cairographics.org',)),
+    'libevdev/libevdev-1.13.5.tar.xz': ('http+http://www.freedesktop.org/software/libevdev', 'https://www.freedesktop.org/software/libevdev/libevdev-1.13.5.tar.xz', 471668, '89918ae7b7c13936e6482604a77a2bfbbb74544c5d039fde01c3fa1bdf639987', ('www.freedesktop.org',)),
+    'libpthread-stubs/libpthread-stubs-0.5.tar.xz': ('http+http://xcb.freedesktop.org/dist', 'https://xcb.freedesktop.org/dist/libpthread-stubs-0.5.tar.xz', 56980, '59da566decceba7c2a7970a4a03b48d9905f1262ff94410a649224e33d2442bc', ('xcb.freedesktop.org', 'xorg.freedesktop.org', 'www.x.org')),
+    'libyaml/yaml-0.2.5.tar.gz': ('http+http://pyyaml.org/download/libyaml', 'https://pyyaml.org/download/libyaml/yaml-0.2.5.tar.gz', 609454, 'c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4', ('pyyaml.org',)),
+    'xlib_libxshmfence/libxshmfence-1.3.3.tar.xz': ('http+http://xorg.freedesktop.org/releases/individual/lib', 'https://xorg.freedesktop.org/releases/individual/lib/libxshmfence-1.3.3.tar.xz', 264860, 'd4a4df096aba96fea02c029ee3a44e11a47eb7f7213c1a729be83e85ec3fde10', ('xorg.freedesktop.org', 'www.x.org')),
+}
+def transport_plan(result):
+    historical={}
+    for v in result['graph'].values():
+        for e in v['downloads']:
+            if any(u.startswith('http+http://') or u.startswith('http://') for u in e['uris']):
+                key=v['dl_dir']+'/'+e['source']
+                need(len(e['uris'])==1 and key in HTTPS_TRANSPORTS,'unreviewed historical HTTP source')
+                row=(e['uris'][0],e['sha256'])
+                need(key not in historical or historical[key]==row,'conflicting historical HTTP source')
+                historical[key]=row
+    need(historical=={k:(v[0],v[3]) for k,v in HTTPS_TRANSPORTS.items()},
+         'historical HTTP graph differs from explicitly reviewed HTTPS transports')
+    need(all(result['archives'].get(k)==v[3] for k,v in HTTPS_TRANSPORTS.items()),
+         'transport archive not in reviewed source lock')
+    return HTTPS_TRANSPORTS
+
+def official_final_url(key,url,hosts):
+    u=urlsplit(url)
+    need(u.scheme=='https' and u.hostname in hosts and not (u.username or u.password or u.query or u.fragment)
+         and u.path.rsplit('/',1)[-1]==key.rsplit('/',1)[-1],
+         'HTTPS source redirected outside reviewed official origin/archive')
+
+def seed_https(repo,commit,work):
+    result=admitted(repo,commit,work)
+    plan=transport_plan(result)
+    dl=(work/'dl').resolve(strict=True)
+    need(dl==work/'dl' and not any(dl.iterdir()),'HTTPS seed requires exact cold download directory')
+    rows=[]
+    for key,(declared,url,size,sha,hosts) in sorted(plan.items()):
+        need(g['path_ok'](key) and key.count('/')==1,'bad reviewed HTTPS archive path')
+        target=dl/key;target.parent.mkdir(mode=0o700)
+        part=target.parent/'.verified-https.part'
+        need(not target.exists() and not part.exists(),'HTTPS transport destination not empty')
+        # Follow each redirect ourselves so even an intermediate hop cannot
+        # leave the exact approved official HTTPS host/archive set.
+        chain=[];current=url
+        for _ in range(4):
+            official_final_url(key,current,hosts)
+            need(current not in chain,'HTTPS source redirect loop')
+            chain.append(current)
+            raw=subprocess.run(['curl','--fail','--silent','--show-error',
+                '--proto','=https','--proto-redir','=https','--connect-timeout','10',
+                '--max-time','120','--max-filesize',str(size),'--retry','2',
+                '--output',str(part),'--write-out','%{http_code}\n%{url_effective}\n%{size_download}\n%{redirect_url}\n',current],
+                check=True,text=True,stdout=subprocess.PIPE,timeout=380).stdout
+            fields=raw.split('\n')
+            need(len(fields)==5 and fields[-1]=='' and fields[1]==current,
+                 'HTTPS source returned unexpected transport metadata')
+            status,effective,received,redirect=fields[:4]
+            if status=='200':
+                need(not redirect and int(received)==size,'HTTPS source returned unexpected size or redirect')
+                break
+            need(status in ('301','302','303','307','308') and redirect,'HTTPS source returned unexpected status')
+            official_final_url(key,redirect,hosts)
+            current=redirect
+        else:
+            raise ValueError('HTTPS source exceeded reviewed redirect limit')
+        f=g['safe_file'](target.parent,part.name)
+        need(f.stat().st_size==size and g['file_digest'](f)==sha,'HTTPS archive hash/size mismatch '+key)
+        # Publish only verified bytes into Buildroot's normal download path;
+        # the named *-source target will still check the recipe hash.
+        os.link(f,target)
+        f.unlink()
+        rows.append({'key':key,'declared_uri':declared,'https_url':url,'effective_url':effective,'redirect_chain':chain,
+                     'sha256':sha,'bytes':size,'http_status':200})
+        print('QT_HTTPS_SOURCE_TRANSPORT',key,sha,size)
+    receipt(work,'https-source-transport.json',{'scope':'official HTTPS transport only; no source graph or rights change',
+             'graph_sha256':result['graph_sha256'],'transports':rows})
+
+def verify_https_transport(result,work):
+    plan=transport_plan(result)
+    audit=json.loads(g['safe_file'](work,'receipt/https-source-transport.json').read_text())
+    rows=audit['transports']
+    need(audit['scope']=='official HTTPS transport only; no source graph or rights change' and
+         audit['graph_sha256']==result['graph_sha256'] and len(rows)==len(plan) and
+         len({r['key'] for r in rows})==len(plan),'HTTPS transport audit missing or changed')
+    for row in rows:
+        key=row['key'];need(key in plan,'unexpected HTTPS transport receipt key')
+        declared,url,size,sha,hosts=plan[key]
+        effective=row['effective_url'];official_final_url(key,effective,hosts)
+        chain=row['redirect_chain']
+        need(isinstance(chain,list) and 1<=len(chain)<=4 and chain[0]==url and chain[-1]==effective and
+             len(chain)==len(set(chain)),'HTTPS source redirect audit mismatch')
+        for hop in chain:official_final_url(key,hop,hosts)
+        expected={'key':key,'declared_uri':declared,'https_url':url,'effective_url':effective,'redirect_chain':chain,
+                  'sha256':sha,'bytes':size,'http_status':200}
+        need(row==expected,'HTTPS transport audit differs from approved bytes')
+        f=g['safe_file'](work/'dl',key)
+        need(f.stat().st_size==size and g['file_digest'](f)==sha,'HTTPS transported archive changed')
+
 def archives(repo,commit,work):
     result=admitted(repo,commit,work)
+    verify_https_transport(result,work)
     hashes=[]
     for name,h in sorted(result['archives'].items()):
         p=g['safe_file'](work/'dl',name)
@@ -205,6 +309,7 @@ def legal(repo,commit,work,rc):
 
 def compile_admit(repo,commit,work):
     result=admitted(repo,commit,work)
+    verify_https_transport(result,work)
     ident=result['identity']
     legal=json.loads(g['safe_file'](work,'receipt/legal.json').read_text())
     source=json.loads(g['safe_file'](work,'receipt/qt-source-licenses.json').read_text())
@@ -244,6 +349,7 @@ if __name__=='__main__':
         if op=='stage':receipt(work,'identity.json',identity(source,commit))
         elif op=='metadata':metadata(source,commit,work)
         elif op=='admit':admit(source,commit,work)
+        elif op=='seed-https':seed_https(source,commit,work)
         elif op=='archives':archives(source,commit,work)
         elif op=='legal' and len(extra)==1:legal(source,commit,work,int(extra[0]))
         elif op=='compile-admit' and not extra:compile_admit(source,commit,work)

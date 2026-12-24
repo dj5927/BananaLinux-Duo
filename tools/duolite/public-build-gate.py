@@ -8,7 +8,7 @@ LOCK='tools/duolite/public-build-lock.json'
 WORKFLOW='.github/workflows/duolite-public-rootfs.yml'
 SA_WORKFLOW='.github/workflows/duolite-public-sa.yml'
 QT_WORKFLOW='.github/workflows/duolite-public-qt.yml'
-QT_WORKFLOW_SHA='53cc18429c059779c91040de4f3d8e7005290dcc72ba049cd6765bdddcaa4422'
+QT_WORKFLOW_SHA='2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff'
 WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW))
 KAIRO_PACKAGE='libretro-kairo98'
 KAIRO_ARCHIVE='kairo98-banana-native-1.6.3-1.tar.gz'
@@ -18,6 +18,10 @@ OZONE_PACKAGE='retroarch'
 OZONE_ARCHIVE='retroarch-ozone-selected-d9f969054dc7fbb6fa89519036d2b971e0855b51.tar.gz'
 OZONE_DIRECTORY='system/retroarch-assets'
 OZONE_SHA256='92bfe0a748130ac5f0e49306131acaf4ba55311c17d030ae1440e02b35613b5e'
+GLSL_PACKAGE='retroarch-glsl-shaders'
+GLSL_ARCHIVE='retroarch-glsl-selected-ce9a41242e27f41e16bc35c28943466cee3e8ff8.tar.gz'
+GLSL_DIRECTORY='system/retroarch-shaders'
+GLSL_SHA256='a9131611ccdd4897a7100140749ee6cf1eff6a9685f0de3005a7adf4f32d6616'
 RIGHTS='docs/DUOLITE-PUBLIC-SOURCE-RIGHTS.json'
 BUILDROOT='679b9ead7620bbf193620d1ebf56f53c1764d37a'
 SCOPE='public-source-and-owner-clean-rootfs-build-only'
@@ -171,10 +175,11 @@ def origin(u):
     else:need(addr.is_global,'non-public IP origin')
 def repo_file_download(k,name,sub,urls,v,br,src):
     # The only local archive grants are exact reviewed source subsets.
-    # Kairo uses SITE_METHOD=file; Ozone uses the explicit file+file:// extra-download backend (cp, never wget).
+    # Kairo and GLSL selected shader subset use SITE_METHOD=file; Ozone uses explicit file+file:// (cp, never wget).
     known={
         KAIRO_PACKAGE:(KAIRO_ARCHIVE,KAIRO_DIRECTORY,KAIRO_SHA256,'file+'),
         OZONE_PACKAGE:(OZONE_ARCHIVE,OZONE_DIRECTORY,OZONE_SHA256,'file+file://'),
+        GLSL_PACKAGE:(GLSL_ARCHIVE,GLSL_DIRECTORY,GLSL_SHA256,'file+'),
     }
     need(k in known and sub==k and len(urls)==1,'unexpected repository file archive identity')
     basename,directory,expected_hash,prefix=known[k]

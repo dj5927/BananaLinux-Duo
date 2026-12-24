@@ -79,6 +79,8 @@ jobs:
           # The first metadata witness must be reviewed and an exact public
           # graph lock committed in a separate reviewed change before any fetch.
           clean python3 -B "$qt/public-witness.py" admit "$src" "$GITHUB_SHA" "$work"
+          # Only previously reviewed identical-byte official HTTPS transports.
+          clean python3 -B "$qt/public-witness.py" seed-https "$src" "$GITHUB_SHA" "$work"
           mapfile -t pkgs < "$work/package-targets.txt"
           [[ ${#pkgs[@]} -gt 0 ]]
           # Resolve this reviewed set once; no default/all targets and no parallel source races.

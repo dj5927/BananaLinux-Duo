@@ -4,28 +4,48 @@
 #
 ################################################################################
 
-# libretro's GLSL shaders and presets (the kind RetroArch's "gl" driver runs), in the image so Shaders > Load Preset
-# isn't empty (RetroArch's video_shader_dir points here)
-RETROARCH_GLSL_SHADERS_VERSION = ce9a41242e27f41e16bc35c28943466cee3e8ff8
-RETROARCH_GLSL_SHADERS_SITE = $(call github,libretro,glsl-shaders,$(RETROARCH_GLSL_SHADERS_VERSION))
-RETROARCH_GLSL_SHADERS_LICENSE = various (per shader, mostly GPL-2.0+/public domain)
+# Selected, individually licensed standalone shaders, with new local presets.
+# Never fetch or install the full upstream shader/media collection.
+RETROARCH_GLSL_SHADERS_VERSION = ce9a41242e27f41e16bc35c28943466cee3e8ff8-banana-selected1
+RETROARCH_GLSL_SHADERS_SITE = $(BR2_EXTERNAL_BANANA_PATH)/../system/retroarch-shaders
+RETROARCH_GLSL_SHADERS_SITE_METHOD = file
+RETROARCH_GLSL_SHADERS_SOURCE = retroarch-glsl-selected-ce9a41242e27f41e16bc35c28943466cee3e8ff8.tar.gz
+RETROARCH_GLSL_SHADERS_LICENSE = GPL-2.0+, MIT, public domain (selected GLSL sources and local presets)
+RETROARCH_GLSL_SHADERS_LICENSE_FILES = COPYING.GPL-2.0 \
+	LICENSE.PRESETS \
+	NOTICE.md \
+	selected-source-manifest.json \
+	crt/shaders/hyllian/crt-hyllian-fast.glsl \
+	crt/shaders/torridgristle/ScanlineSimple.glsl \
+	crt/shaders/zfast_crt.glsl \
+	crt/shaders/zfast_crt_nogeo_svideo.glsl \
+	handheld/shaders/color/gba-color.glsl \
+	handheld/shaders/color/gbc-color.glsl \
+	handheld/shaders/color/nds-color.glsl \
+	handheld/shaders/lcd3x.glsl \
+	handheld/shaders/sameboy-lcd.glsl \
+	handheld/shaders/zfast_lcd.glsl \
+	interpolation/shaders/sharp-bilinear-simple.glsl \
+	scalehq/shaders/2xScaleHQ.glsl \
+	scalehq/shaders/4xScaleHQ.glsl \
+	scanlines/shaders/res-independent-scanlines.glsl \
+	sharpen/shaders/fast-sharpen.glsl
 
 define RETROARCH_GLSL_SHADERS_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/share/libretro/shaders/glsl
-	cd $(@D) && cp -a $$(ls -A | grep -vxE 'Makefile|\.git.*|configure|README.*') $(TARGET_DIR)/usr/share/libretro/shaders/glsl/
+	cp -a $(@D)/crt $(@D)/handheld $(@D)/scalehq $(@D)/scanlines \
+		$(@D)/sharpen $(@D)/interpolation $(TARGET_DIR)/usr/share/libretro/shaders/glsl/
+	cp -a $(@D)/COPYING.GPL-2.0 $(@D)/LICENSE.PRESETS $(@D)/NOTICE.md \
+		$(@D)/selected-source-manifest.json $(TARGET_DIR)/usr/share/libretro/shaders/glsl/
 	$(RETROARCH_GLSL_SHADERS_VERTEX_HIGHP)
 endef
 
-# The vertex stage's uniforms at highp. Most of these shaders declare their shared uniforms (OutputSize, TextureSize...)
-# mediump in the vertex stage but highp in the fragment stage where the GPU has it; Panfrost lowers the vertex ones to
-# 16 bits, the two stages' declarations no longer match, and the link fails ("uniform `OutputSize' declared as type
-# `vec2' and type `f16vec2'"): RetroArch falls back to its stock shader (zfast_crt_nogeo_svideo, #71). A vertex
-# shader always has highp in GLES, and costs nothing at a few vertices a frame; the fragment stage is left as it is.
+# Keep shared uniforms and macros at identical precision in both GLES stages.
+# The old vertex-only highp rewrite broke six selected shaders, including
+# zfast-lcd and sharp-bilinear. Adreno supports highp; the target copy only is
+# normalized, preserving exact upstream source archive and license headers.
 define RETROARCH_GLSL_SHADERS_VERTEX_HIGHP
-	find $(TARGET_DIR)/usr/share/libretro/shaders/glsl -name '*.glsl' -exec sh -c 'awk '\''BEGIN { v = 0 } \
-		/defined\(VERTEX\)/ { v = 1 } /defined\(FRAGMENT\)/ { v = 0 } \
-		{ if (v && $$0 ~ /#define COMPAT_PRECISION mediump/) sub(/mediump/, "highp"); print }'\'' "$$1" > "$$1.new" && \
-		mv "$$1.new" "$$1"' _ {} \;
+	find $(TARGET_DIR)/usr/share/libretro/shaders/glsl -name '*.glsl' -exec sed -i 's/#define COMPAT_PRECISION mediump/#define COMPAT_PRECISION highp/g' {} +
 endef
 
 $(eval $(generic-package))

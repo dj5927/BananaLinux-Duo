@@ -12,6 +12,18 @@ PRIVATE=('BR2_PACKAGE_BANANA_GBADS_PRIVATE_CANDIDATE_INSTALL','BR2_PACKAGE_BANAN
 FLAGS=P['FLAGS']+P['FIVE']+PRIVATE
 GPU_NEW={'banana-armsx2','banana-armsx2-shaderc','banana-ppsspp-sa202','banana-sdl3','banana-sdl3-ttf','ffmpeg','fontconfig','libpcap','libudev-zero','libzip','lz4','webp'}
 NO_RUNTIME={'runtime_admitted':False,'redistribution_admitted':False,'bootable_image':False,'ota_admitted':False,'full_card_drm_admitted':False,'assets_bundled':False,'lsfg_dll_bundled':False}
+# The first reviewed legal receipt contains five Buildroot-generated local
+# origin strings with the actual public runner's absolute work directory.
+# These five path cells alone are host-dependent; all remaining cells, source
+# archives, graph, notices and warnings retain their reviewed exact identity.
+LEGAL_MANIFEST_REFERENCE_WORK=Path('/home/runner/work/_temp/duolite-public-seven-sa')
+LEGAL_MANIFEST_LOCAL_ORIGINS={
+    'banana-armsx2':('file://','armsx2-source-cache','armsx2-source-cache'),
+    'banana-ui':('','source/buildroot/../ui','source/ui'),
+    'bananad':('','source/buildroot/../system/bananad','source/system/bananad'),
+    'libretro-kairo98':('','source/buildroot/../system/kairo98','source/system/kairo98'),
+    'retroarch-glsl-shaders':('','source/buildroot/../system/retroarch-shaders','source/system/retroarch-shaders'),
+}
 def obj(w,n):return json.loads(safe(w,n).read_text())
 def put(w,n,x):
     with (w/n).open('xb') as f:f.write(canon(x))
@@ -106,6 +118,30 @@ def installed_notice_map(w,graph,actual):
         for n in graph[pkg]['license_files']:
             out['usr/share/licenses/duo-native-candidates/'+dest+'/'+n]=actual['licenses/'+pkg+'-'+graph[pkg]['version']+'/'+n]
     return out
+def legal_manifest_rows(w,name,rows):
+    """Canonicalize exactly the five previously reviewed local origin cells.
+
+    The real observed rows are still logged. Never replace a generic path
+    prefix, resolve a foreign workspace or normalize dependency/license data.
+    The exact source, ARMS cache and archive closures are checked separately by
+    downloads()/plan_checked() before this legal receipt is constructed.
+    """
+    need(name in ('manifest.csv','host-manifest.csv'),'unexpected legal manifest')
+    if name=='host-manifest.csv':return rows
+    w=Path(w);need(w.is_absolute() and w.resolve(strict=True)==w,'noncanonical actual legal workspace')
+    checked=[];seen=set()
+    for original in rows:
+        need(type(original) is list and original and all(type(x)is str for x in original),'bad actual manifest row')
+        row=list(original);package=row[0]
+        if package in LEGAL_MANIFEST_LOCAL_ORIGINS:
+            scheme,suffix,resolved=LEGAL_MANIFEST_LOCAL_ORIGINS[package];actual=w/suffix
+            need(package not in seen and len(row)==7 and row[5]==scheme+str(actual) and
+                 actual.is_dir() and actual.resolve(strict=True)==w/resolved,
+                 'actual reviewed local manifest origin differs: '+package)
+            row[5]=scheme+str(LEGAL_MANIFEST_REFERENCE_WORK/suffix);seen.add(package)
+        checked.append(row)
+    need(seen==set(LEGAL_MANIFEST_LOCAL_ORIGINS),'reviewed local manifest row set differs')
+    return checked
 def legal(w,rc):
     downloads(w);graph,p=plan_checked(w);out=w/'out/legal-info';readme=safe(out,'README').read_text(errors='replace');log=safe(w,'legal-info.log').read_text(errors='replace')
     traces={'readme':readme,'log':log};errors={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('ERROR:')) for k,v in traces.items()};warnings={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in traces.items()}
@@ -113,7 +149,7 @@ def legal(w,rc):
     need(rc==0 and readme and not any(errors.values()),'actual legal-info failed')
     manifests={}
     for n in ('manifest.csv','host-manifest.csv'):
-        rows=list(csv.reader(safe(out,n).open(newline='',encoding='utf-8')));need(len(rows)>1 and rows[0][0].strip().upper()=='PACKAGE','wrong legal manifest');manifests[n]={'rows':len(rows)-1,'canonical_sorted_rows_sha256':digest(canon(sorted(rows[1:])))}
+        rows=list(csv.reader(safe(out,n).open(newline='',encoding='utf-8')));need(len(rows)>1 and rows[0][0].strip().upper()=='PACKAGE','wrong legal manifest');manifests[n]={'rows':len(rows)-1,'canonical_sorted_rows_sha256':digest(canon(sorted(legal_manifest_rows(w,n,rows[1:]))))}
         for row in rows[1:]:print('SEVEN_SA_MANIFEST '+canon({'manifest':n,'row':row}).decode())
     actual={}
     for d in ('licenses','host-licenses'):

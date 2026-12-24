@@ -55,6 +55,14 @@ matched host package. The imported lrelease must be an x86-64 6.12.1 tool; the
 client must be AArch64 and link the four Qt shared modules. A synthetic Korean
 TS is compiled and loaded by the ARM client via QEMU. There is no software
 or device launch, no network request, no upstream translation copied here.
+Qt 6.12's official module config no longer implicitly loads private counterparts
+for ordinary Gui consumers. This fixture explicitly sets
+`QT_FIND_PRIVATE_MODULES=ON` only for the legacy consumer, verifies the actual
+GuiPrivate target and old private include variable/header, and diagnoses
+missing host Linguist target/macro separately. The public run 51537004273
+proved the independent ARM64 Qt/Wayland SDK and widget link before its old
+legacy CMake guard refused. This compatibility correction requires a fresh
+actual legacy link/QEMU result when a Qt app needs it; not yet a pass.
 A failure indicates SDK/API incompatibility requiring review, not permission to
 fall back to system Qt or to patch the legacy frontend blindly.
 

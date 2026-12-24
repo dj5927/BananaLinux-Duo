@@ -6,7 +6,7 @@ on:
         description: Exact source-only standalone package to compile
         required: true
         type: choice
-        options: [bananads, easyrpg, kyuhachi, gbads, ppsspp-sa, duckstation-legacy]
+        options: [bananads, easyrpg, kyuhachi, gbads, ppsspp-sa, duckstation-legacy, armsx2, superdrastic]
       intent:
         description: No firmware, game or installation
         required: true
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only') && !((inputs.engine == 'armsx2' || inputs.engine == 'superdrastic') && inputs.intent == 'package-only')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -76,6 +76,10 @@ jobs:
           }
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          if [[ "$SA_ENGINE" == armsx2 ]]; then
+            [[ "$SA_INTENT" != package-only ]]
+            make_args+=(BANANA_ARMSX2_SOURCE_CACHE_DIR="$work/armsx2-source-cache")
+          fi
           check="$src/tools/duolite/public-sa-gate.py"
           clean git clone --quiet --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot.git "$br"
           [[ $(clean git -C "$br" rev-parse HEAD) == 679b9ead7620bbf193620d1ebf56f53c1764d37a ]]
@@ -148,11 +152,24 @@ jobs:
           }
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          if [[ "$SA_ENGINE" == armsx2 ]]; then
+            [[ "$SA_INTENT" != package-only ]]
+            make_args+=(BANANA_ARMSX2_SOURCE_CACHE_DIR="$work/armsx2-source-cache")
+          fi
           check="$src/tools/duolite/public-sa-gate.py"
           pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
           clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
           clean python3 -B "$check" witness-graph "$SA_ENGINE" "$work"
+          if [[ "$SA_ENGINE" == armsx2 ]]; then
+            [[ "$SA_INTENT" != package-only && ! -e "$work/armsx2-source-cache" && ! -L "$work/armsx2-source-cache" ]]
+            if [[ "$SA_INTENT" == legal-witness-only ]]; then
+              clean python3 -B "$check" graph "$SA_ENGINE" "$work"
+            fi
+            mkdir -m 700 "$work/armsx2-source-cache"
+            clean python3 -B "$src/tools/duolite/armsx2-source/prepare-source.py" "$work/armsx2-source-cache"
+            clean python3 -B "$check" armsx2-cache-check "$SA_ENGINE" "$work"
+          fi
           if [[ "$SA_INTENT" == source-witness-only ]]; then
             mapfile -t pkgs < <(clean python3 -B "$check" source-packages "$SA_ENGINE" "$work")
             [[ ${#pkgs[@]} -gt 0 ]]
@@ -189,6 +206,10 @@ jobs:
           }
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          if [[ "$SA_ENGINE" == armsx2 ]]; then
+            [[ "$SA_INTENT" != package-only ]]
+            make_args+=(BANANA_ARMSX2_SOURCE_CACHE_DIR="$work/armsx2-source-cache")
+          fi
           check="$src/tools/duolite/public-sa-gate.py"
           pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
           clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
@@ -207,7 +228,7 @@ jobs:
           clean python3 -B "$check" config-check "$SA_ENGINE" "$work"
           clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
       - name: Offline selected SA ARM64 compile and ELF link
-        if: success() && (inputs.intent == 'package-only')
+        if: success() && (inputs.intent == 'package-only') && inputs.engine != 'armsx2' && inputs.engine != 'superdrastic'
         shell: bash
         env:
           SA_ENGINE: ${{ inputs.engine }}
@@ -230,6 +251,10 @@ jobs:
           }
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          if [[ "$SA_ENGINE" == armsx2 ]]; then
+            [[ "$SA_INTENT" != package-only ]]
+            make_args+=(BANANA_ARMSX2_SOURCE_CACHE_DIR="$work/armsx2-source-cache")
+          fi
           check="$src/tools/duolite/public-sa-gate.py"
           pkg=$(clean python3 -B "$check" package "$SA_ENGINE" "$work")
           [[ "$SA_INTENT" == package-only ]]

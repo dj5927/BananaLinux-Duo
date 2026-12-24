@@ -1,0 +1,58 @@
+Subject: [PATCH] Isolate ARMSX2 source/link qualification and refuse runtime
+
+--- a/cmake/SearchForStuff.cmake
++++ b/cmake/SearchForStuff.cmake
+@@ -89,8 +89,8 @@
+ endif()
+ unset(FREETYPE_NEEDS_HARFBUZZ)
+ unset(FREETYPE_LIBRARY_EXT)
+-find_package(plutovg 1.1.0 REQUIRED)
+-find_package(plutosvg 0.0.7 REQUIRED)
++add_subdirectory(3rdparty/plutovg EXCLUDE_FROM_ALL)
++add_subdirectory(3rdparty/plutosvg EXCLUDE_FROM_ALL)
+ # NOT taking upstream's find_package(ryml): we re-vendor rapidyaml in-tree (see the
+ # add_subdirectory note further down) precisely so handheld and cross builds stay
+ # self-contained. Upstream un-bundled it; we deliberately did not follow.
+--- a/pcsx2-sdl/CMakeLists.txt
++++ b/pcsx2-sdl/CMakeLists.txt
+@@ -4,12 +4,7 @@
+ # "pcsx2-sdl". Target name stays pcsx2-sdl; only the produced file changes.
+ set_target_properties(pcsx2-sdl PROPERTIES OUTPUT_NAME "armsx2-sdl")
+ 
+-if (PACKAGE_MODE)
+-	install(TARGETS pcsx2-sdl DESTINATION ${CMAKE_INSTALL_BINDIR})
+-	install(DIRECTORY ${CMAKE_SOURCE_DIR}/bin/resources DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/PCSX2)
+-else()
+-	install(TARGETS pcsx2-sdl DESTINATION ${CMAKE_SOURCE_DIR}/bin)
+-endif()
++# Isolated link qualification: no emulator install rule.
+ 
+ target_sources(pcsx2-sdl PRIVATE
+ 	Main.cpp
+@@ -32,7 +27,7 @@
+ # built binary, exactly like setup_main_executable() does for pcsx2-qt. Without
+ # this the SDL frontend bails at startup ("Resources directory is missing.")
+ # because EmuFolders::SetResourcesDirectory() looks for AppRoot/resources.
+-pcsx2_copy_runtime_resources(pcsx2-sdl)
++# Runtime resources are deliberately absent from this source-only candidate.
+ 
+ # A non-PIE executable (ET_EXEC) loads at its fixed link address even with
+ # ASLR enabled. This was added for the persisted-JIT VU program cache, which
+--- a/pcsx2-sdl/Main.cpp
++++ b/pcsx2-sdl/Main.cpp
+@@ -1311,6 +1311,15 @@
+ 		}
+ 	}
+ 
++	// This binary is a source/link-only qualification product. A volatile
++	// read keeps the actual emulator references in the link; no normal
++	// invocation can open DRM, initialize audio, write config, or boot.
++	static volatile bool source_only_runtime_admitted = false;
++	if (!source_only_runtime_admitted)
++	{
++		std::fprintf(stderr, "ARMSX2 source/link qualification only; runtime is not admitted.\n");
++		return EXIT_FAILURE;
++	}
+ 	CrashHandler::Install();
+ 	Log::SetConsoleOutputLevel(LOGLEVEL_INFO);
+ 

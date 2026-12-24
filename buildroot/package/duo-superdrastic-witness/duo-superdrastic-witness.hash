@@ -1,0 +1,8 @@
+# Exact reviewed source-only archive, no engine/shader/media payload.
+sha256  ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9  superdrastic-38ddea84-source-only.tar.gz
+sha256  7dee747e2ae788593a8507657c6083511ec7c47edbd82a7acb47ca0869c7c50e  LICENSE
+sha256  caf3fbd6959691e0057ba639cc99d1a9861d33f811f9f30dbf1fd6226b04c219  THIRD_PARTY.md
+sha256  bf820c034966a3b6be050bb85f94ec841a0b972bd5d477e362337d0574b5c219  src/third_party/rcheevos/LICENSE
+sha256  594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3  src/third_party/stb/stb_image.h
+sha256  ecd30b05e0dd4fea3a13c26810dd9e1992dc379049482c393d5a19e6b5090aab  src/third_party/stb/stb_truetype.h
+sha256  4c7cb2ff1f7011e9d67950446b7eb9ca044f2e464d76bfbb0b84dd2e23e65636  src/third_party/stb/stb_vorbis.c

@@ -1,0 +1,36 @@
+config BR2_PACKAGE_BANANA_ARMSX2
+	bool "ARMSX2 PS2 standalone (Duo Lite isolated source/link qualification only)"
+	depends on BR2_BANANA_DUOLITE && BR2_aarch64
+	depends on BR2_INSTALL_LIBSTDCPP && !BR2_STATIC_LIBS
+	depends on BR2_TOOLCHAIN_HAS_THREADS && BR2_USE_MMU
+	depends on BR2_PACKAGE_HAS_LIBEGL && BR2_PACKAGE_HAS_LIBGLES
+	depends on BR2_PACKAGE_HAS_LIBGBM
+	depends on !BR2_PACKAGE_BANANA_PPSSPP_SA202
+	select BR2_PACKAGE_BANANA_SDL3
+	select BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN
+	select BR2_PACKAGE_BANANA_ARMSX2_SHADERC
+	select BR2_PACKAGE_JPEG
+	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_ZSTD
+	select BR2_PACKAGE_LZ4
+	select BR2_PACKAGE_WEBP
+	select BR2_PACKAGE_FREETYPE
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_LIBPCAP
+	select BR2_PACKAGE_FONTCONFIG
+	select BR2_PACKAGE_DBUS
+	select BR2_PACKAGE_VULKAN_HEADERS
+	select BR2_PACKAGE_VULKAN_LOADER
+	help
+	  Isolated candidate; build only the guarded SDL executable from
+	  reviewed filtered upstream source. No install, BIOS, game,
+	  bundled audio/font, firmware, display-master or runtime use.
+	  Source/legal witness and actual ARM64 link qualification remain
+	  independent gates. Not a default firmware option.
+
+config BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN
+	bool
+
+config BR2_PACKAGE_BANANA_ARMSX2_SHADERC
+	bool

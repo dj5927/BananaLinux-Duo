@@ -15,6 +15,8 @@ B={
  'gbads':('banana-gbads',{'BR2_PACKAGE_BANANA_GBADS':'y'}),
  'ppsspp-sa':('banana-ppsspp-sa202',{'BR2_PACKAGE_BANANA_PPSSPP_SA202':'y'}),
  'duckstation-legacy':('banana-duckstation-legacy',{'BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY':'y'}),
+ 'armsx2':('banana-armsx2',{'BR2_PACKAGE_BANANA_ARMSX2':'y','BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN':'y','BR2_PACKAGE_BANANA_ARMSX2_SHADERC':'y'}),
+ 'superdrastic':('duo-superdrastic-witness',{'BR2_PACKAGE_DUO_SUPERDRASTIC_WITNESS':'y'}),
 }
 LOCKS={k:'tools/duolite/public-sa-locks/'+k+'.json' for k in B}
 PLANS={k:'tools/duolite/public-sa-source-plans/'+k+'.json' for k in B}
@@ -24,9 +26,27 @@ PKGS={
  'kyuhachi':['banana-kyuhachi'],'gbads':['banana-gbads','banana-gbads-mgba'],
  'ppsspp-sa':['banana-ppsspp-sa202','banana-sdl3','banana-sdl3-ttf'],
  'duckstation-legacy':['banana-duckstation-legacy'],
+ 'armsx2':['banana-armsx2','banana-armsx2-shaderc','banana-sdl3'],
+ 'superdrastic':['duo-superdrastic-witness'],
 }
 # Archive bytes independently witnessed previously from exact public source.
 # Map package to exact download file -> (SHA256, normalized public URI).
+# ARMSX2 is a distinct reviewed generated source archive, never a downloaded
+# full upstream archive. Its actual file URI is admitted only in this lane.
+ARMSX2_ARCHIVE='armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.tar'
+ARMSX2_SHA='7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3'
+ARMSX2_ORIGIN='derived:armsx2-reviewed-filtered-source'
+SOURCE_ONLY={'armsx2','superdrastic'}
+SUPERDRASTIC_ARCHIVE='superdrastic-38ddea84-source-only.tar.gz'
+SUPERDRASTIC_SHA='ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9'
+SUPERDRASTIC_DIRECTORY='system/superdrastic-source'
+SUPERDRASTIC_ORIGIN='repo-file:'+SUPERDRASTIC_DIRECTORY
+SHADERC_NOTICE_SPLIT={
+    'shaderc-2025.4.tar.gz':('','LICENSE'),
+    'shaderc-glslang-7a47e2531cb334982b2a2dd8513dca0a3de4373d.tar.gz':('third_party/glslang/','LICENSE.txt'),
+    'shaderc-spirv-headers-b824a462d4256d720bebb40e78b9eb8f78bbb305.tar.gz':('third_party/spirv-headers/','LICENSE'),
+    'shaderc-spirv-tools-971a7b6e8d7740035bbff089bbbf9f42951ecfd5.tar.gz':('third_party/spirv-tools/','LICENSE'),
+}
 # None of these pins claim that all contained assets are redistributable.
 PINS={
  'bananads':{
@@ -39,6 +59,13 @@ PINS={
  'banana-gbads-mgba':{'banana-gbads-mgba-143adf5aa2a60c6036810b0cd72445e13d74b0e6.tar.gz':('32d73531d0fe743cfb27c0e11fb4869d495f6fd6a0162353fb73e29c26af64a7','https://github.com/mgba-emu/mgba/archive/143adf5aa2a60c6036810b0cd72445e13d74b0e6')},
  'banana-ppsspp-sa202':{'libretro-ppsspp202-facf1f401c5fe1cf56c66463352c80ec1f2f7419-git4.tar.gz':('0f260850714f46721c0fa12322622b56698c774e1db7ec0dc4a5ecbbe307e5a7','https://github.com/hrydgard/ppsspp.git')},
  'banana-duckstation-legacy':{'banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a.tar.gz':('c11858203f30038f616e6a5927686d9e00c8bbd369523609cabc89f57a8d7434','https://github.com/stenzek/duckstation/archive/bfa792ddbff11c102521124f235ccb310cac6e6a')},
+ 'banana-armsx2':{ARMSX2_ARCHIVE:(ARMSX2_SHA,ARMSX2_ORIGIN)},
+ 'duo-superdrastic-witness':{SUPERDRASTIC_ARCHIVE:(SUPERDRASTIC_SHA,SUPERDRASTIC_ORIGIN)},
+ 'banana-armsx2-shaderc':{
+  'shaderc-2025.4.tar.gz':('8a89fb6612ace8954470aae004623374a8fc8b7a34a4277bee5527173b064faf','https://github.com/google/shaderc/archive/v2025.4'),
+  'shaderc-glslang-7a47e2531cb334982b2a2dd8513dca0a3de4373d.tar.gz':('272d2725b140e09e85b96eecdc59c2e00c1a14cda2301767e1bf3c363a44b931','https://github.com/KhronosGroup/glslang/archive/7a47e2531cb334982b2a2dd8513dca0a3de4373d'),
+  'shaderc-spirv-headers-b824a462d4256d720bebb40e78b9eb8f78bbb305.tar.gz':('c693867f10a7760ef1bcf85419d51783586768cc2c601d03841bc6a8b2554b9c','https://github.com/KhronosGroup/SPIRV-Headers/archive/b824a462d4256d720bebb40e78b9eb8f78bbb305'),
+  'shaderc-spirv-tools-971a7b6e8d7740035bbff089bbbf9f42951ecfd5.tar.gz':('06b0a042f2e121e954badb4fd78c9e2d4bc7ed6087eceb26ab559c23cf94334f','https://github.com/KhronosGroup/SPIRV-Tools/archive/971a7b6e8d7740035bbff089bbbf9f42951ecfd5')},
  'banana-sdl3':{'SDL3-3.4.10.tar.gz':('12b34280415ec8418c864408b93d008a20a6530687ee613d60bfbd20411f2785','https://www.libsdl.org/release')},
  'banana-sdl3-ttf':{'SDL3_ttf-3.2.2.tar.gz':('63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d','https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2')},
 }
@@ -54,6 +81,7 @@ FORBIDDEN_CONFIG={'BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2
 def scope(engine,work):
     m=json.loads((work/'lock.json').read_text())
     g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','legal-witness-only','package-only'),'wrong SA scope')
+    g.need(engine not in SOURCE_ONLY or m['intent']!='package-only',engine+' has no compile admission')
     return m
 def rights(engine,work,meta):
     p=g.safe_file(work/'source',RIGHTS[engine])
@@ -68,6 +96,7 @@ def rights(engine,work,meta):
 def stage(engine,intent,repo,commit,repo_name,work):
     repo=repo.resolve();work=work.resolve()
     g.need(repo_name==REPO and intent in ('source-witness-only','legal-witness-only','package-only'),'wrong public repo/intent')
+    g.need(engine not in SOURCE_ONLY or intent!='package-only',engine+' has no compile admission')
     g.need(g.git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
@@ -156,6 +185,9 @@ def config_check(engine,work):
     lines=set(cfg.splitlines());opts=overrides(engine)
     g.need(all(k+'='+v in lines for k,v in opts.items()),'SA configuration flags dropped')
     g.need(not any(k+'=y' in lines for k in FORBIDDEN_CONFIG),'forbidden firmware/libretro/codec config')
+    if engine=='superdrastic':
+        g.need(not any(k+'=y' in lines for k in ('BR2_PACKAGE_SUPERDRASTIC','BR2_PACKAGE_DRASTIC')),
+               'proprietary DraStic runtime is not admitted')
     g.need(not any(k+'=y' in lines for lane,(_,choices) in B.items() if lane!=engine for k in choices),'another SA selected')
     g.need(p.configured_cores(cfg)==p.configured_cores((work/'baseline-config').read_text()),'portable core profile changed')
     print('PASS resolved strict scoped SA configuration',engine)
@@ -170,6 +202,29 @@ def uri(u):
     normalized=u.split('+',1)[1] if u.startswith(('git+','http+','https+','wget+')) else u
     g.origin(normalized)
     return normalized.rstrip('/')
+def archive_uri(engine,k,name,u,work):
+    if engine=='armsx2' and k=='banana-armsx2' and name==ARMSX2_ARCHIVE:
+        expected='file+file://'+str(work/'armsx2-source-cache')
+        g.need(u==expected,'unreviewed ARMSX2 filtered archive transport')
+        return ARMSX2_ORIGIN
+    if engine=='superdrastic' and k=='duo-superdrastic-witness' and name==SUPERDRASTIC_ARCHIVE:
+        src=work/'source';directory=src/SUPERDRASTIC_DIRECTORY
+        allowed={'file+'+directory.as_posix(),'file+'+(src/'buildroot').as_posix()+'/../'+SUPERDRASTIC_DIRECTORY}
+        g.need(u in allowed,'unreviewed SuperDraStic curated archive transport')
+        p=g.safe_file(src,SUPERDRASTIC_DIRECTORY+'/'+name)
+        g.need(p.stat().st_size==768285 and g.file_digest(p)==SUPERDRASTIC_SHA,'reviewed SuperDraStic source archive differs')
+        return SUPERDRASTIC_ORIGIN
+    return uri(u)
+def closure_uris(engine,k,name,urls,work):
+    checked=[archive_uri(engine,k,name,u,work) for u in urls]
+    if engine=='armsx2' and k=='banana-armsx2':
+        g.need(name==ARMSX2_ARCHIVE and checked==[ARMSX2_ORIGIN],'unexpected ARMSX2 sources')
+        return checked
+    if engine=='superdrastic' and k=='duo-superdrastic-witness':
+        g.need(name==SUPERDRASTIC_ARCHIVE and checked==[SUPERDRASTIC_ORIGIN],'unexpected SuperDraStic sources')
+        return checked
+    # Preserve the exact existing graph representation for all other sources.
+    return urls
 def witness_graph(engine,work):
     a=raw_graph(engine,work);result=[]
     for k in PKGS[engine]:
@@ -178,7 +233,7 @@ def witness_graph(engine,work):
         sub=v['dl_dir'];g.need(g.TOKEN.fullmatch(sub) and sub not in ('.','..'),'bad download directory')
         for x in d:
             name=x['source'];h,u=pins[name]
-            g.need(len(x['uris'])==1 and uri(x['uris'][0])==u,'source URI changed '+name)
+            g.need(len(x['uris'])==1 and archive_uri(engine,k,name,x['uris'][0],work)==u,'source URI changed '+name)
             g.need(g.hash_declarations(v,name,work/'buildroot',work/'source')==h,'source SHA declaration changed '+name)
         licenses={}
         for hpath in v['hashes']:
@@ -190,6 +245,17 @@ def witness_graph(engine,work):
                     g.need(g.path_ok(m[2]) and licenses.get(m[2],m[1])==m[1],'unqualified notice path or digest')
                     licenses[m[2]]=m[1]
         g.need(licenses and set(v['license_files'])<=set(licenses),'missing exact license SHA '+k)
+        if k=='banana-armsx2-shaderc':
+            g.need(set(SHADERC_NOTICE_SPLIT)==sources and
+                   {a+b for a,b in SHADERC_NOTICE_SPLIT.values()}==set(licenses)==set(v['license_files']),
+                   'shaderc split notice map not exact')
+        if k=='banana-armsx2':
+            g.need(len(licenses)==34 and set(licenses)==set(v['license_files']) and
+                   v['install_target'] is False and v['install_staging'] is False,'unexpected ARMSX2 notice/install scope')
+        if k=='duo-superdrastic-witness':
+            g.need(len(licenses)==6 and set(licenses)==set(v['license_files']) and
+                   v['install_target'] is False and v['install_staging'] is False and v['install_images'] is False,
+                   'unexpected SuperDraStic source/notice/install scope')
         result.append({'package':k,'subdir':sub,'sources':pins,'licenses':licenses})
     (work/'witness-graph.json').write_bytes(g.canon(result))
     print('PASS exact source-witness package graph',engine,len(result))
@@ -221,8 +287,35 @@ def tar_notices(archive,wanted,raw_dot_root=False):
             with t.extractfile(m) as h:g.need(hashlib.file_digest(h,'sha256').hexdigest()==wanted[rel],'license bytes changed '+rel)
             seen.add(rel)
     g.need(seen==set(wanted),'pinned license missing from archive: '+str(sorted(set(wanted)-seen)))
+def armsx2_cache_check(engine,work):
+    m=scope(engine,work);g.need(engine=='armsx2' and m['intent'] in ('source-witness-only','legal-witness-only'),'not ARMSX2 source lane')
+    cache=work/'armsx2-source-cache'
+    g.need(cache.is_dir() and not cache.is_symlink() and cache.resolve(strict=True)==cache and
+           {p.name for p in cache.iterdir()}=={ARMSX2_ARCHIVE},'unexpected ARMSX2 source cache')
+    p=g.safe_file(cache,ARMSX2_ARCHIVE)
+    g.need(p.stat().st_size==70041600 and g.file_digest(p)==ARMSX2_SHA,'ARMSX2 generated source cache differs')
+    print('PASS exact generated ARMSX2 source cache')
+def superdrastic_archive_check(path,work):
+    import tempfile
+    g.need(path.stat().st_size==768285 and g.file_digest(path)==SUPERDRASTIC_SHA,'unexpected SuperDraStic source bytes')
+    prefix='superdrastic-38ddea84-source-only/'
+    with tempfile.TemporaryDirectory(prefix='superdrastic-source-',dir=work) as d:
+        root=Path(d);seen=set()
+        with tarfile.open(path,'r:gz') as tar:
+            for entry in tar:
+                rel=entry.name[len(prefix):]
+                g.need(entry.name.startswith(prefix) and g.path_ok(rel) and entry.isfile() and
+                       rel not in seen and entry.size<4*1024*1024,'unsafe SuperDraStic source member')
+                target=root/rel;target.parent.mkdir(parents=True,exist_ok=True)
+                with tar.extractfile(entry) as f, target.open('xb') as out:
+                    out.write(f.read())
+                seen.add(rel)
+        g.need(len(seen)==122 and 'SOURCE-MANIFEST.json' in seen,'unexpected SuperDraStic source set')
+        subprocess.run([sys.executable,'-B',str(g.safe_file(work/'source','buildroot/package/duo-superdrastic-witness/verify-source.py')),str(root)],check=True)
+    print('PASS exact source-only SuperDraStic companion; no proprietary engine, media or shader assets')
 def witness_downloads(engine,work):
     scope(engine,work);g.verify_materialized(work)
+    if engine=='armsx2':armsx2_cache_check(engine,work)
     for row in json.loads((work/'witness-graph.json').read_text()):
         for name,(h,_url) in row['sources'].items():
             path=g.safe_file(work/'dl',row['subdir']+'/'+name)
@@ -232,6 +325,13 @@ def witness_downloads(engine,work):
                 if name.startswith('906e9e'):
                     licenses={'LICENSE':licenses['melonds/LICENSE']}
                 else:licenses={p:h for p,h in licenses.items() if not p.startswith('melonds/')}
+            if row['package']=='banana-armsx2-shaderc':
+                shard=SHADERC_NOTICE_SPLIT[name]
+                licenses={shard[1]:licenses[shard[0]+shard[1]]}
+            if row['package']=='banana-armsx2':
+                g.need(path.stat().st_size==70041600,'unexpected filtered archive length')
+            if row['package']=='duo-superdrastic-witness':
+                superdrastic_archive_check(path,work)
             tar_notices(path,licenses,raw_dot_root=row['package']=='banana-kyuhachi')
             print(json.dumps({'engine':engine,'source':name,'sha256':h,'bytes':path.stat().st_size,
                               'license_sha256s':licenses,'scope':'public source and notice witness only'},sort_keys=True))
@@ -267,11 +367,13 @@ def closure_witness(engine,work):
     a=raw_graph(engine,work);closure=resolved_closure(engine,work,a)
     plan={}
     for k in sorted(closure):
+        if engine in SOURCE_ONLY:
+            g.need(not re.fullmatch(r'(linux|linux-firmware.*|qcom-adreno-firmware|rocknix-extra-firmware|wireless-regdb|host-genimage|rootfs-.*|banana-ui|retroarch|libretro-.*|bananafront|drastic|superdrastic)',k) and
+                   not (k in {v[0] for v in B.values()} and k!=B[engine][0]),'unexpected source-only SA closure '+k)
         v=a[k];d=[]
         for x in v.get('downloads',[]):
             name=x['source'];sub=v['dl_dir'];g.need(g.TOKEN.fullmatch(name) and g.TOKEN.fullmatch(sub) and name not in ('.','..') and sub not in ('.','..'),'bad archive path')
-            urls=x['uris']
-            for u in urls:uri(u)
+            urls=closure_uris(engine,k,name,x['uris'],work)
             h=g.hash_declarations(v,name,work/'buildroot',work/'source')
             d.append({'source':name,'uris':urls,'sha256':h})
         plan[k]={'version':v.get('version'),'licenses':v.get('licenses'),'license_files':v.get('license_files',[]),
@@ -297,8 +399,7 @@ def graph(engine,work):
         v=a[k];d=[]
         for x in v.get('downloads',[]):
             name=x['source'];sub=v['dl_dir'];g.need(g.TOKEN.fullmatch(name) and g.TOKEN.fullmatch(sub) and name not in ('.','..') and sub not in ('.','..'),'bad archive path')
-            urls=x['uris']
-            for u in urls:uri(u)
+            urls=closure_uris(engine,k,name,x['uris'],work)
             h=g.hash_declarations(v,name,work/'buildroot',work/'source')
             key=sub+'/'+name;g.need(key not in downloads or downloads[key]==h,'conflicting archive')
             downloads[key]=h;d.append({'source':name,'uris':urls,'sha256':h})
@@ -514,6 +615,7 @@ if __name__=='__main__':
             elif phase=='witness-graph':witness_graph(engine,work)
             elif phase=='closure-witness':closure_witness(engine,work)
             elif phase=='witness-downloads':witness_downloads(engine,work)
+            elif phase=='armsx2-cache-check':armsx2_cache_check(engine,work)
             elif phase in ('configure','graph','downloads','legal','elf'):globals()[phase](engine,work)
             else:raise ValueError('bad public SA phase')
         else:raise ValueError('bad public SA invocation')

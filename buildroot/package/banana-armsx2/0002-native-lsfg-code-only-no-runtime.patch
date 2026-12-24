@@ -1,0 +1,46 @@
+Subject: [PATCH] Compile native LSFG source and keep unqualified Linux capability off
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -38,6 +38,16 @@
+ include(BuildParameters)
+ include(SearchForStuff)
+ 
++# Native source/link-only qualification: feature code is opt-in, the
++# existing runtime and hardware gates remain separate.
++option(ARMSX2_ENABLE_LSFG "Build native Vulkan frame generation" OFF)
++if(ARMSX2_ENABLE_LSFG AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
++	if(NOT USE_VULKAN)
++		message(FATAL_ERROR "Native LSFG requires Vulkan")
++	endif()
++	add_subdirectory(platforms/android/app/src/main/cpp/3rdparty/dxbc EXCLUDE_FROM_ALL)
++endif()
++
+ # Must be done after SearchForStuff
+ get_git_version_info()
+ write_svnrev_h()
+@@ -47,6 +57,9 @@
+ 
+ # make pcsx2
+ add_subdirectory(pcsx2)
++if(ARMSX2_ENABLE_LSFG AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
++	target_compile_definitions(PCSX2_FLAGS INTERFACE ARMSX2_HAS_LSFG=1)
++endif()
+ 
+ if(ENABLE_QT_UI)
+ 	add_subdirectory(pcsx2-qt)
+--- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
++++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
+@@ -4353,6 +4353,12 @@
+ 		default: break;
+ 	}
+ 	GSLsfg::NoteRendererCapability(true, gpu_supported,
++		fmt::format("{} {}", m_device_properties.deviceName, m_device_driver_properties.driverInfo));
++#elif defined(__linux__) && defined(ARMSX2_HAS_LSFG)
++	// The source/link-only native port does not inherit Android's GPU profile.
++	// Never treat unknown native hardware as admitted. A separate measured
++	// native driver/panel qualification must replace this conservative gate.
++	GSLsfg::NoteRendererCapability(true, false,
+ 		fmt::format("{} {}", m_device_properties.deviceName, m_device_driver_properties.driverInfo));
+ #endif
+ }

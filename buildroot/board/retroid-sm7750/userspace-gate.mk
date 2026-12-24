@@ -41,6 +41,38 @@ endif
 .PHONY: sm7750-common-source sm7750-common-legal-info
 sm7750-common-source: source
 sm7750-common-legal-info: legal-info
+else ifeq ($(MAKECMDGOALS),sm7750-common-userspace-compile)
+# Separate compile-only gate. Source/legal aliases never reach this target.
+ifeq ($(BR2_BANANA_SM7750_BETA3_CANDIDATE),y)
+ifneq ($(SM7750_COMMON_COMPILE_OPT_IN),owner-clean-target-finalize-only-v1)
+$(error SM7750 common compile requires explicit reviewed development-only opt-in)
+endif
+else
+$(error SM7750 common compile requires exact Beta3 candidate profile)
+endif
+SM7750_COMMON_COMPILE_OTHER_MAKE_VARS := $(filter-out O BR_ORIG_UMASK BR2_EXTERNAL BR2_DL_DIR BR2_CCACHE_DIR BR2_PRIMARY_SITE BR2_BACKUP_SITE BR2_CMAKE_CANDIDATES BR2_JLEVEL SM7750_COMMON_COMPILE_OPT_IN,$(.VARIABLES))
+ifneq ($(filter command,$(foreach n,$(SM7750_COMMON_COMPILE_OTHER_MAKE_VARS),$(firstword $(origin $(n))))),)
+$(error SM7750 common compile refuses command line target/source overrides)
+endif
+ifneq ($(origin BR2_PRIMARY_SITE):$(origin BR2_BACKUP_SITE):$(strip $(BR2_PRIMARY_SITE)$(BR2_BACKUP_SITE)),command line:command line:)
+$(error SM7750 common compile refuses fallback source mirrors)
+endif
+ifneq ($(origin BR2_CMAKE_CANDIDATES):$(strip $(BR2_CMAKE_CANDIDATES)),command line:)
+$(error SM7750 common compile requires pinned host-cmake)
+endif
+ifneq ($(strip $(BR2_CMAKE_HOST_DEPENDENCY)):$(BR2_CMAKE),host-cmake:$(HOST_DIR)/bin/cmake)
+$(error SM7750 common compile did not resolve pinned host-cmake)
+endif
+ifneq ($(origin BR2_JLEVEL):$(BR2_JLEVEL),command line:2)
+$(error SM7750 common compile requires bounded two-job qualification)
+endif
+SM7750_COMMON_COMPILE_CHECK := $(shell python3 -B "$(BR2_EXTERNAL_BANANA_PATH)/../tools/sm7750/public-common-build-gate.py" gate "$(BR2_CONFIG)" "$(BASE_DIR)/sm7750-common-userspace-compile-permit.json" "$(abspath $(BR2_EXTERNAL_BANANA_PATH)/..)")
+ifneq ($(SM7750_COMMON_COMPILE_CHECK),PASS)
+$(error SM7750 common actual legal/rights/compile permit is missing or invalid)
+endif
+.PHONY: sm7750-common-userspace-compile
+sm7750-common-userspace-compile: target-finalize
+	python3 -B "$(BR2_EXTERNAL_BANANA_PATH)/../tools/sm7750/audit-common-target.py" "$(TARGET_DIR)" "$(abspath $(BR2_EXTERNAL_BANANA_PATH)/..)"
 else ifeq ($(MAKECMDGOALS),sm7750-userspace-stage)
 ifeq ($(BR2_BANANA_SM7750_BETA3_CANDIDATE),y)
 $(error SM7750 Beta3 parity candidate is config-only until a new exact package lock and model qualification exist)

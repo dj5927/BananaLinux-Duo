@@ -8,6 +8,7 @@ approval/redistribution receipt. No owner files are accessed.
 import csv
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import sys
@@ -100,8 +101,38 @@ def downloads(work):
         p=g["safe_file"](work/"dl",name);need(g["file_digest"](p)==h,"archive SHA mismatch "+name)
         print("SM_COMMON_ARCHIVE "+canon({"key":name,"sha256":h,"bytes":p.stat().st_size}).decode())
     print("SM_COMMON_DOWNLOADS "+canon({"count":ARCHIVE_COUNT,"sha256":ARCHIVES}).decode())
+def inspect_legal_completion(work,rc):
+    # The aggregate README is created only after package prerequisites succeed.
+    # Report the actual failed make status before touching aggregate outputs.
+    rc=int(rc)
+    files=("legal-info.log","out/legal-info/README","out/legal-info/manifest.csv",
+           "out/legal-info/host-manifest.csv")
+    present={}
+    for name in files:
+        try:
+            g["safe_file"](work,name);present[name]=True
+        except (OSError,ValueError):
+            present[name]=False
+    print("SM_COMMON_OFFLINE_LEGAL_STATUS "+canon({"exit_code":rc,"present":present}).decode(),flush=True)
+    if rc==0 and all(present.values()):
+        return
+    if present["legal-info.log"]:
+        p=g["safe_file"](work,"legal-info.log")
+        print("SM_COMMON_LEGAL_INCOMPLETE "+canon({"exit_code":rc,"present":present,
+                "log_sha256":g["file_digest"](p),"log_bytes":p.stat().st_size}).decode(),flush=True)
+        # Bounded diagnostics only; never publish the complete raw runner log.
+        with p.open("rb") as f:
+            f.seek(max(0,p.stat().st_size-512*1024))
+            lines=f.read().decode("utf-8",errors="replace").splitlines()
+        selected=[line for line in lines if re.search(r"error|fatal|refused|permission denied|must install|no such file|not found",line,re.I)]
+        for kind,items in (("error",selected[-40:]),("tail",lines[-80:])):
+            for line in items:
+                print("SM_COMMON_LEGAL_DIAGNOSTIC "+canon({"kind":kind,"text":line[:1200]}).decode())
+    else:
+        print("SM_COMMON_LEGAL_INCOMPLETE "+canon({"exit_code":rc,"present":present}).decode())
+    raise ValueError("offline legal-info incomplete; no legal result issued")
 def report(work,rc):
-    work=Path(work).resolve(strict=True);downloads(work)
+    work=Path(work).resolve(strict=True);inspect_legal_completion(work,rc);downloads(work)
     log=g["safe_file"](work,"legal-info.log").read_text(errors="replace")
     out=work/"out/legal-info";readme=g["safe_file"](out,"README").read_text(errors="replace")
     traces={"readme":readme,"log":log}
@@ -132,6 +163,9 @@ def report(work,rc):
             "manifests":manifests,"notices_count":len(notices),"notices_sha256":digest(canon(notices))}
     print("SM_COMMON_LEGAL_RESULT "+canon(result).decode())
     need(int(rc)==0 and not any(errors.values()),"actual legal-info failed")
+    # Machine-readable current observation, not a compile permit; exact
+    # reviewed rights and actual repeated stable fields are checked separately.
+    with (work/"out/sm7750-common-legal-result.json").open("xb") as f:f.write(canon(result))
 if __name__=="__main__":
     try:
         action=sys.argv[1]

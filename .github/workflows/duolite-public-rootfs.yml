@@ -6,7 +6,7 @@ on:
         description: Select metadata/standalone legal witness or separately reviewed rootfs qualification (never firmware/release)
         required: true
         type: choice
-        options: [owner-clean-source-metadata, owner-clean-legal-witness, owner-clean-rootfs-only]
+        options: [owner-clean-source-metadata, owner-clean-legal-witness, owner-clean-rootfs-only, five-sa-legal-witness]
       legal_source_head:
         description: Exact reviewed public commit for legal witness only (40 hex; required for that intent)
         required: false
@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: public-owner-clean-rootfs
+  group: ${{ inputs.intent == 'five-sa-legal-witness' && 'public-five-sa-legal-witness' || 'public-owner-clean-rootfs' }}
   cancel-in-progress: false
 jobs:
   rootfs:
@@ -113,7 +113,7 @@ jobs:
           echo 'Incomplete owner-clean root only. Not a bootable firmware, hardware qualification, OTA, or release.'
 
   metadata_witness:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && github.repository == 'dj5927/BananaLinux-Duo' && (inputs.intent == 'owner-clean-source-metadata' || inputs.intent == 'owner-clean-legal-witness')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && github.repository == 'dj5927/BananaLinux-Duo' && (inputs.intent == 'owner-clean-source-metadata' || inputs.intent == 'owner-clean-legal-witness' || inputs.intent == 'five-sa-legal-witness')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -131,7 +131,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           umask 077
-          if [[ "$WITNESS_INTENT" == owner-clean-legal-witness ]]; then
+          if [[ "$WITNESS_INTENT" == owner-clean-legal-witness || "$WITNESS_INTENT" == five-sa-legal-witness ]]; then
             [[ "$LEGAL_SOURCE_HEAD" =~ ^[0-9a-f]{40}$ && "$LEGAL_SOURCE_HEAD" == "$GITHUB_SHA" ]]
           fi
           work="$RUNNER_TEMP/duolite-public-rootfs-metadata"
@@ -150,6 +150,8 @@ jobs:
           sudo apt-get install -y build-essential cmake bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils squashfs-tools util-linux
       - name: Resolve pinned Buildroot graph only; never fetch package sources or compile firmware
         shell: bash
+        env:
+          WITNESS_INTENT: ${{ inputs.intent }}
         run: |
           set -Eeuo pipefail
           umask 077
@@ -172,13 +174,21 @@ jobs:
           [[ -n "$minimum" && $(clean "$br/support/dependencies/check-host-cmake.sh" "$minimum" /usr/bin/cmake) == /usr/bin/cmake ]]
           clean /usr/bin/cmake --version
           clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
+          if [[ "$WITNESS_INTENT" == five-sa-legal-witness ]]; then
+            clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" sa-combined-prepare "$work"
+            clean make -s "${make_args[@]}" olddefconfig
+            clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
+            clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" sa-combined-graph "$work"
+          else
           clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" graph "$work"
+          fi
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
           echo 'Metadata only: no package source fetch, legal-info, rootfs, firmware, OTA, artifact, or build lock.'
       - name: Exact reviewed source graph, cold archive SHA witness and offline legal-info only
-        if: inputs.intent == 'owner-clean-legal-witness'
+        if: inputs.intent == 'owner-clean-legal-witness' || inputs.intent == 'five-sa-legal-witness'
         shell: bash
         env:
+          WITNESS_INTENT: ${{ inputs.intent }}
           LEGAL_SOURCE_HEAD: ${{ inputs.legal_source_head }}
         run: |
           set -Eeuo pipefail
@@ -201,16 +211,18 @@ jobs:
           }
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          phase=
+          [[ "$WITNESS_INTENT" != five-sa-legal-witness ]] || phase=sa-combined-
           grep -Fx BR2_DOWNLOAD_FORCE_CHECK_HASHES=y "$out/.config" || { echo 'REFUSED: generated public Kconfig did not force hashes' >&2; exit 1; }
-          clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" legal-plan "$work" "$GITHUB_SHA"
+          clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" "${phase}legal-plan" "$work" "$GITHUB_SHA"
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
           clean make "${make_args[@]}" source
-          clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" legal-downloads "$work"
+          clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" "${phase}legal-downloads" "$work"
           offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2" && test "$(grep -c : /proc/net/dev)" = 1 && grep -q "lo:" /proc/net/dev' _ "$uid" "$oldns"
           set +e
           offline make "${make_args[@]}" legal-info > "$work/legal-info.log" 2>&1
           legal_rc=$?
           set -e
           tail -n 30 "$work/legal-info.log"
-          clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" legal-report "$work" "$legal_rc"
+          clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" "${phase}legal-report" "$work" "$legal_rc"
           echo 'Legal witness only: no compile, install, rootfs, firmware, OTA, release, artifact or rights approval.'

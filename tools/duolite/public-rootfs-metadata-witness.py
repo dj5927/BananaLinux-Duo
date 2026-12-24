@@ -35,6 +35,7 @@ def stage(repo,commit,repo_name,work):
                 need(name!=g['QT_WORKFLOW'] or h==g['QT_WORKFLOW_SHA'],'unreviewed Qt workflow hash')
                 need(name!=g['SM_KERNEL_WORKFLOW'] or h==g['SM_KERNEL_WORKFLOW_SHA'],'unreviewed SM7750 kernel workflow hash')
                 need(name!=g['SM_COMMON_WORKFLOW'] or h==g['SM_COMMON_WORKFLOW_SHA'],'unreviewed SM7750 common workflow hash')
+                need(name!=g['SM_COMPILE_WORKFLOW'] or h==g['SM_COMPILE_WORKFLOW_SHA'],'unreviewed SM7750 compile workflow hash')
                 workflows[name]=h;continue
             dest=src/name;dest.parent.mkdir(parents=True,exist_ok=True)
             need(not dest.exists() and not dest.is_symlink(),'duplicate metadata source')
@@ -68,7 +69,7 @@ def verify_source(work):
     need(seen==set(expected),'missing metadata source')
     need(not any((src/p).exists() for p in ('.git','.github/workflows','ota',g['LOCK'])),'unsafe metadata source')
     return info
-def observe(work):
+def observe(work,combined=False):
     work=Path(work).resolve(strict=True)
     info=verify_source(work);src=work/'source';br=work/'buildroot'
     need(git(br,'rev-parse','HEAD').decode().strip()==g['BUILDROOT'],'wrong Buildroot commit')
@@ -86,7 +87,12 @@ def observe(work):
                 dd.append({'source':name,'uris':['local:'+local],'sha256':None});continue
             if any(u.startswith(('file+','file://')) for u in urls):entry=g['repo_file_download'](k,name,sub,urls,v,br,src)
             else:
-                for u in urls:g['origin'](u)
+                for u in urls:
+                    # This exact official BananaDS wget transport is already
+                    # independently witnessed in the per-engine source lane.
+                    if combined and k=='bananads' and name=='b735f96b3acf8bfaba12004c7a7d53a3e95d5355.tar.gz' and u=='wget+https://github.com/Bananalinux/SuperDrastic/archive':
+                        g['origin'](u[5:])
+                    else:g['origin'](u)
                 entry={'source':name,'uris':urls,'sha256':g['hash_declarations'](v,name,br,src)}
             key=sub+'/'+name;h=entry['sha256']
             need(key not in archives or archives[key]==h,'conflicting metadata archive hash')
@@ -97,12 +103,83 @@ def observe(work):
     result={**info,'buildroot_commit':g['BUILDROOT'],'download_graph_sha256':digest(canon(plan)),'package_count':len(plan),'download_count':len(archives),'scope':'metadata-only, no rights/build lock'}
     (work/'witness-graph.json').write_bytes(canon(plan))
     print('WITNESS_GRAPH '+canon(result).decode())
+# A separate legal-only graph, never a rootfs or package compile lock.
+SA_COMBINED_GRAPH_SHA256='1cba9b0a8f9e556bde016fa4939871ca7d8813f443c9603de3a2fb1528835c71'
+SA_COMBINED_FLAGS={
+    'BR2_PACKAGE_BANANADS','BR2_BANANA_DUOLITE_BANANADS_NATIVE_PILOT',
+    'BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY','BR2_PACKAGE_DUO_EASYRPG_PLAYER',
+    'BR2_PACKAGE_BANANA_KYUHACHI','BR2_PACKAGE_BANANA_GBADS',
+    'BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY',
+}
+def combined_prepare(work):
+    import re
+    work=Path(work).resolve(strict=True);verify_source(work)
+    config=g['safe_file'](work,'out/.config')
+    text=config.read_text()
+    need('BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT=y' in text.splitlines(),'wrong combined owner-clean base')
+    for key in sorted(SA_COMBINED_FLAGS):
+        text=re.sub(r'^(?:# )?'+key+r'(?:=.*| is not set)\n','',text,flags=re.M)+key+'=y\n'
+    config.write_text(text)
+def combined_config(work):
+    work=Path(work).resolve(strict=True)
+    lines=set(g['safe_file'](work,'out/.config').read_text().splitlines())
+    need(all(key+'=y' in lines for key in SA_COMBINED_FLAGS),'combined SA package configuration missing')
+    need('BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT=y' in lines and 'BR2_DOWNLOAD_FORCE_CHECK_HASHES=y' in lines,'combined owner-clean/hash controls missing')
+    forbidden=('BR2_PACKAGE_LINUX_FIRMWARE','BR2_PACKAGE_QCOM_ADRENO_FIRMWARE',
+               'BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE','BR2_PACKAGE_DRASTIC','BR2_PACKAGE_SUPERDRASTIC',
+               'BR2_PACKAGE_DUO_SUPERDRASTIC_WITNESS','BR2_PACKAGE_BANANA_ARMSX2',
+               'BR2_PACKAGE_BANANA_PPSSPP_SA202','BR2_PACKAGE_HOST_GENIMAGE')
+    need(not any(key+'=y' in lines for key in forbidden),'unrelated or donor package in combined graph')
+SA_COMBINED_NEW_PACKAGES={
+    'banana-duckstation-legacy','banana-gbads','banana-gbads-mgba','banana-kyuhachi',
+    'bananads','duo-easyrpg-liblcf','duo-easyrpg-player','fluidsynth','fmt',
+    'harfbuzz','host-icu','icu','inih','opus','pixman',
+}
+def combined_notice_plan(work,plan):
+    # Prior per-engine exact source rights are reused only to compare pinned
+    # archive/version/license and notice bytes, not to confer distribution.
+    src=work/'source';br=work/'buildroot'
+    raw=json.loads(g['safe_file'](work,'show-info.json').read_text())
+    rights={n:json.loads(g['safe_file'](src,'docs/DUOLITE-PUBLIC-SA-RIGHTS/'+n+'.json').read_text())['packages']
+        for n in ('bananads','gbads','kyuhachi','easyrpg','duckstation-legacy')}
+    notices={}
+    for name in sorted(SA_COMBINED_NEW_PACKAGES):
+        v=plan[name]
+        archives={d['source']:d['sha256'] for d in v['downloads']}
+        old=[rows[name]['evidence'] for rows in rights.values() if name in rows and
+             rows[name].get('status')=='reviewed' and
+             rows[name].get('evidence',{}).get('declared_version')==v['version'] and
+             rows[name].get('evidence',{}).get('declared_license')==v['licenses'] and
+             rows[name].get('evidence',{}).get('archives')==archives]
+        need(old,'combined package source rights evidence differs '+name)
+        for notice in v['license_files']:
+            h=g['hash_declarations'](raw[name],notice,br,src)
+            need(any(m.get('notice_sha256',{}).get(notice)==h for m in old),'combined source notice differs '+name+' '+notice)
+            # Buildroot pkg-generic.mk strips host- from RAWNAME/BASENAME_RAW;
+            # host and target notice trees remain separate.
+            host=name.startswith('host-');rawname=name[5:] if host else name
+            rel=('host-licenses/' if host else 'licenses/')+rawname+'-'+v['version']+'/'+notice
+            need(g['path_ok'](rel) and rel not in notices,'duplicate combined notice identity')
+            notices[rel]=h
+    need(len(notices)==61,'combined added package notice count differs')
+    return notices
+def combined_output_guard(work):
+    for name in ('target','images','host','staging'):
+        path=work/'out'/name
+        need(not path.is_symlink() and (not path.exists() or not any(x.is_file() or x.is_symlink() for x in path.rglob('*'))),'combined legal witness produced install/build payload '+name)
+    forbidden_stamps={'.stamp_built','.stamp_target_installed','.stamp_staging_installed','.stamp_host_installed','.stamp_images_installed'}
+    build=work/'out/build'
+    need(not any(f.name in forbidden_stamps for f in build.glob('*/*')),'combined legal witness unexpectedly compiled or installed a package')
+def legal_scope(combined):
+    return (SA_COMBINED_GRAPH_SHA256,201,168) if combined else (LEGAL_GRAPH_SHA256,186,153)
 LEGAL_GRAPH_SHA256='1192a552483a60a50fad3648d35cc7d0c52bed9b61e871cb486141066e5e940b'
-def legal_plan(work,commit):
+def legal_plan(work,commit,combined=False):
     work=Path(work).resolve(strict=True);info=verify_source(work)
     need(info['commit']==commit and len(commit)==40,'legal witness exact source head mismatch')
     plan=json.loads(g['safe_file'](work,'witness-graph.json').read_text())
-    need(digest(canon(plan))==LEGAL_GRAPH_SHA256 and len(plan)==186,'legal witness graph is not exactly reviewed')
+    graph_sha,package_count,archive_count=legal_scope(combined)
+    if combined:combined_config(work)
+    need(digest(canon(plan))==graph_sha and len(plan)==package_count,'legal witness graph is not exactly reviewed')
     archives={}
     for k,v in plan.items():
         for entry in v['downloads']:
@@ -113,25 +190,33 @@ def legal_plan(work,commit):
             key=v['dl_dir']+'/'+entry['source']
             need(g['path_ok'](key) and g['DIGEST'].fullmatch(h) and (key not in archives or archives[key]==h),'invalid legal archive key/hash')
             archives[key]=h
-    need(len(archives)==153 and not any((work/'dl').iterdir()),'legal witness must start from exactly 153 approved archives and empty download directory')
-    receipt={'source':info,'graph_sha256':LEGAL_GRAPH_SHA256,'archives':archives,'scope':'source-only legal observation; no rights or build approval'}
+    need(len(archives)==archive_count and not any((work/'dl').iterdir()),'legal witness must start from exact approved archives and empty download directory')
+    receipt={'source':info,'graph_sha256':graph_sha,'archives':archives,'scope':'source-only legal observation; no rights or build approval'}
+    if combined:
+        notice_plan=combined_notice_plan(work,plan)
+        receipt['new_package_notices']=notice_plan
+        print('SA_COMBINED_PRIOR_NOTICES '+canon({'count':len(notice_plan),'sha256':digest(canon(notice_plan)),'scope':'source provenance only'}).decode())
     (work/'legal-witness-plan.json').write_bytes(canon(receipt))
-    print('LEGAL_WITNESS_PLAN '+canon({'commit':commit,'tree':info['tree'],'source_inventory_sha256':info['source_inventory_sha256'],'graph_sha256':LEGAL_GRAPH_SHA256,'archive_count':len(archives),'plan_sha256':digest(canon(receipt))}).decode())
-def check_legal_downloads(work):
+    print('LEGAL_WITNESS_PLAN '+canon({'commit':commit,'tree':info['tree'],'source_inventory_sha256':info['source_inventory_sha256'],'graph_sha256':graph_sha,'archive_count':len(archives),'plan_sha256':digest(canon(receipt))}).decode())
+def check_legal_downloads(work,combined=False):
     work=Path(work).resolve(strict=True);info=verify_source(work)
     receipt=json.loads(g['safe_file'](work,'legal-witness-plan.json').read_text())
-    need(receipt['source']==info and receipt['graph_sha256']==LEGAL_GRAPH_SHA256 and receipt['scope']=='source-only legal observation; no rights or build approval','legal witness receipt mismatch')
+    graph_sha,package_count,archive_count=legal_scope(combined)
+    if combined:combined_config(work)
+    need(receipt['source']==info and receipt['graph_sha256']==graph_sha and receipt['scope']=='source-only legal observation; no rights or build approval','legal witness receipt mismatch')
     plan=json.loads(g['safe_file'](work,'witness-graph.json').read_text())
-    need(digest(canon(plan))==LEGAL_GRAPH_SHA256,'legal witness graph changed')
+    need(digest(canon(plan))==graph_sha and len(plan)==package_count,'legal witness graph changed')
     expected={v['dl_dir']+'/'+x['source']:x['sha256'] for v in plan.values() for x in v['downloads'] if x['sha256'] is not None}
-    need(receipt['archives']==expected and len(expected)==153,'legal witness archive map changed')
+    need(receipt['archives']==expected and len(expected)==archive_count,'legal witness archive map changed')
+    if combined:
+        need(receipt.get('new_package_notices')==combined_notice_plan(work,plan),'combined prior notice plan changed')
     for name,h in sorted(expected.items()):
         p=g['safe_file'](work/'dl',name);need(g['file_digest'](p)==h,'legal witness downloaded archive SHA mismatch '+name)
         print('LEGAL_WITNESS_ARCHIVE '+canon({'key':name,'sha256':h,'bytes':p.stat().st_size}).decode())
     print('LEGAL_WITNESS_DOWNLOADS '+canon({'count':len(expected),'sha256':digest(canon(expected))}).decode())
-def legal_report(work,rc):
+def legal_report(work,rc,combined=False):
     import csv
-    work=Path(work).resolve(strict=True);check_legal_downloads(work)
+    work=Path(work).resolve(strict=True);check_legal_downloads(work,combined)
     log=g['safe_file'](work,'legal-info.log').read_text(errors='replace')
     out=work/'out/legal-info'
     readme=(out/'README').read_text(errors='replace') if (out/'README').is_file() and not (out/'README').is_symlink() else ''
@@ -158,6 +243,13 @@ def legal_report(work,rc):
                 if p.is_file():
                     row={'path':p.relative_to(out).as_posix(),'sha256':g['file_digest'](g['safe_file'](out,p.relative_to(out).as_posix())),'bytes':p.stat().st_size}
                     notices.append(row);print('LEGAL_WITNESS_NOTICE '+canon(row).decode())
+    if combined:
+        combined_output_guard(work)
+        receipt=json.loads(g['safe_file'](work,'legal-witness-plan.json').read_text())
+        actual={x['path']:x['sha256'] for x in notices}
+        expected=receipt['new_package_notices']
+        need(all(actual.get(path)==h for path,h in expected.items()),'combined actual new package notice bytes incomplete or changed')
+        print('SA_COMBINED_ACTUAL_NOTICES '+canon({'count':len(expected),'sha256':digest(canon(expected)),'scope':'actual legal witness; no distribution approval'}).decode())
     report={'scope':'source-only legal observation; no rights or build approval','exit_code':int(rc),'log_sha256':g['file_digest'](work/'legal-info.log'),'readme_sha256':digest(readme.encode()),'warnings_sha256':digest(canon(warnings)),'errors':errors,'warnings':warnings,'manifests':manifests,'notices_count':len(notices),'notices_sha256':digest(canon(notices))}
     print('LEGAL_WITNESS_RESULT '+canon(report).decode())
     need(int(rc)==0 and readme and len(manifests)==2 and all(x['rows']>0 for x in manifests.values()) and notices and not any(errors.values()),'legal witness incomplete or unresolved ERROR; no approval')
@@ -168,5 +260,11 @@ if __name__=='__main__':
         elif len(sys.argv)==4 and sys.argv[1]=='legal-plan':legal_plan(sys.argv[2],sys.argv[3])
         elif len(sys.argv)==3 and sys.argv[1]=='legal-downloads':check_legal_downloads(sys.argv[2])
         elif len(sys.argv)==4 and sys.argv[1]=='legal-report':legal_report(sys.argv[2],sys.argv[3])
+        elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-prepare':combined_prepare(sys.argv[2])
+        elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-graph':
+            combined_config(sys.argv[2]);observe(sys.argv[2],combined=True)
+        elif len(sys.argv)==4 and sys.argv[1]=='sa-combined-legal-plan':legal_plan(sys.argv[2],sys.argv[3],combined=True)
+        elif len(sys.argv)==3 and sys.argv[1]=='sa-combined-legal-downloads':check_legal_downloads(sys.argv[2],combined=True)
+        elif len(sys.argv)==4 and sys.argv[1]=='sa-combined-legal-report':legal_report(sys.argv[2],sys.argv[3],combined=True)
         else:raise ValueError('expected metadata-only stage or graph')
     except (ValueError,OSError,subprocess.CalledProcessError) as e:sys.exit('REFUSED: '+str(e))

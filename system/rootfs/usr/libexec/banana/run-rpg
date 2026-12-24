@@ -3,6 +3,11 @@
 set -eu
 export LANG=C.UTF-8 LC_CTYPE=C.UTF-8
 sys="$1"; entry="$2"
+if [ "$sys" = easyrpg ]; then
+    case "$(cat /etc/banana/board 2>/dev/null)" in
+    duolite-plus|duo) echo 'EasyRPG native owner is not qualified on this Retroid model.' >&2; exit 69 ;;
+    esac
+fi
 # The new Lite stock EasyRPG route is the verified parent-owned adapter.
 # Keep the original RG DS path unchanged; do not let a stale card choose
 # a donor runtime or unleased KMS on Lite.

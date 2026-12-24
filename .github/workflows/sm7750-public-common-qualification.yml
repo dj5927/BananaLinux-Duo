@@ -101,6 +101,10 @@ jobs:
           offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
           status=0
           offline make "${make_args[@]}" sm7750-common-legal-info > "$work/legal-info.log" 2>&1 || status=$?
+          printf 'SM_COMMON_OFFLINE_LEGAL_EXIT=%s\n' "$status"
+          if [[ "$status" != 0 ]]; then
+            clean python3 -B "$src/tools/sm7750/public-common-qualification.py" report "$work" "$status" || true
+            exit "$status"
+          fi
           clean python3 -B "$src/tools/sm7750/public-common-qualification.py" report "$work" "$status"
-          [[ "$status" == 0 ]]
           echo 'Source/legal observation only; no compile, binaries, firmware, SD, OTA or artifact.'

@@ -1,4 +1,7 @@
 #!/bin/sh
+case "$(cat /etc/banana/board 2>/dev/null)" in
+duolite|duolite-plus|duo) echo 'DuckStation native owner is not qualified on this Retroid model.' >&2; exit 69 ;;
+esac
 [ "$#" = 1 ] || exit 2
 [ -x /usr/lib/banana/duckstation/duckstation-nogui ] || exit 1
 export BANANA_SYSTEM=psx

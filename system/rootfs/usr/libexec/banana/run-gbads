@@ -56,5 +56,14 @@ def choose(argv, app=APPLICATION, tile=TILE, binary=BINARY):
     return ["/bin/bash", "-c", script, *argv], env
 
 if __name__ == "__main__":
+    # This is exclusively the legacy Store wrapper, not the native Lite
+    # owner route. Do not run even a --supported/Store fallback on Retroid.
+    try:
+        board = Path("/etc/banana/board").read_text().strip()
+    except OSError:
+        board = ""
+    if board in ("duolite", "duolite-plus", "duo"):
+        print("GBA DS Store runtime is not qualified on this Retroid model.", file=sys.stderr)
+        sys.exit(69)
     argv, env = choose(sys.argv[1:])
     os.execve(argv[0], argv, env)

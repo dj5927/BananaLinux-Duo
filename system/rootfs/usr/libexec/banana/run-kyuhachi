@@ -4,10 +4,11 @@ set -eu
 umask 077
 # Lite package-only candidate is not an owner-qualified route. Never allow a
 # stale card, donor SDL path or runtime override to create game state here.
-if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
-    echo 'Kyuhachi X Lite package is not yet qualified for native game ownership.' >&2
-    exit 69
-fi
+case "$(cat /etc/banana/board 2>/dev/null)" in
+duolite|duolite-plus|duo)
+    echo 'Kyuhachi X is not yet qualified for native game ownership on this Retroid model.' >&2
+    exit 69 ;;
+esac
 data=${BANANA_KYUHACHI_DATA:-/data}
 runtime="${BANANA_KYUHACHI_RUNTIME:-/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds}"
 rom=${1:-}

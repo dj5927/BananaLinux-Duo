@@ -11,8 +11,9 @@
 BANANADS_VERSION = b735f96b3acf8bfaba12004c7a7d53a3e95d5355
 BANANADS_SITE = https://github.com/Bananalinux/SuperDrastic.git
 BANANADS_SITE_METHOD = git
-ifeq ($(BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY),y)
-# Content-addressed official tarball for package verifier (RGDS keeps its existing Git source recipe).
+ifeq ($(BR2_BANANA_DUOLITE_BANANADS_NATIVE_PILOT),y)
+# Use the same reviewed content-addressed archive in both package-only and installed Lite pilot.
+# RGDS keeps its existing Git source recipe.
 BANANADS_SITE = https://github.com/Bananalinux/SuperDrastic/archive
 BANANADS_SITE_METHOD = wget
 BANANADS_SOURCE = $(BANANADS_VERSION).tar.gz
@@ -91,6 +92,8 @@ endif
 
 define BANANADS_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(BANANADS_BUILDDIR)/bananads $(TARGET_DIR)/usr/bin/bananads
+	$(if $(filter y,$(BR2_BANANA_DUOLITE)), $(INSTALL) -D -m 0644 $(@D)/bananads/LICENSE $(TARGET_DIR)/usr/share/licenses/duolite-bananads/BANANADS-LICENSE)
+	$(if $(filter y,$(BR2_BANANA_DUOLITE)), $(INSTALL) -D -m 0644 $(@D)/melonds/LICENSE $(TARGET_DIR)/usr/share/licenses/duolite-bananads/MELONDS-LICENSE)
 	$(if $(filter y,$(BR2_BANANA_DUOLITE)),mkdir -p $(TARGET_DIR)/usr/share/banana/duolite; printf '%s\n' 'bananads-native-dual-lease:pilot-v1' > $(TARGET_DIR)/usr/share/banana/duolite/bananads-native-pilot)
 endef
 

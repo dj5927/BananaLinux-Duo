@@ -1,4 +1,7 @@
 #!/bin/sh
+case "$(cat /etc/banana/board 2>/dev/null)" in
+duolite-plus|duo) echo 'BananaDS native owner is not qualified on this Retroid model.' >&2; exit 69 ;;
+esac
 # Nintendo DS: BananaDS (docs/EMULATORS.md is the contract this launcher keeps). BananaDS takes every setting from
 # the environment as BANANADS_<KEY> (its docs/SETTINGS.md: render.scale is BANANADS_RENDER_SCALE), over its own
 # file /data/bananads/bananads.conf, so the places and the menu's choices are passed that way.
@@ -181,11 +184,13 @@ export BANANADS_RENDER_RENDERER=gengis
 # Settings > Sleep & power > Power off after sleeping: bananad saved this game's resume state and shut down, and
 # banana-ui started it again at the next boot (/run/banana/resume-once names it): the state loaded this once, Quick
 # resume on or off
-ONCE=0
-[ -f /run/banana/resume-once ] && [ "$(cat /run/banana/resume-once 2>/dev/null)" = "${BANANA_ROM:-$1}" ] && { ONCE=1; rm -f /run/banana/resume-once; echo "run-bananads: resuming after Power off after sleeping" >&2; }
-if ! grep -q '^ *quick_resume *= *on' /data/banana/settings.conf 2>/dev/null; then
-    export BANANADS_RESUME_ON_QUIT=off
-    [ $ONCE = 1 ] || export BANANADS_RESUME_ON_START=off
+if [ "$(cat /etc/banana/board 2>/dev/null)" != duolite ]; then
+    ONCE=0
+    [ -f /run/banana/resume-once ] && [ "$(cat /run/banana/resume-once 2>/dev/null)" = "${BANANA_ROM:-$1}" ] && { ONCE=1; rm -f /run/banana/resume-once; echo "run-bananads: resuming after Power off after sleeping" >&2; }
+    if ! grep -q '^ *quick_resume *= *on' /data/banana/settings.conf 2>/dev/null; then
+        export BANANADS_RESUME_ON_QUIT=off
+        [ $ONCE = 1 ] || export BANANADS_RESUME_ON_START=off
+    fi
 fi
 # the RetroAchievements account from the setup (banana/accounts.conf), for BananaDS's achievements (as run-drastic
 # gives SuperDrastic's)
@@ -231,8 +236,10 @@ esac
 # quick resume state older than the save is dropped, as run-drastic does: loading it would put an older save back
 /usr/libexec/banana/nds-saves "$1" || { echo "DS save sync failed; game not started to protect the newer save" >&2; exit 1; }
 G=${1##*/}; G=${G%.*}
-[ -f "/data/states/nds/$G.resume.mst" ] && [ -f "/data/saves/nds/$G.sav" ] && [ "/data/saves/nds/$G.sav" -nt "/data/states/nds/$G.resume.mst" ] &&
-    rm -f "/data/states/nds/$G.resume.mst"
+if [ "$(cat /etc/banana/board 2>/dev/null)" != duolite ]; then
+    [ -f "/data/states/nds/$G.resume.mst" ] && [ -f "/data/saves/nds/$G.sav" ] && [ "/data/saves/nds/$G.sav" -nt "/data/states/nds/$G.resume.mst" ] &&
+        rm -f "/data/states/nds/$G.resume.mst"
+fi
 # a zipped or 7z'd game: BananaDS opens files only (nds-unpack)
 . /usr/libexec/banana/nds-unpack
 ROM=$1
@@ -242,7 +249,16 @@ esac
 if [ "${BANANA_NDS_NATIVE_LEASE:-}" = 1 ]; then
     export BANANADS_FRONTEND=kms BANANADS_TOP=DSI-1 BANANADS_TOUCH=4c80000.i2c
     export BANANADS_SAVES=/data/saves/nds BANANADS_SAVE_DIR=/data/saves/nds BANANADS_SAVE_PER_GAME_FOLDER=off
-    export BANANADS_STATES=/data/states/nds BANANADS_STATE_DIR=/data/states/nds
+    if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
+        # Shared in-game raw saves are distinct from emulator-specific state.
+        # No ordinary automatic state load/write until canonical generation
+        # is proven. A shutdown-triggered snapshot remains isolated here;
+        # its loading is disabled. Never remove legacy state on timestamps.
+        export BANANADS_RESUME_ON_START=off BANANADS_RESUME_ON_QUIT=off
+        export BANANADS_STATES=/data/states/nds/bananads BANANADS_STATE_DIR=/data/states/nds/bananads
+    else
+        export BANANADS_STATES=/data/states/nds BANANADS_STATE_DIR=/data/states/nds
+    fi
 fi
 cd $D
 exec /usr/bin/bananads "$ROM"

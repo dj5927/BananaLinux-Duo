@@ -36,7 +36,8 @@ PKGS={
 ARMSX2_ARCHIVE='armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.tar'
 ARMSX2_SHA='7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3'
 ARMSX2_ORIGIN='derived:armsx2-reviewed-filtered-source'
-SOURCE_ONLY={'armsx2','superdrastic'}
+SOURCE_FIRST={'armsx2','superdrastic'}
+SOURCE_ONLY={'superdrastic'}  # ARMSX2 only after exact reviewed package lock
 SUPERDRASTIC_ARCHIVE='superdrastic-38ddea84-source-only.tar.gz'
 SUPERDRASTIC_SHA='ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9'
 SUPERDRASTIC_DIRECTORY='system/superdrastic-source'
@@ -74,6 +75,7 @@ PROVIDERS={
  'kyuhachi':{'libSDL2-2.0.so.0'},'gbads':{'libSDL2-2.0.so.0'},
  'duckstation-legacy':{'libSDL2-2.0.so.0'},
  'ppsspp-sa':{'libSDL3.so.0','libSDL3_ttf.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7','libzip.so.5','libEGL.so.1','libGLESv2.so.2'},
+ 'armsx2':{'libSDL3.so.0','libcurl.so.4','libpcap.so.1'},
 }
 FORBIDDEN_CONFIG={'BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2_PACKAGE_FFMPEG_NONFREE',
  'BR2_PACKAGE_LINUX_FIRMWARE','BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE','BR2_PACKAGE_QCOM_ADRENO_FIRMWARE',
@@ -288,7 +290,16 @@ def tar_notices(archive,wanted,raw_dot_root=False):
             seen.add(rel)
     g.need(seen==set(wanted),'pinned license missing from archive: '+str(sorted(set(wanted)-seen)))
 def armsx2_cache_check(engine,work):
-    m=scope(engine,work);g.need(engine=='armsx2' and m['intent'] in ('source-witness-only','legal-witness-only'),'not ARMSX2 source lane')
+    m=scope(engine,work)
+    g.need(engine=='armsx2' and m['intent'] in ('source-witness-only','legal-witness-only','package-only'),
+           'not ARMSX2 source lane')
+    if m['intent']=='package-only':
+        g.need(m.get('rights_status')=='reviewed' and m.get('package_only') is True,
+               'ARMSX2 package cache has no reviewed compile lock')
+        r=rights(engine,work,m)
+        g.need(r.get('download_graph_sha256')==m['download_graph_sha256'] and
+               r['public_legal_witness']['graph_sha256']==m['download_graph_sha256'],
+               'ARMSX2 package cache rights/graph differ')
     cache=work/'armsx2-source-cache'
     g.need(cache.is_dir() and not cache.is_symlink() and cache.resolve(strict=True)==cache and
            {p.name for p in cache.iterdir()}=={ARMSX2_ARCHIVE},'unexpected ARMSX2 source cache')
@@ -367,7 +378,7 @@ def closure_witness(engine,work):
     a=raw_graph(engine,work);closure=resolved_closure(engine,work,a)
     plan={}
     for k in sorted(closure):
-        if engine in SOURCE_ONLY:
+        if engine in SOURCE_FIRST:
             g.need(not re.fullmatch(r'(linux|linux-firmware.*|qcom-adreno-firmware|rocknix-extra-firmware|wireless-regdb|host-genimage|rootfs-.*|banana-ui|retroarch|libretro-.*|bananafront|drastic|superdrastic)',k) and
                    not (k in {v[0] for v in B.values()} and k!=B[engine][0]),'unexpected source-only SA closure '+k)
         v=a[k];d=[]
@@ -421,26 +432,47 @@ SOURCE_ONLY_HTTPS = {
  'xlib_libxshmfence/libxshmfence-1.3.3.tar.xz':('http+http://xorg.freedesktop.org/releases/individual/lib','https://xorg.freedesktop.org/releases/individual/lib/libxshmfence-1.3.3.tar.xz',264860,'d4a4df096aba96fea02c029ee3a44e11a47eb7f7213c1a729be83e85ec3fde10'),
  'webp/libwebp-1.6.0.tar.gz':('http+http://downloads.webmproject.org/releases/webp','https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz',4296070,'e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564'),
 }
+# Canonical GNU hosts for the exact SuperDrastic legal closure. The hosted
+# autoconf ftpmirror redirect failed TLS hostname verification. All six
+# canonical URLs returned direct HTTPS 200 with declared SHA and bytes;
+# no change to the package graph or ARMSX2 transport admission.
+SUPERDRASTIC_GNU_HTTPS = {
+ 'autoconf/autoconf-2.72.tar.xz':('https+https://ftpmirror.gnu.org/autoconf','https://ftp.gnu.org/gnu/autoconf/autoconf-2.72.tar.xz',1389680,'ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a'),
+ 'autoconf-archive/autoconf-archive-2023.02.20.tar.xz':('https+https://ftpmirror.gnu.org/autoconf-archive','https://ftp.gnu.org/gnu/autoconf-archive/autoconf-archive-2023.02.20.tar.xz',678184,'71d4048479ae28f1f5794619c3d72df9c01df49b1c628ef85fde37596dc31a33'),
+ 'automake/automake-1.16.5.tar.xz':('https+https://ftpmirror.gnu.org/automake','https://ftp.gnu.org/gnu/automake/automake-1.16.5.tar.xz',1601740,'f01d58cd6d9d77fbdca9eb4bbd5ead1988228fdb73d6f7a201f5f8d6b118b469'),
+ 'gperf/gperf-3.3.tar.gz':('https+https://ftpmirror.gnu.org/gperf','https://ftp.gnu.org/gnu/gperf/gperf-3.3.tar.gz',1831294,'fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8'),
+ 'libtool/libtool-2.4.6.tar.xz':('https+https://ftpmirror.gnu.org/libtool','https://ftp.gnu.org/gnu/libtool/libtool-2.4.6.tar.xz',973080,'7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f'),
+ 'm4/m4-1.4.21.tar.xz':('https+https://ftpmirror.gnu.org/m4','https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz',2080016,'f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66'),
+}
 def source_only_https_plan(engine,work):
     m=scope(engine,work)
-    g.need(engine in SOURCE_ONLY and m['intent']=='legal-witness-only','not reviewed source-only legal transport')
+    g.need(engine in SOURCE_FIRST and (m['intent']=='legal-witness-only' or
+           (engine=='armsx2' and m['intent']=='package-only')),'not reviewed source-first transport')
     graph=json.loads(g.safe_file(work,'verified-package-graph.json').read_text())
     d=json.loads(g.safe_file(work,'verified-downloads.json').read_text())
     g.need(len(graph)==m['package_count'] and len(d)==m['download_count'] and
            g.digest(g.canon(graph))==m['download_graph_sha256'],'source-only transport graph differs from reviewed plan')
     keys=set(SOURCE_ONLY_HTTPS) if engine=='armsx2' else {'libpthread-stubs/libpthread-stubs-0.5.tar.xz'}
-    expected={k:SOURCE_ONLY_HTTPS[k] for k in keys}
-    seen={}
+    http_expected={k:SOURCE_ONLY_HTTPS[k] for k in keys}
+    gnu_expected=SUPERDRASTIC_GNU_HTTPS if engine=='superdrastic' else {}
+    expected={**http_expected,**gnu_expected}
+    http_seen={};gnu_seen={}
     for v in graph.values():
         for x in v['downloads']:
+            key=v['dl_dir']+'/'+x['source']
             if any(u.startswith(('http+http://','http://')) for u in x['uris']):
-                key=v['dl_dir']+'/'+x['source']
-                g.need(len(x['uris'])==1 and key in expected,'unreviewed historical HTTP source '+key)
+                g.need(len(x['uris'])==1 and key in http_expected,'unreviewed historical HTTP source '+key)
                 row=(x['uris'][0],x['sha256'])
-                g.need(key not in seen or seen[key]==row,'conflicting historical HTTP source '+key)
-                seen[key]=row
-    g.need(seen=={k:(v[0],v[3]) for k,v in expected.items()} and
-           all(d.get(k)==v[3] for k,v in expected.items()),'HTTP source set differs from reviewed transport')
+                g.need(key not in http_seen or http_seen[key]==row,'conflicting historical HTTP source '+key)
+                http_seen[key]=row
+            if key in gnu_expected:
+                g.need(len(x['uris'])==1,'unexpected canonical GNU source URI set '+key)
+                row=(x['uris'][0],x['sha256'])
+                g.need(key not in gnu_seen or gnu_seen[key]==row,'conflicting canonical GNU source '+key)
+                gnu_seen[key]=row
+    g.need(http_seen=={k:(v[0],v[3]) for k,v in http_expected.items()} and
+           gnu_seen=={k:(v[0],v[3]) for k,v in gnu_expected.items()} and
+           all(d.get(k)==v[3] for k,v in expected.items()),'source set differs from reviewed HTTPS transport')
     return expected,m['download_graph_sha256']
 def source_only_https_seed(engine,work):
     g.verify_materialized(work)
@@ -454,7 +486,7 @@ def source_only_https_seed(engine,work):
         g.need(g.path_ok(key) and key.count('/')==1,'unsafe HTTPS archive path')
         p=dl/key;p.parent.mkdir(mode=0o700);part=p.parent/'.verified-https.part'
         g.need(not os.path.lexists(p) and not os.path.lexists(part),'unexpected HTTPS destination')
-        # All four were independently observed direct HTTP 200 over HTTPS.
+        # All admitted canonical endpoints were independently observed direct HTTP 200 over HTTPS.
         # Do not follow redirects at all, even to another official host.
         raw=subprocess.run(['curl','--fail','--silent','--show-error','--proto','=https','--proto-redir','=https',
             '--connect-timeout','10','--max-time','120','--max-filesize',str(size),'--retry','2',
@@ -478,7 +510,7 @@ def source_only_https_verify(engine,work):
         g.need(p.stat().st_size==row['bytes'] and g.file_digest(p)==row['sha256'],'transported source bytes changed '+row['key'])
 def downloads(engine,work):
     g.need(scope(engine,work)['intent'] in ('package-only','legal-witness-only'),'not a reviewed source lane');g.downloads(work)
-    if engine in SOURCE_ONLY:source_only_https_verify(engine,work)
+    if engine in SOURCE_FIRST:source_only_https_verify(engine,work)
 def legal(engine,work):
     m=scope(engine,work);g.need(m['intent']=='package-only','no package review')
     for name in ('manifest.csv','host-manifest.csv'):
@@ -492,6 +524,25 @@ def legal(engine,work):
     g.need(not errors,'legal-info recorded '+str(errors)+' errors; review before compilation')
     rows={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in (('package_warnings',warning),('log',log))}
     g.need(g.digest(g.canon(rows))==m['legal_warnings_sha256'],'unreviewed legal warning set')
+    if engine=='armsx2':
+        evidence=rights(engine,work,m)['public_legal_witness']
+        g.need(evidence['graph_sha256']==m['download_graph_sha256'] and evidence['warnings_sha256']==m['legal_warnings_sha256'],
+               'ARMSX2 actual legal witness identity differs')
+        out=work/'out/legal-info';notices=[];manifests={}
+        for name in ('manifest.csv','host-manifest.csv'):
+            p=g.safe_file(out,name)
+            with p.open(newline='',encoding='utf-8') as f:rows_csv=list(csv.reader(f))
+            g.need(rows_csv and rows_csv[0][0].strip().upper()=='PACKAGE','missing ARMSX2 legal manifest header')
+            manifests[name]={'rows':len(rows_csv)-1,'sha256':g.file_digest(p)}
+        for directory in ('licenses','host-licenses'):
+            for p in sorted((out/directory).rglob('*')):
+                g.need(not p.is_symlink(),'unsafe ARMSX2 legal notice')
+                if p.is_file():
+                    rel=p.relative_to(out).as_posix();q=g.safe_file(out,rel)
+                    notices.append({'path':rel,'sha256':g.file_digest(q),'bytes':q.stat().st_size})
+        g.need(manifests==evidence['manifests'] and len(notices)==evidence['notices_count'] and
+               g.digest(g.canon(notices))==evidence['notices_sha256'],'ARMSX2 actual legal manifests/notices changed')
+        print('PASS exact ARMSX2 legal notice and manifest receipt',len(notices),evidence['notices_sha256'])
     print('PASS exact reviewed package legal warnings',engine,len(rows['package_warnings']),len(rows['log']))
 def legal_witness(engine,work,rc):
     m=scope(engine,work);g.need(m['intent']=='legal-witness-only','not legal witness lane')
@@ -530,26 +581,27 @@ def legal_witness(engine,work,rc):
     g.need(int(rc)==0 and len(manifests)==2 and all(x['rows']>0 for x in manifests.values()) and notices and not any(errors.values()),'incomplete legal witness or unresolved ERROR; no rights approval')
     images=work/'out/images'
     g.need(not images.exists() or not any(images.iterdir()),'unexpected image')
-def ppsspp_sdk_metadata(work):
-    g.need(scope('ppsspp-sa',work)['intent']=='package-only','no PPSSPP package review')
+def ppsspp_sdk_metadata(work,engine='ppsspp-sa'):
+    g.need(engine in ('ppsspp-sa','armsx2') and scope(engine,work)['intent']=='package-only','no SA package review')
     host=work/'out/host';triple='aarch64-buildroot-linux-gnu';stage=host/triple/'sysroot'
     expected={'GNU_TARGET_NAME':triple,'HOST_DIR':str(host),'STAGING_DIR':str(stage),
               'TARGET_CROSS':str(host/'bin/aarch64-linux-')}
     actual={}
-    for line in g.safe_file(work,'ppsspp-sdk-vars.txt').read_text().splitlines():
+    receipt='ppsspp-sdk-vars.txt' if engine=='ppsspp-sa' else 'armsx2-sdk-vars.txt'
+    for line in g.safe_file(work,receipt).read_text().splitlines():
         k,sep,v=line.partition('=')
         g.need(sep and k in expected and k not in actual,'unexpected PPSSPP SDK metadata field')
         actual[k]=v
     g.need(actual==expected,'PPSSPP SDK metadata differs from pinned Buildroot path')
     return host,triple,stage
 
-def ppsspp_sdk_closure(work,binary,direct):
+def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
     """Resolve the linked ARM64 dependency set only within this build's SDK."""
     import stat
     # Pinned Buildroot package-only builds deliberately do not run
     # staging-finalize, so out/staging may legitimately be missing. Use
     # exact live Make metadata and canonical target sysroot instead.
-    host,triple,stage=ppsspp_sdk_metadata(work)
+    host,triple,stage=ppsspp_sdk_metadata(work,engine)
     g.need(host.is_dir() and host.resolve(strict=True)==host and host.is_relative_to(work),
            'unexpected PPSSPP host SDK')
     g.need(stage.is_dir() and stage.resolve(strict=True)==stage and stage.is_relative_to(host),
@@ -562,7 +614,7 @@ def ppsspp_sdk_closure(work,binary,direct):
            'unexpected PPSSPP cross compiler')
     # The actual package link already used the external cross wrapper.
     # Do not add a new compiler invocation to this read-only verifier.
-    print('PPSSPP_SDK_PATH '+g.canon({'triple':triple,'stage_relative':stage.relative_to(work).as_posix(),
+    print(('PPSSPP_SDK_PATH ' if engine=='ppsspp-sa' else 'ARMSX2_SDK_PATH ')+g.canon({'triple':triple,'stage_relative':stage.relative_to(work).as_posix(),
           'staging_alias_present':alias.exists() or alias.is_symlink()}).decode(),flush=True)
     libdirs=('lib','usr/lib','lib64','usr/lib64')
     def staged_path(rel):
@@ -645,8 +697,71 @@ def ppsspp_sdk_closure(work,binary,direct):
     result={'scope':'matching Buildroot target staging SDK only; no sealed-root or runtime proof',
             'direct':sorted(direct),'interpreter':loader,'providers':rows,
             'providers_sha256':g.digest(g.canon(rows))}
-    print('PPSSPP_SDK_CLOSURE '+g.canon(result).decode())
+    print(('PPSSPP_SDK_CLOSURE ' if engine=='ppsspp-sa' else 'ARMSX2_SDK_CLOSURE ')+g.canon(result).decode())
     return result
+def armsx2_compiled_checks(work,build,p):
+    """Qualify actual ARM64 link/feature objects, never execute the candidate."""
+    host,triple,stage=ppsspp_sdk_metadata(work,engine='armsx2')
+    g.need(host.is_dir() and host.resolve(strict=True)==host and stage.is_dir() and stage.resolve(strict=True)==stage,
+           'unexpected ARMSX2 SDK path')
+    root=build/'banana-armsx2-28dba6071d25398032d830eda9ce3f675ac0e645'
+    croot=root/'buildroot-build'
+    cache=g.safe_file(root,'buildroot-build/CMakeCache.txt').read_text()
+    expected={'ENABLE_TESTS':'OFF','ENABLE_RECOMPILER_TEST_HOOKS':'OFF','ENABLE_QT_UI':'OFF',
+              'ENABLE_QT_DEBUGGER':'OFF','ENABLE_SDL_FRONTEND':'ON','ENABLE_LIBRETRO':'OFF',
+              'ENABLE_GSRUNNER':'OFF','ENABLE_VURUNNER':'OFF','ENABLE_EERUNNER':'OFF',
+              'LTO_PCSX2_CORE':'OFF','USE_OPENGL':'ON','USE_GLES':'ON','USE_VULKAN':'ON',
+              'ARMSX2_ENABLE_LSFG':'ON','X11_API':'OFF','WAYLAND_API':'OFF',
+              'BUNDLE_EMOJI_FONT':'OFF','ENABLE_MOBILE_GAMEDB_OVERLAY':'OFF',
+              'ARMSX2_EMBED_RESOURCES':'OFF','ARMSX2_EMBED_PATCHES':'OFF',
+              'PLUTOVG_BUILD_EXAMPLES':'OFF','PLUTOSVG_BUILD_EXAMPLES':'OFF','PLUTOSVG_ENABLE_FREETYPE':'ON',
+              'BUILD_SHARED_LIBS':'OFF','CMAKE_SKIP_RPATH':'ON',
+              'SHADERC_LIBRARY':str(stage/'usr/lib/libshaderc_combined.a'),
+              'SHADERC_INCLUDE_DIR':str(stage/'usr/include')}
+    for k,v in expected.items():
+        g.need(re.findall(r'^'+re.escape(k)+r':[^=]*=(.*)$',cache,re.M)==[v],'ARMSX2 CMake flag mismatch '+k)
+    # Actual SDL3 staging Vulkan configuration was selected only in ARMSX2.
+    sc=g.safe_file(build,'banana-sdl3-3.4.10/buildroot-build/CMakeCache.txt').read_text()
+    g.need(re.findall(r'^SDL_VULKAN:[^=]*=(.*)$',sc,re.M)==['ON'],'ARMSX2 SDL Vulkan not configured')
+    header=g.safe_file(build,'banana-sdl3-3.4.10/buildroot-build/CMakeFiles/SDL_build_config.h.intermediate').read_text()
+    g.need('#define SDL_VIDEO_VULKAN 1' in header.splitlines(),'ARMSX2 SDL Vulkan not built')
+    static=g.safe_file(stage,'usr/lib/libshaderc_combined.a')
+    with static.open('rb') as f:g.need(f.read(8)==b'!<arch>\n','not actual static shaderc archive')
+    archive_elf=subprocess.check_output(['readelf','-W','-h',str(static)],text=True)
+    classes=re.findall(r'Class:\s+(\S+)',archive_elf);machines=re.findall(r'Machine:\s+([^\n]+)',archive_elf)
+    g.need(classes and len(classes)==len(machines) and set(classes)=={'ELF64'} and {m.strip() for m in machines}=={'AArch64'},
+           'ARMSX2 static shaderc provider ABI')
+    g.need(not any((stage/'usr/lib').glob('libshaderc_shared.so*')),'unexpected shared shaderc SDK')
+    objects={}
+    for name in ('GSLsfg.cpp.o','FrameGen.cpp.o','LsfgTranslate.cpp.o','dxbc_translate.cpp.o'):
+        found=[f for f in croot.rglob(name) if f.is_file() and not f.is_symlink() and f.resolve().is_relative_to(croot)]
+        g.need(len(found)==1,'missing/ambiguous compiled LSFG object '+name)
+        h=subprocess.check_output(['readelf','-W','-h',str(found[0])],text=True)
+        g.need(re.search(r'Class:\s+ELF64',h) and re.search(r'Machine:\s+AArch64',h) and re.search(r'Type:\s+REL',h),
+               'wrong LSFG object ABI '+name)
+        objects[name]=g.file_digest(found[0])
+    # Look for actual definitions, not just a header or imported undefined symbol.
+    required={'GSLsfg::PresentWithGeneration(':False,'armsx2::dxbc::translate_compute(':False,
+              'shaderc_compile_into_spv':False}
+    proc=subprocess.Popen(['readelf','-W','-s','--demangle',str(p)],stdout=subprocess.PIPE,text=True)
+    try:
+        for line in proc.stdout:
+            if re.search(r'\bUND\b',line):continue
+            for key in required:
+                if key in line:required[key]=True
+    finally:
+        proc.stdout.close();g.need(proc.wait()==0,'ARMSX2 actual linked symbols unreadable')
+    g.need(all(required.values()),'missing linked ARMSX2/LSFG/static shaderc symbols '+str(required))
+    # This is read-only evidence, not a launch. The exact patched source and
+    # retained binary guard prohibit startup, DRM master, PCM, BIOS and DLL.
+    import mmap
+    with p.open('rb') as f, mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as m:
+        g.need(m.find(b'ARMSX2 source/link qualification only; runtime is not admitted.')>=0,'ARMSX2 compile-only guard missing')
+    result={'scope':'ARM64 compile/link only; native LSFG capability not admitted; no runtime or device proof',
+            'cmake_flags':{k:('target-staging:'+Path(v).relative_to(stage).as_posix() if k.startswith('SHADERC_') else v) for k,v in expected.items()},
+            'static_shaderc_sha256':g.file_digest(static),'static_shaderc_members':len(classes),
+            'lsfg_objects_sha256':objects,'linked_symbols':required,'runtime_guard_present':True}
+    print('ARMSX2_COMPILE_FEATURES '+g.canon(result).decode(),flush=True)
 def elf(engine,work):
     g.need(scope(engine,work)['intent']=='package-only','no package review');g.verify_materialized(work)
     build=work/'out/build'
@@ -654,9 +769,10 @@ def elf(engine,work):
       'bananads':'bananads-b735f96b3acf8bfaba12004c7a7d53a3e95d5355','easyrpg':'duo-easyrpg-player-409a0bff37f0049f93286ee2019d851301eb7506',
       'kyuhachi':'banana-kyuhachi-0.8.1-banana-0.7.53','gbads':'banana-gbads-2b7130a3b9499c699ca67a2714766ed409339a89',
       'ppsspp-sa':'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419',
-      'duckstation-legacy':'banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a'}[engine]
+      'duckstation-legacy':'banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a',
+      'armsx2':'banana-armsx2-28dba6071d25398032d830eda9ce3f675ac0e645'}[engine]
     names={'bananads':['bananads','bananads-tests'],'easyrpg':['easyrpg-player'],'kyuhachi':['kyuhachi-x'],
-           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui']}[engine]
+           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui'],'armsx2':['armsx2-sdl']}[engine]
     if engine=='ppsspp-sa':
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
         native={'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON',
@@ -685,17 +801,30 @@ def elf(engine,work):
         if engine=='ppsspp-sa':
             forbidden=sorted(x for x in deps if re.fullmatch(r'lib(?:X[A-Za-z0-9_-]*|xcb(?:-[A-Za-z0-9_-]+)?|wayland-(?:client|egl))\.so(?:\.[0-9]+)*',x))
             g.need(not forbidden,'unexpected direct desktop display dependency '+str(forbidden))
+        if engine=='armsx2':
+            forbidden=sorted(x for x in deps if re.fullmatch(r'lib(?:X[A-Za-z0-9_-]*|xcb(?:-[A-Za-z0-9_-]+)?|wayland-(?:client|egl)|Qt[0-9][A-Za-z0-9_-]*|shaderc(?:_shared)?)\.so(?:\.[0-9]+)*',x))
+            g.need(not forbidden,'unexpected ARMSX2 desktop/Qt/shared shaderc dependency '+str(forbidden))
         # Independent compiled ELF receipt survives a later separate SDK
         # closure failure; the final package PASS remains after all guards.
         print(json.dumps({'engine':engine,'elf':name,'bytes':p.stat().st_size,'sha256':g.file_digest(p),'machine':'AArch64',
                           'needed':sorted(deps),'scope':'source-compile-link-only'},sort_keys=True),flush=True)
         if engine=='ppsspp-sa':
             ppsspp_sdk_closure(work,p,deps)
+        if engine=='armsx2':
+            armsx2_compiled_checks(work,build,p)
+            ppsspp_sdk_closure(work,p,deps,engine='armsx2')
     target=work/'out/target'
     forbidden=['usr/bin/bananads','usr/lib/superdrastic','usr/share/drastic','etc/banana/update-enabled',
                'usr/share/banana/duolite/bananads-native-pilot','usr/share/banana/duolite/easyrpg-pilot',
                'usr/lib/banana/duolite-easyrpg/easyrpg/easyrpg-player','usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/trial-ready',
                'usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x','usr/lib/libretro/ppsspp_libretro.so','usr/bin/duckstation-nogui','usr/bin/duckstation-qt','usr/lib/libretro/duckstation_libretro.so']
+    if engine=='armsx2':
+        forbidden+=['usr/bin/armsx2-sdl','usr/bin/pcsx2-sdl','usr/bin/pcsx2-qt','usr/lib/libshaderc_combined.a',
+                    'usr/lib/libretro/armsx2_libretro.so','usr/share/PCSX2','usr/share/armsx2']
+        g.need(not any((target/'usr/lib').glob('libSDL3.so*')) and
+               not any((target/'usr/lib').glob('libshaderc_shared.so*')) and
+               not any(p.name.lower()=='lossless.dll' for p in target.rglob('*')),
+               'unexpected ARMSX2 staging/owner asset in target')
     g.need(not any(os.path.lexists(target/p) for p in forbidden),'unexpected SA install/runtime marker')
     for p in ('lib/firmware','usr/lib/firmware'):
         d=target/p;g.need(not d.is_symlink() and (not d.exists() or not any(d.rglob('*'))),'firmware created')
@@ -719,6 +848,9 @@ if __name__=='__main__':
             elif phase=='ppsspp-sdk-metadata':
                 g.need(engine=='ppsspp-sa','wrong SDK metadata engine');ppsspp_sdk_metadata(work)
                 print('PASS exact PPSSPP Buildroot SDK metadata before compile')
+            elif phase=='armsx2-sdk-metadata':
+                g.need(engine=='armsx2','wrong SDK metadata engine');ppsspp_sdk_metadata(work,engine)
+                print('PASS exact ARMSX2 Buildroot SDK metadata before compile')
             elif phase in ('configure','graph','downloads','legal','elf'):globals()[phase](engine,work)
             else:raise ValueError('bad public SA phase')
         else:raise ValueError('bad public SA invocation')

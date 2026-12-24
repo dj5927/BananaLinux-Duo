@@ -119,3 +119,9 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Plus local 14-core/12-program inert target independent audit PASS retained with original old ICD failure preserved. Comparison evidence shows build timestamps/absolute source paths may contribute to three differing hashes; no whole-target bit reproducibility claim. Kernel and module receipts retained, model/owner firmware and actual independent staging and runtime/storage/OTA gates remain pending.
 - Exact hosted SM 51652384203 and Saturn 51656677870 completed success; Saturn native runtime remains compile-only and is not activated by final-image allowlists.
 - Actual complete verified SD images **0/2**. Main unchanged `4670b3c6c729a251d2cd830be06f4368688f8282`.
+
+## 2026-12-25 07:00 KST — scheduled checkpoint
+
+- Lite actual canonical offline build: ARM64 kernel and exact model DTB remain present; ARMSX2, PPSSPP-SA202, earlier emulator/dependency packages and Banana UI/daemon have reached install-to-target or subsequent package build. Current bananads native source/link compilation active, 186 package build stamps observed (not a whole-image percentage). No packed root or final sealed image yet. Original static seal remains unchanged; after actual finalized bytes, diagnostic-only read-only method is ready to identify exact RPATH/RUNPATH refusal if repeated.
+- Plus actual local inert common target independent audit PASS, kernel/module receipts and source-only prospective model/staging checks retained. Owner-private 26-file gap and independent model/staged-root, physical/runtime/store/OTA gates remain; no further unqualified root/carrier activation.
+- Successful exact SM and Saturn hosted witnesses unchanged. Main `4670b3c6c729a251d2cd830be06f4368688f8282`; full independently verified SD images **0/2**.

@@ -1,5 +1,13 @@
 include $(sort $(wildcard $(BR2_EXTERNAL_BANANA_PATH)/package/*/*.mk))
 
+# zlib 1.3.2: the old www.zlib.net .tar.xz URL can return an HTML page.
+# Use the maintainer's exact release archive; Buildroot's original source
+# SHA256 remains mandatory for both target and host variants.
+ifeq ($(LIBZLIB_VERSION),1.3.2)
+LIBZLIB_SITE = https://github.com/madler/zlib/releases/download/v1.3.2
+HOST_LIBZLIB_SITE = $(LIBZLIB_SITE)
+endif
+
 # SDL2 with its dummy video driver (Buildroot leaves it out): SuperDrastic runs DraStic with SDL_VIDEODRIVER=dummy and
 # draws to the panels itself. Without the driver SDL_Init(VIDEO) fails and DraStic crashes a second in (its benchmark
 # table indexed with garbage). The last --enable/--disable wins in configure.

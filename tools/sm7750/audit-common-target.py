@@ -116,6 +116,11 @@ def guard_tree(root):
                 need(stat.S_ISDIR(mode) or (stat.S_ISREG(mode) and not mode&0o111),"active startup script "+rel)
             if rel.startswith(("etc/dropbear/","root/.ssh/")):
                 need(not stat.S_ISREG(mode),"unexpected credential file "+rel)
+def verify_turnip(root,source):
+    # This inert target uses the exact Cortex-A53 SM common configuration,
+    # not the Lite Cortex-A73 integrated-target manifest policy.
+    return runpy.run_path(str(source/"buildroot/board/duolite/vulkan-qualification/verify-turnip-build.py"))["verify"](root,profile="sm7750-common")
+
 def verify(root,source):
     root=canonical_dir(root);source=canonical_dir(source)
     guard_tree(root)
@@ -129,7 +134,7 @@ def verify(root,source):
     for c in q["PORTABLE"]:need(q["portable_core_ok"](root,c),"portable core/notice drift "+c)
     need(q["kairo_payload_ok"](root),"Kairo source/notice/core proof missing")
     p=root/q["PCE_ISO"];need(p.is_file() and not p.is_symlink() and p.read_bytes()==q["PCE_ISO_MARK"],"PCE ISO compiled source marker missing")
-    t=runpy.run_path(str(source/"buildroot/board/duolite/vulkan-qualification/verify-turnip-build.py"))["verify"](root)
+    t=verify_turnip(root,source)
     strings={"usr/bin/banana-ui":b"SM7750 native transport not yet admitted",
              "usr/bin/bananafront":b"SM7750 game runtime not admitted",
              "usr/bin/retroarch":b"SM7750 Vulkan context denied: model WSI not admitted"}

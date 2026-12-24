@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-import importlib.util
+import importlib.util,json
 from pathlib import Path
 import tempfile
 import unittest
@@ -33,4 +33,16 @@ class Tests(unittest.TestCase):
         (self.root/"fake").write_bytes(b"not an elf")
         with self.assertRaises(ValueError):a.elf_head(self.root/"fake")
     def test_exact_candidate_core_count(self):self.assertEqual(len(a.CORES),14)
+    def test_turnip_callsite_uses_only_sm_profile(self):
+        lib=self.root/"usr/lib";lib.mkdir(parents=True)
+        icd=self.root/"usr/share/vulkan/icd.d";icd.mkdir(parents=True)
+        head=bytearray(64);head[:6]=b"\x7fELF\x02\x01";head[18:20]=(183).to_bytes(2,"little")
+        for name in ("libvulkan.so.1","libvulkan_freedreno.so"):(lib/name).write_bytes(head)
+        p=icd/"freedreno_icd.cortex-a53.json"
+        p.write_text(json.dumps({"ICD":{"library_path":"libvulkan_freedreno.so","api_version":"1.4.0"}}))
+        source=Path(__file__).resolve().parents[2]
+        self.assertEqual(a.verify_turnip(self.root,source)["icd"]["path"],"usr/share/vulkan/icd.d/"+p.name)
+        for name in ("freedreno_icd.cortex-a73.json","freedreno_icd.aarch64.json","freedreno_icd.json"):
+            other=icd/name;p.rename(other);p=other
+            with self.assertRaises(ValueError):a.verify_turnip(self.root,source)
 if __name__=="__main__":unittest.main()

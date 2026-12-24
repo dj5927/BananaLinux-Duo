@@ -26,3 +26,11 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ### 04:11 KST update
 
 - Exact SM7750 d8644a8 local controller launched on separate native ext4 work directory. Initial reviewed public source staging produced its exact build-scope receipt; offline legal and common target-finalize remain pending. Both Lite and SM local builds now have independent work directories, process/resource guards and private output plans. No public binary release.
+
+## 2026-12-25 04:20 KST — build checkpoint
+
+- Source baseline: `d8644a8cd6908faec62b049360c3ac474c1bc8e3` (main); no new source patch admitted in this interval.
+- Lite: [public qualification run 51641623777](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51641623777) in progress. Exact owner-local full build is acquiring hash-checked source archives; isolated composer tools passed five synthetic tests. Neither qualification nor a complete SD image is claimed yet.
+- Duo Plus: [common compile run 51640641773](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51640641773) completed with an unexpected ICD filename audit refusal after target-finalize; previous notice-family refusal cleared. Exact filename and minimal correction are under investigation. Separate clean local source acquisition initially hit GNU Make 4.3 stack failure, then resumed actual verified downloads with 64 MiB soft stack and unchanged source/rights gates. Exact kernel image exists; module compilation/receipt still pending.
+- Saturn: [legal witness 51647674579](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51647674579) passed; [compile witness 51648505178](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51648505178) in progress. Earlier independent ARM64 compile witness is not a runtime qualification.
+- Final independently verified Lite / Plus SD images: **0/2**. Owner-firmware, physical-board and OTA activation gates remain fail-closed. No incomplete firmware or OTA activation published.

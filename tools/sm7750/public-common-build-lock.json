@@ -34,7 +34,7 @@
   "schema": "sm7750-public-common-build-lock-v1",
   "scope": "sm7750-owner-clean-common-target-finalize-only",
   "source_entry_count": 3705,
-  "source_inventory_sha256": "3c6347a6a509a640510a7a204eed0f08f7627219e74ca981813c190fd1fe0689",
+  "source_inventory_sha256": "980b15379e27cca80b711e9391e405dc1753e9e5429b8493369dd589e510ecf6",
   "target_finalize_only": true,
   "workflow_sha256": {
     ".github/workflows/duolite-public-qt.yml": "2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff",

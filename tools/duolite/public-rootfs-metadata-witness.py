@@ -151,10 +151,10 @@ SA_COMBINED_GNU_HTTPS = {
     'gperf/gperf-3.3.tar.gz':('https+https://ftpmirror.gnu.org/gperf', 'https://ftp.gnu.org/gnu/gperf/gperf-3.3.tar.gz', 1831294, 'fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8'),
     # Hosted canonical origin timed out mid-file. Linux Kernel Archives'
     # GNU mirror (https://mirrors.kernel.org/) served this exact archive
-    # direct HTTPS 200, same size/hash. This is the only alternate endpoint.
+    # direct HTTPS 200, same size/hash. Use only these three verified late-stage mirror endpoints.
     'libtool/libtool-2.4.6.tar.xz':('https+https://ftpmirror.gnu.org/libtool', 'https://mirrors.kernel.org/gnu/libtool/libtool-2.4.6.tar.xz', 973080, '7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f'),
-    'm4/m4-1.4.21.tar.xz':('https+https://ftpmirror.gnu.org/m4', 'https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz', 2080016, 'f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66'),
-    'readline/readline-8.3.tar.gz':('https+https://ftpmirror.gnu.org/readline', 'https://ftp.gnu.org/gnu/readline/readline-8.3.tar.gz', 3419642, 'fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc'),
+    'm4/m4-1.4.21.tar.xz':('https+https://ftpmirror.gnu.org/m4', 'https://mirrors.kernel.org/gnu/m4/m4-1.4.21.tar.xz', 2080016, 'f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66'),
+    'readline/readline-8.3.tar.gz':('https+https://ftpmirror.gnu.org/readline', 'https://mirrors.kernel.org/gnu/readline/readline-8.3.tar.gz', 3419642, 'fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc'),
 }
 def combined_https_plan(work):
     info=verify_source(work);combined_config(work)

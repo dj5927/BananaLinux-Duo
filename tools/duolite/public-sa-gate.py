@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Public-only exact-source witness, or separately locked standalone package compile."""
-import hashlib,importlib.util,json,os,re,subprocess,sys,tarfile
+import csv,hashlib,importlib.util,json,os,re,subprocess,sys,tarfile
 from pathlib import Path,PurePosixPath
 HERE=Path(__file__).resolve().parent
 s=importlib.util.spec_from_file_location('public_build_read_helpers',HERE/'public-build-gate.py')
@@ -16,6 +16,7 @@ B={
  'ppsspp-sa':('banana-ppsspp-sa202',{'BR2_PACKAGE_BANANA_PPSSPP_SA202':'y'}),
 }
 LOCKS={k:'tools/duolite/public-sa-locks/'+k+'.json' for k in B}
+PLANS={k:'tools/duolite/public-sa-source-plans/'+k+'.json' for k in B}
 RIGHTS={k:'docs/DUOLITE-PUBLIC-SA-RIGHTS/'+k+'.json' for k in B}
 PKGS={
  'bananads':['bananads'],'easyrpg':['duo-easyrpg-player','duo-easyrpg-liblcf'],
@@ -48,7 +49,7 @@ FORBIDDEN_CONFIG={'BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2
  'BR2_PACKAGE_WIRELESS_REGDB','BR2_PACKAGE_HOST_GENIMAGE'}
 def scope(engine,work):
     m=json.loads((work/'lock.json').read_text())
-    g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','package-only'),'wrong SA scope')
+    g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','legal-witness-only','package-only'),'wrong SA scope')
     return m
 def rights(engine,work,meta):
     p=g.safe_file(work/'source',RIGHTS[engine])
@@ -62,12 +63,12 @@ def rights(engine,work,meta):
     return r
 def stage(engine,intent,repo,commit,repo_name,work):
     repo=repo.resolve();work=work.resolve()
-    g.need(repo_name==REPO and intent in ('source-witness-only','package-only'),'wrong public repo/intent')
+    g.need(repo_name==REPO and intent in ('source-witness-only','legal-witness-only','package-only'),'wrong public repo/intent')
     g.need(g.git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
     g.need(c.returncode==1,'unsafe local credential config')
-    allowed={g.WORKFLOW,WORKFLOW};control={g.LOCK,*LOCKS.values()}
+    allowed={g.WORKFLOW,WORKFLOW};control={g.LOCK,*LOCKS.values(),*PLANS.values()}
     if intent=='package-only':
         try:m=json.loads(g.git(repo,'show',commit+':'+LOCKS[engine]))
         except subprocess.CalledProcessError:raise ValueError('reviewed per-engine SA package lock missing')
@@ -78,6 +79,14 @@ def stage(engine,intent,repo,commit,repo_name,work):
             g.need(isinstance(m.get(k),str) and g.DIGEST.fullmatch(m[k]),'missing SA digest '+k)
         for k in ('source_entry_count','package_count','download_count'):
             g.need(type(m.get(k)) is int and m[k]>0,'missing SA count '+k)
+    elif intent=='legal-witness-only':
+        try:m=json.loads(g.git(repo,'show',commit+':'+PLANS[engine]))
+        except subprocess.CalledProcessError:raise ValueError('reviewed per-engine SA source plan missing')
+        g.need(m.get('schema')=='duolite-public-sa-source-plan-v1' and m.get('scope')=='public-source-sa-legal-witness-only' and m.get('engine')==engine and m.get('repository')==REPO and m.get('buildroot_commit')==g.BUILDROOT and m.get('legal_only') is True,'wrong SA source plan')
+        for k in ('source_inventory_sha256','download_graph_sha256'):
+            g.need(isinstance(m.get(k),str) and g.DIGEST.fullmatch(m[k]),'missing source-plan digest '+k)
+        for k in ('source_entry_count','package_count','download_count'):
+            g.need(type(m.get(k)) is int and m[k]>0,'missing source-plan count '+k)
     else:m={'intent':intent,'engine':engine,'repository':REPO,'commit':commit,'scope':'source-witness-only'}
     m['intent']=intent
     rows={}
@@ -87,7 +96,7 @@ def stage(engine,intent,repo,commit,repo_name,work):
         g.need(g.path_ok(name) and name not in rows and kind=='blob' and mode in ('100644','100755','120000'),'unexpected Git entry')
         g.need(not name.startswith('ota/') and name!='ota' and
                (not name.startswith('.github/workflows/') or name in allowed) and
-               (not name.startswith('tools/duolite/public-sa-locks/') or name in control),'unexpected workflow/feed/control path')
+               (not name.startswith(('tools/duolite/public-sa-locks/','tools/duolite/public-sa-source-plans/')) or name in control),'unexpected workflow/feed/control path')
         rows[name]=(mode,oid)
     g.need(WORKFLOW in rows,'SA workflow missing')
     src=work/'source';src.mkdir(mode=0o700)
@@ -113,10 +122,10 @@ def stage(engine,intent,repo,commit,repo_name,work):
     finally:
         proc.stdin.close();proc.stdout.close();g.need(proc.wait()==0,'Git blob source read failed')
     count=len(manifest);h=g.digest(g.canon(manifest))
-    if intent=='package-only':
+    if intent in ('package-only','legal-witness-only'):
         g.need(count==m['source_entry_count'] and h==m['source_inventory_sha256'] and
                workflow_hashes==m.get('workflow_sha256s'),'reviewed SA source/workflow inventory changed')
-        rights(engine,work,m)
+        if intent=='package-only':rights(engine,work,m)
     else:m.update(source_entry_count=count,source_inventory_sha256=h,workflow_sha256s=workflow_hashes)
     (work/'source-inventory.json').write_bytes(g.canon(manifest));(work/'lock.json').write_bytes(g.canon(m))
     print('Exact public source witness identity',engine,count,h,'intent',intent)
@@ -263,18 +272,21 @@ def closure_witness(engine,work):
         print(json.dumps({'scope':'public-dependency-source-metadata-only','package':k,'evidence':plan[k]},sort_keys=True))
     print('Actual public dependency metadata digest',engine,len(plan),g.digest(g.canon(plan)))
 def graph(engine,work):
-    m=scope(engine,work);g.need(m['intent']=='package-only','no package review')
+    m=scope(engine,work);g.need(m['intent'] in ('package-only','legal-witness-only'),'no reviewed source plan')
     a=raw_graph(engine,work)
-    r=rights(engine,work,m);pkg=B[engine][0];closure=resolved_closure(engine,work,a)
-    unreviewed=sorted(closure-set(r['packages']));stale=sorted(set(r['packages'])-closure)
-    g.need(not unreviewed and not stale,'unresolved rights closure: unreviewed='+str(unreviewed)+' stale='+str(stale))
+    r=rights(engine,work,m) if m['intent']=='package-only' else None
+    pkg=B[engine][0];closure=resolved_closure(engine,work,a)
+    if r is not None:
+        unreviewed=sorted(closure-set(r['packages']));stale=sorted(set(r['packages'])-closure)
+        g.need(not unreviewed and not stale,'unresolved rights closure: unreviewed='+str(unreviewed)+' stale='+str(stale))
     plan={};downloads={}
     for k in sorted(closure):
         g.need(not re.fullmatch(r'(linux|linux-firmware.*|qcom-adreno-firmware|rocknix-extra-firmware|wireless-regdb|host-genimage|rootfs-.*|banana-ui|retroarch|libretro-.*|bananafront|drastic|superdrastic)',k),'unsafe unrelated package '+k)
         g.need(not (k in {v[0] for v in B.values()} and k!=pkg),'unrelated SA package')
-        q=r['packages'][k]
-        g.need(q.get('status')=='reviewed' and isinstance(q.get('basis'),str) and q['basis'].strip() and
-               isinstance(q.get('obligations'),str) and q['obligations'].strip(),'missing package rights '+k)
+        if r is not None:
+            q=r['packages'][k]
+            g.need(q.get('status')=='reviewed' and isinstance(q.get('basis'),str) and q['basis'].strip() and
+                   isinstance(q.get('obligations'),str) and q['obligations'].strip(),'missing package rights '+k)
         v=a[k];d=[]
         for x in v.get('downloads',[]):
             name=x['source'];sub=v['dl_dir'];g.need(g.TOKEN.fullmatch(name) and g.TOKEN.fullmatch(sub) and name not in ('.','..') and sub not in ('.','..'),'bad archive path')
@@ -288,9 +300,10 @@ def graph(engine,work):
     g.need(len(plan)==m['package_count'] and len(downloads)==m['download_count'] and
            g.digest(g.canon(plan))==m['download_graph_sha256'],'SA closure changed: review before compile')
     (work/'verified-downloads.json').write_bytes(g.canon(downloads))
-    print('PASS exact complete SA source graph and rights matrix',engine,len(plan),len(downloads))
+    (work/'verified-package-graph.json').write_bytes(g.canon(plan))
+    print('PASS exact complete SA source graph'+(' and rights matrix' if r is not None else ' only; no rights review'),engine,len(plan),len(downloads))
 def downloads(engine,work):
-    g.need(scope(engine,work)['intent']=='package-only','not a reviewed package lane');g.downloads(work)
+    g.need(scope(engine,work)['intent'] in ('package-only','legal-witness-only'),'not a reviewed source lane');g.downloads(work)
 def legal(engine,work):
     m=scope(engine,work);g.need(m['intent']=='package-only','no package review')
     for name in ('manifest.csv','host-manifest.csv'):
@@ -305,6 +318,43 @@ def legal(engine,work):
     rows={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in (('package_warnings',warning),('log',log))}
     g.need(g.digest(g.canon(rows))==m['legal_warnings_sha256'],'unreviewed legal warning set')
     print('PASS exact reviewed package legal warnings',engine,len(rows['package_warnings']),len(rows['log']))
+def legal_witness(engine,work,rc):
+    m=scope(engine,work);g.need(m['intent']=='legal-witness-only','not legal witness lane')
+    downloads(engine,work);config_check(engine,work)
+    plan=json.loads(g.safe_file(work,'verified-package-graph.json').read_text())
+    g.need(len(plan)==m['package_count'] and g.digest(g.canon(plan))==m['download_graph_sha256'],'source plan changed')
+    out=work/'out/legal-info';p=out/'.warnings'
+    warning=g.safe_file(out,'.warnings').read_text() if p.exists() else ''
+    log=g.safe_file(work,'legal-info.log').read_text(errors='replace')
+    traces={'package_warnings':warning,'log':log}
+    errors={k:sorted(x.strip().replace(str(work),'<work>') for x in v.splitlines() if x.strip().startswith('ERROR:')) for k,v in traces.items()}
+    warnings={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in traces.items()}
+    for k,items in errors.items():
+        for x in items:print('SA_LEGAL_ERROR '+g.canon({'where':k,'text':x}).decode())
+    for k,items in warnings.items():
+        for x in items:print('SA_LEGAL_WARNING '+g.canon({'where':k,'text':x}).decode())
+    manifests={};notices=[]
+    for name in ('manifest.csv','host-manifest.csv'):
+        p=out/name
+        if p.is_file() and not p.is_symlink():
+            with p.open(newline='',encoding='utf-8') as f:rows=list(csv.reader(f))
+            g.need(rows and rows[0][0].strip().upper()=='PACKAGE','missing legal-info header')
+            manifests[name]={'sha256':g.file_digest(p),'rows':len(rows)-1}
+            for row in rows[1:]:print('SA_LEGAL_MANIFEST '+g.canon({'manifest':name,'row':row}).decode())
+    for directory in ('licenses','host-licenses'):
+        base=out/directory
+        if base.is_dir() and not base.is_symlink():
+            for p in sorted(base.rglob('*')):
+                g.need(not p.is_symlink(),'unsafe notice symlink')
+                if p.is_file():
+                    path=p.relative_to(out).as_posix()
+                    row={'path':path,'sha256':g.file_digest(g.safe_file(out,path)),'bytes':p.stat().st_size}
+                    notices.append(row);print('SA_LEGAL_NOTICE '+g.canon(row).decode())
+    result={'scope':'source-only legal observation; no rights or build approval','engine':engine,'graph_sha256':m['download_graph_sha256'],'exit_code':int(rc),'errors':errors,'warnings':warnings,'warnings_sha256':g.digest(g.canon(warnings)),'manifests':manifests,'notices_count':len(notices),'notices_sha256':g.digest(g.canon(notices))}
+    print('SA_LEGAL_RESULT '+g.canon(result).decode())
+    g.need(int(rc)==0 and len(manifests)==2 and all(x['rows']>0 for x in manifests.values()) and notices and not any(errors.values()),'incomplete legal witness or unresolved ERROR; no rights approval')
+    images=work/'out/images'
+    g.need(not images.exists() or not any(images.iterdir()),'unexpected image')
 def elf(engine,work):
     g.need(scope(engine,work)['intent']=='package-only','no package review');g.verify_materialized(work)
     build=work/'out/build'
@@ -346,6 +396,7 @@ if __name__=='__main__':
     try:
         phase,engine=sys.argv[1:3];g.need(engine in B,'unknown standalone engine')
         if phase=='stage' and len(sys.argv)==8:stage(engine,sys.argv[3],Path(sys.argv[4]),sys.argv[5],sys.argv[6],Path(sys.argv[7]))
+        elif phase=='legal-witness' and len(sys.argv)==5:legal_witness(engine,Path(sys.argv[3]).resolve(strict=True),sys.argv[4])
         elif len(sys.argv)==4:
             work=Path(sys.argv[3]).resolve(strict=True)
             if phase=='package':scope(engine,work);print(B[engine][0])

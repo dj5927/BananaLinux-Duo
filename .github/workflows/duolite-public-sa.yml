@@ -11,7 +11,7 @@ on:
         description: No firmware, game or installation
         required: true
         type: choice
-        options: [source-witness-only, package-only]
+        options: [source-witness-only, legal-witness-only, package-only]
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'package-only')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -63,7 +63,7 @@ jobs:
           src="$work/source"; br="$work/buildroot"; out="$work/out"
           [[ $(id -u) != 0 ]]
           free=$(df -Pk "$work" | awk 'NR==2{print $4}')
-          if [[ "$SA_INTENT" == package-only ]]; then (( free >= 12*1024*1024 )); else (( free >= 3*1024*1024 )); fi
+          if [[ "$SA_INTENT" != source-witness-only ]]; then (( free >= 12*1024*1024 )); else (( free >= 3*1024*1024 )); fi
           clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
             GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
             GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
@@ -135,6 +135,13 @@ jobs:
           clean python3 -B "$check" downloads "$SA_ENGINE" "$work"
           oldns=$(readlink /proc/self/ns/net)
           offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
+          if [[ "$SA_INTENT" == legal-witness-only ]]; then
+            rc=0
+            offline make "${make_args[@]}" legal-info-prepare "$pkg-all-legal-info" > "$work/legal-info.log" 2>&1 || rc=$?
+            clean python3 -B "$check" legal-witness "$SA_ENGINE" "$work" "$rc"
+            echo "Exact public source and legal witness only; no rights approval, compilation or installation."
+            exit 0
+          fi
           offline make "${make_args[@]}" legal-info-prepare "$pkg-all-legal-info" > "$work/legal-info.log" 2>&1
           clean python3 -B "$check" legal "$SA_ENGINE" "$work"
           clean python3 -B "$check" config-check "$SA_ENGINE" "$work"

@@ -23,4 +23,12 @@ define BANANA_GBADS_BUILD_CMDS
 		LDFLAGS="$(TARGET_LDFLAGS) -Wl,--no-gc-sections,--no-as-needed -L$(STAGING_DIR)/usr/lib -Wl,-rpath-link,$(STAGING_DIR)/usr/lib" \
 		"$(@D)/build/banana-lite/gba-ds"
 endef
+# Optional private candidate installation only. Keep the existing early-main
+# compile-only guard even if the candidate is staged; no runtime/launcher.
+ifeq ($(BR2_PACKAGE_BANANA_GBADS_PRIVATE_CANDIDATE_INSTALL),y)
+BANANA_GBADS_INSTALL_TARGET = YES
+define BANANA_GBADS_INSTALL_TARGET_CMDS
+	/usr/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/stage-native-sa-candidate.py gbads "$(TARGET_DIR)" "$(@D)/build/banana-lite/gba-ds" "$(@D)" "$(BANANA_GBADS_MGBA_DIR)" "$(BR2_EXTERNAL_BANANA_PATH)/package"
+endef
+endif
 $(eval $(generic-package))

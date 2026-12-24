@@ -12,3 +12,12 @@ config BR2_PACKAGE_BANANA_GBADS
 
 config BR2_PACKAGE_BANANA_GBADS_MGBA
 	bool
+
+config BR2_PACKAGE_BANANA_GBADS_PRIVATE_CANDIDATE_INSTALL
+	bool "Stage non-launchable native development candidate"
+	depends on BR2_PACKAGE_BANANA_GBADS && BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT
+	default n
+	help
+	  Explicit isolated engineering profile only. Stage exact ARM64 ELF
+	  with no execute bits plus hashed license texts. Never provide a
+	  launcher, shelf, owner qualification marker, runtime or payload.

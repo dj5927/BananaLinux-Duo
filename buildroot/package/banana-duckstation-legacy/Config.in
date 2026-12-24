@@ -12,3 +12,12 @@ config BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY
 	help
 	  Exact GPLv3 legacy source. Explicit engineering option only; never selected by defconfig.
 	  No runtime, display, ROM, OTA or image admission.
+
+config BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY_PRIVATE_CANDIDATE_INSTALL
+	bool "Stage non-launchable native development candidate"
+	depends on BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY && BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT
+	default n
+	help
+	  Explicit isolated engineering profile only. Stage exact ARM64 ELF
+	  with no execute bits plus hashed license texts. Never provide a
+	  launcher, shelf, owner qualification marker, runtime or payload.

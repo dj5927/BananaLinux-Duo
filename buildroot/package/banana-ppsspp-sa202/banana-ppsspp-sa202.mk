@@ -41,6 +41,14 @@ endif
 BANANA_PPSSPP_SA202_BUILD_OPTS = --target PPSSPPSDL
 BANANA_PPSSPP_SA202_INSTALL_STAGING = NO
 BANANA_PPSSPP_SA202_INSTALL_TARGET = NO
+ifeq ($(BR2_BANANA_DUOLITE_GPU_SA_DEV_INSTALL),y)
+BANANA_PPSSPP_SA202_CONF_OPTS += -DBANANA_DUOLITE_GPU_DEV_INSTALL=ON
+BANANA_PPSSPP_SA202_INSTALL_TARGET = YES
+define BANANA_PPSSPP_SA202_INSTALL_TARGET_CMDS
+	/usr/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/gpu-sa-development/install.py engine ppsspp-sa202 "$(@D)" "$(TARGET_DIR)" $(BANANA_PPSSPP_SA202_LICENSE_FILES)
+	/usr/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/gpu-sa-development/install.py extra-notices ppsspp-sa202 "$(@D)" "$(TARGET_DIR)" "$(BR2_EXTERNAL_BANANA_PATH)/board/duolite/gpu-sa-development/ppsspp-notices.json"
+endef
+endif
 
 
 $(eval $(cmake-package))

@@ -5,6 +5,25 @@ D=${1:?media root required}
 SYSTEMS=${2:-/etc/banana/systems.conf}
 mkdir -p "$D/roms" "$D/bios" "$D/saves" "$D/states" "$D/screenshots" "$D/store"
 mkdir -p "$D/saves/nds" "$D/states/nds" "$D/saves/psx" "$D/states/psx" "$D/saves/psp" "$D/states/psp" "$D/saves/dreamcast"
+# An installed inert PSP/PS2 development root may prepare the directory
+# layout but never expose a game shelf or move existing saves. Real launch
+# needs a separate model-specific runtime/lease admission.
+GPU_DEV_MARKER=$(dirname -- "$SYSTEMS")/duolite-gpu-sa-dev-inert
+if [ -f "$GPU_DEV_MARKER" ] && [ ! -L "$GPU_DEV_MARKER" ] &&
+   [ "$(cat "$GPU_DEV_MARKER")" = "duolite-gpu-sa-development-no-runtime-v1" ]; then
+    for f in roms/psp roms/ps2 saves/psp/SAVEDATA saves/ps2/memcards states/psp/ppsspp-2.0.2 states/ps2/armsx2-28dba607 bios/ps2; do
+        q="$D"
+        old_ifs=$IFS; IFS=/
+        for part in $f; do
+            q="$q/$part"
+            if [ -L "$q" ] || { [ -e "$q" ] && [ ! -d "$q" ]; }; then
+                echo "GPU SA development: refusing storage-link/conflict $q" >&2; exit 1
+            fi
+            [ -d "$q" ] || mkdir "$q"
+        done
+        IFS=$old_ifs
+    done
+fi
 mkdir -p "$D/bios/psx" "$D/bios/dc" "$D/bios/dreamcast" "$D/bios/fbneo" "$D/bios/pcenginecd" "$D/bios/np2kai"
 mkdir -p "$D/bios/rtp/2000" "$D/bios/rtp/2003" "$D/bios/easyrpg-player/Font" "$D/bios/easyrpg-player/Soundfont"
 mkdir -p "$D/bios/mkxp/rtp/xp" "$D/bios/mkxp/rtp/vx" "$D/bios/mkxp/rtp/vxace" "$D/bios/mkxp/rtp/fonts" "$D/bios/mkxp/fonts" "$D/bios/mkxp/soundfonts"

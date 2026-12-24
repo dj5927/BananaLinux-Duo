@@ -113,3 +113,11 @@ endif
 ifeq ($(BR2_PACKAGE_BLUEZ_ALSA),y)
 BLUEZ_ALSA_CONF_OPTS += --enable-faststream
 endif
+
+# Only the exact, explicitly configured owner-clean GPU development root may
+# install both inert standalone engines and their SDL3 runtime dependencies.
+ifeq ($(BR2_BANANA_DUOLITE_GPU_SA_DEV_INSTALL),y)
+ifneq ($(BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT)$(BR2_PACKAGE_BANANA_PPSSPP_SA202)$(BR2_PACKAGE_BANANA_PPSSPP_SA202_VULKAN)$(BR2_PACKAGE_BANANA_ARMSX2),yyyy)
+$(error GPU SA development install requires exact owner-clean PSP Vulkan + ARMSX2 selection)
+endif
+endif

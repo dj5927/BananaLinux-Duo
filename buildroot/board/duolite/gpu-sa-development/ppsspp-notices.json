@@ -1,0 +1,166 @@
+{
+  "ext/OpenXR-SDK/COPYING.adoc": {
+    "bytes": 5472,
+    "sha256": "56e17fd90cc5ff1d930db979bfbfcffeb7f311a57068f435e14e4f0548b3a4fc"
+  },
+  "ext/OpenXR-SDK/LICENSE": {
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "ext/OpenXR-SDK/LICENSES/LicenseRef-Khronos-Free-Use-License-for-Software-and-Documentation.txt": {
+    "bytes": 1036,
+    "sha256": "631caf35cb7a21e2fa4e36617551d72566cc272619003857fe79b82399e8e8fa"
+  },
+  "ext/OpenXR-SDK/LICENSES/OFL-1.1-RFN.txt": {
+    "bytes": 4292,
+    "sha256": "797832eda5ff4360a10fee3be94a3250995e76423b79675c9c44204c37ca492d"
+  },
+  "ext/OpenXR-SDK/src/external/jnipp/LICENSE": {
+    "bytes": 1070,
+    "sha256": "3f46b895fbd843c7abe5b49fa0b699a5093fc8b345940a7c587948c57cc8f270"
+  },
+  "ext/OpenXR-SDK/src/external/jsoncpp/AUTHORS": {
+    "bytes": 4200,
+    "sha256": "0b21b1d9c90421380d30e8b55a02204949cd737535d98bf56076d661816deec4"
+  },
+  "ext/OpenXR-SDK/src/external/jsoncpp/LICENSE": {
+    "bytes": 2714,
+    "sha256": "cec0db5f6d7ed6b3a72647bd50aed02e13c3377fd44382b96dc2915534c042ad"
+  },
+  "ext/SPIRV-Cross/LICENSE": {
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "ext/aemu_postoffice/LICENSE": {
+    "bytes": 35147,
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+  },
+  "ext/aemu_postoffice/ext/tinyalloc-master/LICENSE": {
+    "bytes": 11357,
+    "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+  },
+  "ext/armips/LICENSE.txt": {
+    "bytes": 1079,
+    "sha256": "791ff46884cdf62188f17cabf0f099b462e92ec68986033bab243b26573b7573"
+  },
+  "ext/armips/ext/filesystem/LICENSE": {
+    "bytes": 1086,
+    "sha256": "1b265537c97cfb422ffb52492c96979943f54fab8746a6dd38d8329953d487cc"
+  },
+  "ext/cityhash/COPYING": {
+    "bytes": 1110,
+    "sha256": "3ed00dd93c75655599456c83cba2f69c6824fd53f24fc24206ba27b65057709d"
+  },
+  "ext/cpu_features/LICENSE": {
+    "bytes": 12876,
+    "sha256": "af272c1b4dd08dd61d43e001d3134119d03ca7a2b057a64f7355fdf27fbea3dd"
+  },
+  "ext/discord-rpc/LICENSE": {
+    "bytes": 1053,
+    "sha256": "12054cc15e274c9a10966fd7d8740c12dbd679dec2468e370818d899f9a3a634"
+  },
+  "ext/ffmpeg/COPYING.LGPLv2.1": {
+    "bytes": 26526,
+    "sha256": "b634ab5640e258563c536e658cad87080553df6f34f62269a21d554844e58bfe"
+  },
+  "ext/ffmpeg/LICENSE.md": {
+    "bytes": 3940,
+    "sha256": "2e06d5375e3ec10363d38f4ba0680d311ff4f2024ee7f9ddb1c7a2e2bb8a5585"
+  },
+  "ext/freetype/LICENSE.TXT": {
+    "bytes": 2149,
+    "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b"
+  },
+  "ext/freetype/subprojects/dlg/LICENSE": {
+    "bytes": 1338,
+    "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+  },
+  "ext/gason/LICENSE": {
+    "bytes": 1086,
+    "sha256": "a9a5c0646d67d9cc2596fab2ee1cac35bdcd4057d9dea7745425bd3cfcab40f0"
+  },
+  "ext/glslang/LICENSE.txt": {
+    "bytes": 54705,
+    "sha256": "adb783e734e906d1f46db5df29991dbde84bdb0ceab502ac2febb44fe3c2b5f4"
+  },
+  "ext/libadrenotools/LICENSE": {
+    "bytes": 1299,
+    "sha256": "7ea796e199e46093c2f5c391697bce5abeacd02b7216aa0a84e5839afb5584f3"
+  },
+  "ext/libadrenotools/lib/linkernsbypass/LICENSE": {
+    "bytes": 1299,
+    "sha256": "7ea796e199e46093c2f5c391697bce5abeacd02b7216aa0a84e5839afb5584f3"
+  },
+  "ext/libchdr/LICENSE.txt": {
+    "bytes": 1493,
+    "sha256": "e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539"
+  },
+  "ext/libchdr/deps/lzma-26.02/LICENSE": {
+    "bytes": 261,
+    "sha256": "06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5"
+  },
+  "ext/libdeflate/COPYING": {
+    "bytes": 1052,
+    "sha256": "5d246dd2537307b80fed9ba5fdddf5d0fe7a8f023393a071182b9daed56b40fe"
+  },
+  "ext/miniupnp/LICENSE": {
+    "bytes": 1527,
+    "sha256": "7480ae23b082c05ad9823896163d78f3a96f1beadce51f29c96cf898545c27e5"
+  },
+  "ext/naett-lib/LICENSE": {
+    "bytes": 1068,
+    "sha256": "48b79daf8988912a6c2dadffdbbba99f514817dddf11cebf3605a5f0dbfafa94"
+  },
+  "ext/nanosvg/LICENSE.txt": {
+    "bytes": 880,
+    "sha256": "e82bc3dd03400aecabe12201219ba14750dbc4b36faab58663a7a6068548d372"
+  },
+  "ext/oboe/AUTHORS": {
+    "bytes": 302,
+    "sha256": "c04aa4049aeb3d8268ae43074ae89fb86ef5a5eb53ec0c453015bc1889bd6ca9"
+  },
+  "ext/oboe/LICENSE": {
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "ext/oboe/MODULE_LICENSE_APACHE2": {
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "ext/oboe/apps/fxlab/LICENSE": {
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "ext/portable-file-dialogs/COPYING": {
+    "bytes": 466,
+    "sha256": "d20ad7990610153b563c52681da860b8302afcf0778f75237f8815c07d05141f"
+  },
+  "ext/rapidjson/bin/jsonschema/LICENSE": {
+    "bytes": 1057,
+    "sha256": "837402bd25fad9b704265801ca3f92566a98157c1f9a7acd6f446299ba1c305a"
+  },
+  "ext/rapidjson/contrib/natvis/LICENSE": {
+    "bytes": 2175,
+    "sha256": "394faaedb93c1da8ecbd61322518834908fee64381117e01a611bf9fac20baa6"
+  },
+  "ext/rapidjson/license.txt": {
+    "bytes": 5152,
+    "sha256": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32"
+  },
+  "ext/snappy/AUTHORS": {
+    "bytes": 22,
+    "sha256": "710c0a3a4681c8c40f5a59eb794f61093fa142935c647c92f46ea595f0591833"
+  },
+  "ext/snappy/COPYING": {
+    "bytes": 1475,
+    "sha256": "5221a36a801b981fbdfda7b87db64cff231a3b88223a066c325411b539df796f"
+  },
+  "ext/udis86/LICENSE": {
+    "bytes": 1337,
+    "sha256": "1070640aab24327354da44507627d1db6c67482a6facc8375a758796a05e3dff"
+  },
+  "ext/zlib/LICENSE": {
+    "bytes": 1002,
+    "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+  }
+}

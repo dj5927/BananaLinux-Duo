@@ -14,6 +14,14 @@ BANANA_ARMSX2_SHADERC_CONF_OPTS = -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEP
 BANANA_ARMSX2_SHADERC_BUILD_OPTS = --target shaderc_combined
 BANANA_ARMSX2_SHADERC_INSTALL_STAGING = YES
 BANANA_ARMSX2_SHADERC_INSTALL_TARGET = NO
+# The static library is never installed into the target. In the exact
+# development-only profile, preserve its four corresponding notice texts.
+ifeq ($(BR2_BANANA_DUOLITE_GPU_SA_DEV_INSTALL),y)
+BANANA_ARMSX2_SHADERC_INSTALL_TARGET = YES
+define BANANA_ARMSX2_SHADERC_INSTALL_TARGET_CMDS
+	/usr/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/gpu-sa-development/install.py shader-notices "$(@D)" "$(TARGET_DIR)" $(BANANA_ARMSX2_SHADERC_LICENSE_FILES)
+endef
+endif
 
 define BANANA_ARMSX2_SHADERC_EXTRACT_THIRD_PARTY
 	mkdir -p $(@D)/third_party/glslang $(@D)/third_party/spirv-headers $(@D)/third_party/spirv-tools

@@ -57,6 +57,19 @@ if [ -n "$BANANA_SYSTEM" ] && [ "${1#/}" = "$1" ]; then
     done
 fi
 [ -f "$CORE" ] || { echo "no core $1" >&2; exit 1; }
+# The common runner already holds the GBA lock. Verify its inherited
+# descriptor (never acquire a second lock); an independently qualified direct
+# BananaFront route may acquire it once before touching config/save files.
+if [ "$BF_DUO" = 1 ] && [ "${BANANA_SYSTEM:-}" = gba ]; then
+    case "$CORE" in
+        /usr/lib/libretro/gpsp_libretro.so|/usr/lib/libretro/mgba_libretro.so) ;;
+        *) echo 'run-bananafront: unqualified GBA raw-save core' >&2; exit 69 ;;
+    esac
+    if [ "${BANANA_GBA_SAVE_LOCK_FD+x}" != x ]; then
+        exec /usr/bin/python3 /usr/libexec/banana/gba-save-lock.py acquire /usr/libexec/banana/run-bananafront "$CORE" "$ROM"
+    fi
+    /usr/bin/python3 /usr/libexec/banana/gba-save-lock.py verify || exit 69
+fi
 if [ "$BF_DUO" = 1 ] && { [ "${BANANA_SYSTEM:-}" != fbneo ] || [ "$CORE" != /usr/lib/libretro/fbneo_libretro.so ]; }; then
     duo_fbneo_transport_clear
 fi
@@ -140,6 +153,7 @@ if [ "$BANANA_SYSTEM" = gba ]; then
     G=/data/saves/gba; mkdir -p $G
     n=${ROM##*/}; n=${n%.*}
     if [ "$BF_DUO" = 1 ]; then
+        /usr/bin/python3 /usr/libexec/banana/gba-save-lock.py verify || exit 69
         /usr/bin/python3 "$RAW_HELPER" gba --rom "$ROM" --core "$CORE" || exit 69
     elif [ ! -f "$G/$n.srm" ]; then
         best=

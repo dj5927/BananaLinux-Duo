@@ -115,6 +115,37 @@ if [ -n "$BANANA_SYSTEM" ]; then
     done
 fi
 [ "$MENU" = 1 ] || [ -f "$CORE" ] || { echo "no core $1" >&2; exit 1; }
+# GBA's two admitted Lite raw-save core routes share the native GBADS
+# transaction lock. Carry the same open description into BananaFront if
+# selected; do not start a second lifetime or different lock on handoff.
+if [ "$DUO" = 1 ] && [ "$MENU" = 0 ] && [ "${BANANA_SYSTEM:-}" = gba ]; then
+    case "$CORE" in
+        /usr/lib/libretro/gpsp_libretro.so|/usr/lib/libretro/mgba_libretro.so) ;;
+        *) echo 'run-retroarch: unqualified GBA raw-save core' >&2; exit 69 ;;
+    esac
+    gba_lock_core=${CORE##*/}; gba_lock_core=${gba_lock_core%_libretro.so}
+    if [ "${BANANA_GBA_SAVE_LOCK_FD+x}" != x ]; then
+        BANANA_DUO_MENU_HOST="$DUO_REQ" exec /usr/bin/python3 /usr/libexec/banana/gba-save-lock.py acquire /usr/libexec/banana/run-retroarch "$gba_lock_core" "$ROM"
+    fi
+    /usr/bin/python3 /usr/libexec/banana/gba-save-lock.py verify || exit 69
+fi
+# All Lite PS1 cores must retain one cooperative raw-card lock for
+# the entire wrapper lifetime, including child exit and config recovery.
+# Direct installed-core invocations may not bypass their PS1 system route.
+# Native standalone will use this identical lock, not a second lock file.
+if [ "$DUO" = 1 ] && [ "$MENU" = 0 ]; then
+    case "${CORE##*/}:${BANANA_SYSTEM:-}" in
+        pcsx_rearmed_libretro.so:psx|swanstation_libretro.so:psx)
+            psx_lock_core=${CORE##*/}; psx_lock_core=${psx_lock_core%_libretro.so}
+            [ "$CORE" = "/usr/lib/libretro/${psx_lock_core}_libretro.so" ] || exit 69
+            if [ "${BANANA_PSX_SAVE_LOCK_FD+x}" != x ]; then
+                BANANA_DUO_MENU_HOST="$DUO_REQ" exec /usr/bin/python3 /usr/libexec/banana/ps1-save-lock.py acquire /usr/libexec/banana/run-retroarch "$psx_lock_core" "$ROM"
+            fi
+            /usr/bin/python3 /usr/libexec/banana/ps1-save-lock.py verify || exit 69 ;;
+        pcsx_rearmed_libretro.so:*|swanstation_libretro.so:*|*:psx)
+            echo 'run-retroarch: unqualified PS1 core/system route' >&2; exit 69 ;;
+    esac
+fi
 if [ "$DUO" = 1 ] && [ "$MENU" = 0 ]; then
     # A broken inherited lease already belongs to the launcher; reclaim it
     # normally by exiting, not by trying to modeset both panels as a guest.
@@ -691,6 +722,7 @@ if [ "$BANANA_SYSTEM" = gba ]; then
     mkdir -p $GBASAVE
     n=${2##*/}; n=${n%.*}
     if [ "$DUO" = 1 ]; then
+        /usr/bin/python3 /usr/libexec/banana/gba-save-lock.py verify || exit 69
         /usr/bin/python3 "$RAW_HELPER" gba --rom "$ROM" --core "$CORE" || exit 69
     elif [ ! -f "$GBASAVE/$n.srm" ]; then
         best=
@@ -762,6 +794,7 @@ fi
 # Scope only the current session; the existing journal restores global keys
 # after normal exit and at the next launch after power loss.
 if [ "$DUO" = 1 ] && [ "${BANANA_SYSTEM:-}" = psx ]; then
+    /usr/bin/python3 /usr/libexec/banana/ps1-save-lock.py verify || exit 69
     # Button-command loop temporarily reuses c; resolve from actual core.
     psx_core=${CORE##*/}; psx_core=${psx_core%_libretro.so}
     case "$psx_core" in pcsx_rearmed|swanstation) ;; *) exit 69 ;; esac

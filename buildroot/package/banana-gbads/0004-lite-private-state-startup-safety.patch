@@ -1,0 +1,87 @@
+--- a/src/game.c
++++ b/src/game.c
+@@ -4255,7 +4255,30 @@
+
+ static StateFileKind stateLoadKind; /* (what the last state_load found: why it failed) */
+ static BiosRefusal stateLoadBios;   /* (and whether it was the GBA BIOS, issue #78) */
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++/* Never consume an arbitrary CLI/RetroArch/other-title state. Native menu
++ * slots retain original GBADS format and don't restore the shared SRAM. */
++static bool lite_native_state_path(const char* path) {
++    if(!path||!*path)return false;
++    bool owned=!strcmp(path,gp.quick);
++    for(size_t i=0;i<sizeof gp.slot/sizeof gp.slot[0];i++)
++        owned|=!strcmp(path,gp.slot[i]);
++    char resolved[PATH_MAX];struct stat st;
++    return owned&&realpath(path,resolved)&&!strcmp(path,resolved)&&
++        !lstat(path,&st)&&S_ISREG(st.st_mode)&&st.st_nlink==1;
++}
++static bool lite_native_state_origin(StateFileKind kind,bool fromGbads,bool crcRead,uint32_t crc,uint32_t current) {
++    return fromGbads&&crcRead&&crc==current&&(kind==STATE_FILE_MGBA||kind==STATE_FILE_RETROARCH);
++}
++#endif
+ static bool state_load(const char* path) {
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++    if(!lite_native_state_path(path)) {
++        stateLoadKind=STATE_FILE_NONE;stateLoadBios=BIOS_REFUSAL_NONE;
++        ui_osd_long("State is outside this game's private GBADS slots; preserved.");
++        return false;
++    }
++#endif
+ 	ww_state_loaded(); /* (WWT-2: Gyro mode again, the dial at rest) */
+ 	if (ra_hardcore()) {
+ 		/* (RetroAchievements hardcore: no state loads, whichever way it was asked for) */
+@@ -4267,6 +4290,15 @@
+ 	}
+ 	bool fromGbads = false;
+ 	stateLoadKind = emu_state_file_kind(&emu, path, &fromGbads);
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++    uint32_t stateCrc=0;
++    bool crcRead=emu_state_file_rom_crc(path,&stateCrc);
++    if(!lite_native_state_origin(stateLoadKind,fromGbads,crcRead,stateCrc,emu.romCrc)) {
++        stateLoadBios=BIOS_REFUSAL_NONE;
++        ui_osd_long("State does not match this GBADS ROM; preserved.");
++        return false;
++    }
++#endif
+ 	bool ok = emu_state_load_file(&emu, path);
+ 	stateLoadBios = ok ? BIOS_REFUSAL_NONE : emu_state_file_bios_refusal(&emu, path);
+ 	{
+@@ -6678,6 +6710,13 @@
+  * (a menu choice for all games, which is saved already). */
+ #ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
+ static bool lite_native_paths(Config *c,const char *rom) {
++    /* Shared raw SRAM may have advanced in a different GBA engine.
++     * No startup state/automatic resume or unverified patch handoff until
++     * it is bound to the exact same canonical generation under one lock.
++     * Manual own slots remain available; no saved state is moved/deleted. */
++    if(c->loadState[0]||c->inputScript[0]||(patchHandoff[0]&&file_exists(patchHandoff)))
++        return false;
++    c->autoLoad=false;
+     const char *base=strrchr(rom,'/');if(!base||!base[1])return false;base++;
+     const char *dot=strrchr(base,'.');if(!dot||dot==base)return false;
+     char canonical[1024];
+@@ -6937,7 +6976,9 @@
+ 	ROW(PG_SPEED, "ff_mute");
+ 	ROW(PG_SPEED, "cpu_boost");
+ 	ROW(PG_SPEED, "save_on_quit");
++#ifndef GBADS_BANANA_DUOLITE_COMPILE_ONLY
+ 	ROW(PG_SPEED, "auto_load");
++#endif
+ 	ROW(PG_MAP, "map");
+ 	ROW(PG_MAP, "logo_background");
+ 	ROW(PG_MAP, "map_interval");
+@@ -6949,8 +6990,12 @@
+ 	set_page(0);
+ 	slot_pick_newest();
+
++#ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
++	bool autoLoadNow = false; /* never restore stale launch state in native profile */
++#else
+ 	bool autoLoadNow = cfg->autoLoad;
+-#ifdef __ANDROID__
++#endif
++#if defined(__ANDROID__) && !defined(GBADS_BANANA_DUOLITE_COMPILE_ONLY)
+ 	if (android_relayout_resume()) autoLoadNow = true; /* (issue #90: restarted for a display: pick up the place) */
+ #endif
+ 	if (cfg->loadState[0]) {

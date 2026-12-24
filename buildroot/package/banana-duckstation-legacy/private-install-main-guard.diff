@@ -1,0 +1,15 @@
+diff --git a/src/duckstation-nogui/nogui_host.cpp b/src/duckstation-nogui/nogui_host.cpp
+--- a/src/duckstation-nogui/nogui_host.cpp
++++ b/src/duckstation-nogui/nogui_host.cpp
+@@ -1360,7 +1360,11 @@
+ int main(int argc, char* argv[])
+ {
++  // Installed only for static loader closure; never enter live platform,
++  // config, BIOS, ROM or memory-card initialization before native owner proof.
++  volatile const bool private_install_disabled = true;
++  if (private_install_disabled) return EXIT_FAILURE;
+   CrashHandler::Install();
+
+   g_nogui_window = NoGUIHost::CreatePlatform();
+   if (!g_nogui_window)
+     return EXIT_FAILURE;

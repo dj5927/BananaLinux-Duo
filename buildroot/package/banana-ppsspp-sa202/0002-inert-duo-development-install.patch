@@ -1,0 +1,34 @@
+Subject: [PATCH] Guard installed Duo GPU development candidate before runtime
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2,6 +2,11 @@
+ cmake_minimum_required(VERSION 3.16)
+ project(PPSSPP)
+ enable_testing()
++
++option(BANANA_DUOLITE_GPU_DEV_INSTALL "Inert Duo GPU development root" OFF)
++if(BANANA_DUOLITE_GPU_DEV_INSTALL)
++	add_compile_definitions(BANANA_DUOLITE_GPU_DEV_INSTALL=1)
++endif()
+ 
+ #This is supposed to work but doesn't!
+ if(NOT ANDROID)
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -2077,6 +2077,15 @@
+ #undef main
+ #endif
+ int main(int argc, char *argv[]) {
++#if defined(BANANA_DUOLITE_GPU_DEV_INSTALL)
++	// Retain all link references but refuse every normal invocation before
++	// arguments, Vulkan/SDL, DRM, audio or any user-data operations.
++	static volatile bool banana_runtime_admitted = false;
++	if (!banana_runtime_admitted) {
++		fprintf(stderr, "PPSSPP Duo GPU development candidate; runtime not admitted.\n");
++		return 1;
++	}
++#endif
+ 	TimeInit();
+ 
+ 	CommandLineOptions cmdLineOptions;

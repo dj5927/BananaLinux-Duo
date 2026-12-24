@@ -17,6 +17,16 @@ config BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT
 	  profile. Do not download vendor firmware or produce a factory SD
 	  image. Private ordinary builds remain unchanged.
 
+config BR2_BANANA_DUOLITE_GPU_SA_DEV_INSTALL
+	bool "Duo Lite PSP/PS2 inert development root install"
+	depends on BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT && BR2_aarch64
+	default n
+	help
+	  Separate nonbootable owner-clean development root only, never the
+	  default or trial firmware. Explicitly select both standalone
+	  emulators and PPSSPP Vulkan for this scope. Built ELF files are
+	  installed inert; no launch, media, BIOS, assets, OTA or runtime.
+
 config BR2_BANANA_SM7750_QUALIFICATION
 	bool "Retroid SM7750 configuration qualification only"
 	depends on BR2_aarch64 && !BR2_BANANA_DUOLITE

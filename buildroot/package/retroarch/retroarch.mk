@@ -6,7 +6,7 @@
 
 RETROARCH_VERSION = v1.22.2
 RETROARCH_SITE = $(call github,libretro,RetroArch,$(RETROARCH_VERSION))
-RETROARCH_LICENSE = GPL-3.0+
+RETROARCH_LICENSE = GPL-3.0+, CC-BY-4.0 (upstream UI assets), OFL-1.1 (Inter and Nanum Gothic), M+ Fonts Free License, Apache-2.0 (Droid font), Bitstream Vera and Arev font licenses (DejaVu)
 RETROARCH_LICENSE_FILES = COPYING
 RETROARCH_DEPENDENCIES = host-pkgconf alsa-lib libdrm libegl libgles libgbm freetype zlib xz
 ifeq ($(BR2_PACKAGE_HAS_UDEV),y)
@@ -34,9 +34,10 @@ RETROARCH_EXTRA_DOWNLOADS += $(foreach f,$(RETROARCH_RGUI_FONTS),\
 
 # Ozone uses its own theme and the monochrome XMB icons even with XMB
 # disabled. Korean/Chinese/RTL Ozone fonts are separate from RGUI's bitmaps.
-RETROARCH_OZONE_ASSETS_TARBALL = $(RETROARCH_ASSETS_VERSION).tar.gz
-RETROARCH_OZONE_ASSETS_SHA256 = ae16282179bc6c10f8e791349d06415ea94304525f5501a3b4e6aed5444d1865
-RETROARCH_EXTRA_DOWNLOADS += https://github.com/libretro/retroarch-assets/archive/$(RETROARCH_OZONE_ASSETS_TARBALL)
+# Exact reviewed non-audio UI subset; the full upstream media archive includes BGM and is not used.
+RETROARCH_OZONE_ASSETS_TARBALL = retroarch-ozone-selected-$(RETROARCH_ASSETS_VERSION).tar.gz
+RETROARCH_OZONE_ASSETS_SHA256 = 92bfe0a748130ac5f0e49306131acaf4ba55311c17d030ae1440e02b35613b5e
+RETROARCH_EXTRA_DOWNLOADS += file://$(BR2_EXTERNAL_BANANA_PATH)/../system/retroarch-assets/$(RETROARCH_OZONE_ASSETS_TARBALL)
 # Complete Hangul coverage for Korean menu labels and library filenames.
 RETROARCH_OZONE_KOREAN_FONT_VERSION = f8656d9819bfc7754f09a597410c58825a5efcfc
 RETROARCH_OZONE_KOREAN_FONT_SHA256 = 76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31
@@ -44,7 +45,28 @@ RETROARCH_OZONE_KOREAN_OFL_SHA256 = eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7
 RETROARCH_OZONE_KOREAN_FONT_SITE = https://raw.githubusercontent.com/google/fonts/$(RETROARCH_OZONE_KOREAN_FONT_VERSION)/ofl/nanumgothic
 RETROARCH_EXTRA_DOWNLOADS += $(RETROARCH_OZONE_KOREAN_FONT_SITE)/NanumGothic-Regular.ttf $(RETROARCH_OZONE_KOREAN_FONT_SITE)/OFL.txt
 RETROARCH_OZONE_PATHS = ozone/regular.ttf ozone/bold.ttf ozone/png/* xmb/monochrome/png/* \
-	pkg/korean-fallback-font.ttf pkg/chinese-fallback-font.ttf pkg/fallback-font.ttf COPYING
+	pkg/chinese-fallback-font.ttf pkg/fallback-font.ttf COPYING notices/*
+# Obsolete original Spoqa fallback is excluded: exact Nanum Gothic install below supplies this target path.
+RETROARCH_LICENSE_FILES += ozone-assets/COPYING \
+	ozone-assets/notices/ASSET-CREDITS.md \
+	ozone-assets/notices/Apache-2.0.txt \
+	ozone-assets/notices/Inter-v2.5-OFL.txt \
+	ozone-assets/notices/README.md \
+	ozone-assets/notices/SpoqaHanSans-2-OFL.txt \
+	ozone-assets/notices/font-name-records.json \
+	ozone-assets/notices/font-notice-evidence.json \
+	ozone-assets/notices/fonts__DejaVuSans.LICENSE.txt \
+	ozone-assets/notices/fonts__README.md \
+	ozone-assets/notices/fonts__mplus-1pLICENSE_E.txt \
+	ozone-assets/notices/fonts__mplus-1p_LICENSE_J.txt \
+	ozone-assets/notices/ozone__README.md \
+	ozone-assets/notices/pkg__chinese-fallback-font.txt \
+	ozone-assets/notices/pkg__fallback-font.txt \
+	ozone-assets/notices/pkg__korean-fallback-font.txt \
+	ozone-assets/notices/selected-source-manifest.json \
+	ozone-assets/notices/spoqa-exact-source-witness.json \
+	ozone-assets/notices/xmb__monochrome__README.md \
+	ozone-assets/notices/NanumGothic-OFL.txt
 
 define RETROARCH_OZONE_ASSETS_EXTRACT
 	printf '%s  %s\n' '$(RETROARCH_OZONE_ASSETS_SHA256)' \
@@ -54,6 +76,8 @@ define RETROARCH_OZONE_ASSETS_EXTRACT
 		$(RETROARCH_DL_DIR)/$(RETROARCH_OZONE_ASSETS_TARBALL) | \
 		$(TAR) --wildcards --strip-components=1 -C $(@D)/ozone-assets $(TAR_OPTIONS) - \
 		$(foreach f,$(RETROARCH_OZONE_PATHS),'*/$(f)')
+	printf '%s  %s\n' '$(RETROARCH_OZONE_KOREAN_OFL_SHA256)' '$(RETROARCH_DL_DIR)/OFL.txt' | sha256sum -c -
+	$(INSTALL) -D -m 0644 $(RETROARCH_DL_DIR)/OFL.txt $(@D)/ozone-assets/notices/NanumGothic-OFL.txt
 endef
 RETROARCH_POST_EXTRACT_HOOKS += RETROARCH_OZONE_ASSETS_EXTRACT
 
@@ -144,6 +168,8 @@ define RETROARCH_INSTALL_TARGET_CMDS
 	cp -a $(@D)/ozone-assets/ozone $(@D)/ozone-assets/pkg $(TARGET_DIR)/usr/share/retroarch/assets/
 	cp -a $(@D)/ozone-assets/xmb/monochrome/png $(TARGET_DIR)/usr/share/retroarch/assets/xmb/monochrome/
 	$(INSTALL) -D -m 0644 $(@D)/ozone-assets/COPYING $(TARGET_DIR)/usr/share/licenses/retroarch-assets/COPYING
+	mkdir -p $(TARGET_DIR)/usr/share/licenses/retroarch-assets/notices
+	cp -a $(@D)/ozone-assets/notices/. $(TARGET_DIR)/usr/share/licenses/retroarch-assets/notices/
 	printf '%s  %s\n' '$(RETROARCH_OZONE_KOREAN_FONT_SHA256)' '$(RETROARCH_DL_DIR)/NanumGothic-Regular.ttf' \
 		'$(RETROARCH_OZONE_KOREAN_OFL_SHA256)' '$(RETROARCH_DL_DIR)/OFL.txt' | sha256sum -c -
 	$(INSTALL) -D -m 0644 $(RETROARCH_DL_DIR)/NanumGothic-Regular.ttf \

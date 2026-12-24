@@ -12,6 +12,10 @@ KAIRO_PACKAGE='libretro-kairo98'
 KAIRO_ARCHIVE='kairo98-banana-native-1.6.3-1.tar.gz'
 KAIRO_DIRECTORY='system/kairo98'
 KAIRO_SHA256='021ec5c90847c8cd5732bb048728b17f5043176932de7232d4e27da6d0050843'
+OZONE_PACKAGE='retroarch'
+OZONE_ARCHIVE='retroarch-ozone-selected-d9f969054dc7fbb6fa89519036d2b971e0855b51.tar.gz'
+OZONE_DIRECTORY='system/retroarch-assets'
+OZONE_SHA256='92bfe0a748130ac5f0e49306131acaf4ba55311c17d030ae1440e02b35613b5e'
 RIGHTS='docs/DUOLITE-PUBLIC-SOURCE-RIGHTS.json'
 BUILDROOT='679b9ead7620bbf193620d1ebf56f53c1764d37a'
 SCOPE='public-source-and-owner-clean-rootfs-build-only'
@@ -162,19 +166,22 @@ def origin(u):
              re.fullmatch(r'[a-z0-9.-]+',host),'non-public origin hostname')
     else:need(addr.is_global,'non-public IP origin')
 def repo_file_download(k,name,sub,urls,v,br,src):
-    # Only the reviewed source-only Kairo98 archive. Buildroot's file backend
-    # copies basename from a directory; it is not an arbitrary local-file grant.
-    need(k==KAIRO_PACKAGE and sub==KAIRO_PACKAGE and name==KAIRO_ARCHIVE and len(urls)==1,
-         'unexpected repository file archive identity')
-    expected=src/KAIRO_DIRECTORY
-    # The recipe sets SITE=$(BR2_EXTERNAL_BANANA_PATH)/../system/kairo98.
-    # Accept exactly that spelling or canonical directory from show-info.
-    allowed={'file+'+expected.as_posix(),'file+'+(src/'buildroot').as_posix()+'/../'+KAIRO_DIRECTORY}
-    need(urls[0] in allowed,'unexpected Kairo98 repository file origin')
-    archive=safe_file(src,KAIRO_DIRECTORY+'/'+KAIRO_ARCHIVE)
+    # The only local archive grants are exact reviewed source subsets.
+    # Kairo uses SITE_METHOD=file; Ozone is the exact pinned file:// extra download shown by Buildroot.
+    known={
+        KAIRO_PACKAGE:(KAIRO_ARCHIVE,KAIRO_DIRECTORY,KAIRO_SHA256,'file+'),
+        OZONE_PACKAGE:(OZONE_ARCHIVE,OZONE_DIRECTORY,OZONE_SHA256,'file://'),
+    }
+    need(k in known and sub==k and len(urls)==1,'unexpected repository file archive identity')
+    basename,directory,expected_hash,prefix=known[k]
+    need(name==basename,'unexpected repository file archive basename')
+    expected=src/directory
+    allowed={prefix+expected.as_posix(),prefix+(src/'buildroot').as_posix()+'/../'+directory}
+    need(urls[0] in allowed,'unexpected repository file archive origin')
+    archive=safe_file(src,directory+'/'+basename)
     h=hash_declarations(v,name,br,src)
-    need(h==KAIRO_SHA256 and file_digest(archive)==KAIRO_SHA256,'Kairo98 repository archive differs from reviewed source')
-    return {'source':name,'uris':['repo-file:'+KAIRO_DIRECTORY],'sha256':h}
+    need(h==expected_hash and file_digest(archive)==expected_hash,'repository source archive differs from reviewed source')
+    return {'source':name,'uris':['repo-file:'+directory],'sha256':h}
 def verify_materialized(work):
     src=work/'source';meta=json.loads((work/'lock.json').read_text())
     review=json.loads((work/'source-inventory.json').read_text())
@@ -214,7 +221,7 @@ def graph(work):
                 need(local is not None and Path(urls[0][6:]).resolve()==(src/local).resolve(),'unexpected local source')
                 d.append({'source':name,'uris':['local:'+local],'sha256':None})
             else:
-                if any(u.startswith('file+') for u in urls):
+                if any(u.startswith(('file+','file://')) for u in urls):
                     entry=repo_file_download(k,name,sub,urls,v,br,src)
                 else:
                     for u in urls:origin(u)

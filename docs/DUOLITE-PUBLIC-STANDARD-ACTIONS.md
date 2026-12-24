@@ -30,7 +30,7 @@ Required checked-in lock: tools/duolite/public-build-lock.json
 - workflow_sha256: exact map of workflow path to SHA256 of its Git blob. The rootfs path is mandatory; the only additional allowed path is .github/workflows/duolite-public-sa.yml, if separately reviewed and present. Both are excluded from materialized rootfs build input. Any unnamed workflow, omitted expected workflow or hash mismatch fails closed.
 - download_graph_sha256, package_count, download_count: canonical graph of
   actual resolved Buildroot show-info (normalized local sources; exact external
-  URI lists (including the single exact reviewed repository-local Kairo98 source tarball, normalized as repo-file:system/kairo98 and verified by immutable SHA256 before and after staging), source SHA256 declarations, package versions, licenses, license
+  URI lists (including the two exact reviewed repository-local source archives: Kairo98 (repo-file:system/kairo98) and non-audio Ozone/XMB UI subset (repo-file:system/retroarch-assets), verified by immutable SHA256 before and after staging), source SHA256 declarations, package versions, licenses, license
   files, redistributable flags and dependencies), using the gate's exact schema.
   Download count counts distinct remote download directory/file keys. Local
   UI/daemon input is covered by immutable Git inventory, not a remote archive.
@@ -69,3 +69,5 @@ absence are checked; no byte of the result is uploaded.
 The current reviewed source seed asks for 14 candidate cores, including a separate source-only Kairo98 repack. It is not the private development firmware and cannot reproduce that image as-is. Final source-rights, generator, download and build locks remain pending. Neither a successful
 cold compile nor a public Actions result proves boot, hardware, save migration,
 display, input, sound, or any authorization for OTA.
+
+The Ozone subset is an explicit separate source graph change, not the original full media archive. It excludes all audio/BGM and obsolete source Spoqa fallback (the existing exact Nanum Gothic install supplies the same target path). Selected visual assets preserve upstream bytes and font-specific notices. The final rights and legal-info review remain pending.

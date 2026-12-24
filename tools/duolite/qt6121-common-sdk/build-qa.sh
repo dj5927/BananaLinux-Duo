@@ -103,6 +103,29 @@ timeout -k 10 5m "${clean[@]}" "$cmake" -S "$here/smoke" -B "$w/widget" \
 timeout -k 20 10m "${clean[@]}" "$cmake" --build "$w/widget" -j "$jobs" 2>&1 | tee "$logs/client-build.log"
 readelf -hdV "$w/widget/duo-qt6-wayland-smoke" > "$logs/client-elf.txt"
 grep -Fq 'AArch64' "$logs/client-elf.txt"
+# Reproduce exact bfa legacy Qt CMake API and host/target split, without
+# building or installing DuckStation and without a display or network request.
+timeout -k 10 5m "${clean[@]}" "$cmake" -S "$here/legacy-frontend-smoke" -B "$w/legacy-contract" \
+    -DCMAKE_TOOLCHAIN_FILE="$o/host/share/buildroot/toolchainfile.cmake" \
+    -DQT_HOST_PATH="$o/host" -DQt6_DIR="$sysroot/usr/lib/cmake/Qt6" \
+    -DQt6LinguistTools_DIR="$o/host/lib/cmake/Qt6LinguistTools" \
+    -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF \
+    -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF -DCMAKE_SKIP_RPATH=ON 2>&1 | tee "$logs/legacy-configure.log"
+timeout -k 20 10m "${clean[@]}" "$cmake" --build "$w/legacy-contract" -j "$jobs" 2>&1 | tee "$logs/legacy-build.log"
+release=$(realpath "$(cat "$w/legacy-contract/host-lrelease.txt")")
+[[ "$release" = "$o/host/"* && -x "$release" && "$(basename "$release")" == lrelease ]]
+readelf -h "$release" > "$logs/legacy-lrelease-elf.txt"
+grep -Fq 'Advanced Micro Devices X86-64' "$logs/legacy-lrelease-elf.txt"
+"$release" -version > "$logs/legacy-lrelease-version.txt" 2>&1
+grep -E '(^|[^0-9.])6[.]12[.]1([^0-9.]|$)' "$logs/legacy-lrelease-version.txt"
+legacy="$w/legacy-contract/duo-qt6-legacy-smoke"
+qm="$w/legacy-contract/translations/legacy-front_ko.qm"
+[[ -s "$qm" && ! -L "$qm" && -x "$legacy" ]]
+readelf -hdV "$legacy" > "$logs/legacy-client-elf.txt"
+grep -Fq 'AArch64' "$logs/legacy-client-elf.txt"
+for module in Core Gui Widgets Network; do grep -Fq "[libQt6${module}.so.6]" "$logs/legacy-client-elf.txt"; done
+timeout -k 3 20 "${clean[@]}" "$qemu" -cpu cortex-a72 -L "$sysroot" "$legacy" "$qm" 2>&1 | tee "$logs/legacy-run.log"
+grep -Fx 'QT6121_LEGACY_FRONTEND_CONTRACT_OK qt=6.12.1 qpa=compile_link network=local_object qm=ko physical=no' "$logs/legacy-run.log"
 # No rootfs/firmware, no physical or headless compositor activation here.
 printf '%s\n' 'QT6121_LOCAL_PACKAGE_OK sdk=arm64 host-tools=matched headless_runtime=not_run drm=no'
 

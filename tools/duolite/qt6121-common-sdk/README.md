@@ -46,6 +46,18 @@ This package-only entrypoint intentionally does not mount/chroot or run Weston.
 A fresh isolated runtime execution and stronger compositor readback remain
 separate from the package build.
 
+## Legacy Qt frontend ABI fixture
+The package build also configures a tiny independent CMake client mirroring the
+legacy frontend at bfa792ddbff11c102521124f235ccb310cac6e6a: Core, Gui, Widgets,
+Network, LinguistTools, Qt6Gui_PRIVATE_INCLUDE_DIRS, the Qt 6 QPA native
+interface and qt6_add_translation. Qt6LinguistTools_DIR explicitly selects the
+matched host package. The imported lrelease must be an x86-64 6.12.1 tool; the
+client must be AArch64 and link the four Qt shared modules. A synthetic Korean
+TS is compiled and loaded by the ARM client via QEMU. There is no software
+or device launch, no network request, no upstream translation copied here.
+A failure indicates SDK/API incompatibility requiring review, not permission to
+fall back to system Qt or to patch the legacy frontend blindly.
+
 ## Rights, device qualification and release
 
 The source/notice receipt checks exact official selected archives and

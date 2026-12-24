@@ -155,7 +155,7 @@ def sdk_ok(out, logdir, report):
                  "LinguistTools", "ShaderToolsTools"):
         cmake_module(host, name)
     for name in ("", "Core", "Gui", "GuiPrivate", "Widgets", "WaylandClient", "DBus",
-                 "Concurrent", "Multimedia", "ShaderTools"):
+                 "Concurrent", "Multimedia", "ShaderTools", "Network"):
         cmake_module(stage / "usr", name)
     for name in ("moc", "rcc", "uic", "lrelease", "qsb", "qtwaylandscanner"):
         p = path_in(host, [f"{d}/{name}" for d in LIBEXEC])
@@ -173,12 +173,14 @@ def sdk_ok(out, logdir, report):
         elif not re.search(TOK, run(p, "--version" if name == "qsb" else "-version")):
             raise ValueError(f"wrong host tool version: {name}")
         print(f"host_tool={name} path={p.relative_to(host)}", flush=True)
+    path_in(stage, ["usr/include/qt6/QtGui/6.12.1/QtGui/qpa/qplatformnativeinterface.h",
+                    "usr/include/QtGui/6.12.1/QtGui/qpa/qplatformnativeinterface.h"])
     for prefix in (stage, target):
         p = path_in(prefix, [f"{d}/{n}" for d in ("usr/lib/qt6/plugins/platforms", "usr/plugins/platforms")
                              for n in ("libqwayland-generic.so", "libqwayland.so")])
         elf(p, 183)
         print(f"target_qpa={p.relative_to(prefix)}", flush=True)
-        for name in ("Core", "Gui", "Widgets", "WaylandClient", "DBus", "Concurrent", "Multimedia", "ShaderTools"):
+        for name in ("Core", "Gui", "Widgets", "WaylandClient", "DBus", "Concurrent", "Multimedia", "ShaderTools", "Network"):
             elf(path_in(prefix, [f"usr/lib/libQt6{name}.so.6"]), 183)
     print("DUOLITE_QT6121_SDK_AND_ELF_OK (before client execution)", flush=True)
 

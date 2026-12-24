@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exact public metadata-only witness; no lock, rights, downloads or build."""
+"""Exact public metadata and non-redistributed legal witness; no build/rights approval."""
 import hashlib,json,os,runpy,stat,subprocess,sys
 from pathlib import Path
 g=runpy.run_path(str(Path(__file__).with_name('public-build-gate.py')))
@@ -92,9 +92,76 @@ def observe(work):
     result={**info,'buildroot_commit':g['BUILDROOT'],'download_graph_sha256':digest(canon(plan)),'package_count':len(plan),'download_count':len(archives),'scope':'metadata-only, no rights/build lock'}
     (work/'witness-graph.json').write_bytes(canon(plan))
     print('WITNESS_GRAPH '+canon(result).decode())
+LEGAL_GRAPH_SHA256='5064832fb6a443135ea65c0ee31597f6c786b89658da7fb68d3599161df59951'
+def legal_plan(work,commit):
+    work=Path(work).resolve(strict=True);info=verify_source(work)
+    need(info['commit']==commit and len(commit)==40,'legal witness exact source head mismatch')
+    plan=json.loads(g['safe_file'](work,'witness-graph.json').read_text())
+    need(digest(canon(plan))==LEGAL_GRAPH_SHA256 and len(plan)==186,'legal witness graph is not exactly reviewed')
+    archives={}
+    for k,v in plan.items():
+        for entry in v['downloads']:
+            h=entry['sha256']
+            if h is None:
+                need(k in ('banana-ui','bananad') and entry['uris']==['local:'+{'banana-ui':'ui','bananad':'system/bananad'}[k]],'unexpected local source')
+                continue
+            key=v['dl_dir']+'/'+entry['source']
+            need(g['path_ok'](key) and g['DIGEST'].fullmatch(h) and (key not in archives or archives[key]==h),'invalid legal archive key/hash')
+            archives[key]=h
+    need(len(archives)==153 and not any((work/'dl').iterdir()),'legal witness must start from exactly 153 approved archives and empty download directory')
+    receipt={'source':info,'graph_sha256':LEGAL_GRAPH_SHA256,'archives':archives,'scope':'source-only legal observation; no rights or build approval'}
+    (work/'legal-witness-plan.json').write_bytes(canon(receipt))
+    print('LEGAL_WITNESS_PLAN '+canon({'commit':commit,'tree':info['tree'],'source_inventory_sha256':info['source_inventory_sha256'],'graph_sha256':LEGAL_GRAPH_SHA256,'archive_count':len(archives),'plan_sha256':digest(canon(receipt))}).decode())
+def check_legal_downloads(work):
+    work=Path(work).resolve(strict=True);info=verify_source(work)
+    receipt=json.loads(g['safe_file'](work,'legal-witness-plan.json').read_text())
+    need(receipt['source']==info and receipt['graph_sha256']==LEGAL_GRAPH_SHA256 and receipt['scope']=='source-only legal observation; no rights or build approval','legal witness receipt mismatch')
+    plan=json.loads(g['safe_file'](work,'witness-graph.json').read_text())
+    need(digest(canon(plan))==LEGAL_GRAPH_SHA256,'legal witness graph changed')
+    expected={v['dl_dir']+'/'+x['source']:x['sha256'] for v in plan.values() for x in v['downloads'] if x['sha256'] is not None}
+    need(receipt['archives']==expected and len(expected)==153,'legal witness archive map changed')
+    for name,h in sorted(expected.items()):
+        p=g['safe_file'](work/'dl',name);need(g['file_digest'](p)==h,'legal witness downloaded archive SHA mismatch '+name)
+        print('LEGAL_WITNESS_ARCHIVE '+canon({'key':name,'sha256':h,'bytes':p.stat().st_size}).decode())
+    print('LEGAL_WITNESS_DOWNLOADS '+canon({'count':len(expected),'sha256':digest(canon(expected))}).decode())
+def legal_report(work,rc):
+    import csv
+    work=Path(work).resolve(strict=True);check_legal_downloads(work)
+    log=g['safe_file'](work,'legal-info.log').read_text(errors='replace')
+    out=work/'out/legal-info'
+    readme=(out/'README').read_text(errors='replace') if (out/'README').is_file() and not (out/'README').is_symlink() else ''
+    traces={'readme':readme,'log':log}
+    errors={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('ERROR:')) for k,v in traces.items()}
+    warnings={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in traces.items()}
+    for k,items in errors.items():
+        for x in items:print('LEGAL_WITNESS_ERROR '+canon({'where':k,'text':x}).decode())
+    for k,items in warnings.items():
+        for x in items:print('LEGAL_WITNESS_WARNING '+canon({'where':k,'text':x}).decode())
+    manifests={};notices=[]
+    for name in ('manifest.csv','host-manifest.csv'):
+        p=out/name
+        if p.is_file() and not p.is_symlink():
+            rows=list(csv.reader(p.open(newline='',encoding='utf-8')))
+            need(rows and rows[0][0].strip().upper()=='PACKAGE','missing legal-info header '+name)
+            manifests[name]={'sha256':g['file_digest'](p),'rows':len(rows)-1}
+            for row in rows[1:]:print('LEGAL_WITNESS_MANIFEST '+canon({'manifest':name,'row':row}).decode())
+    for directory in ('licenses','host-licenses'):
+        base=out/directory
+        if base.is_dir() and not base.is_symlink():
+            for p in sorted(base.rglob('*')):
+                need(not p.is_symlink(),'unsafe generated notice symlink')
+                if p.is_file():
+                    row={'path':p.relative_to(out).as_posix(),'sha256':g['file_digest'](g['safe_file'](out,p.relative_to(out).as_posix())),'bytes':p.stat().st_size}
+                    notices.append(row);print('LEGAL_WITNESS_NOTICE '+canon(row).decode())
+    report={'scope':'source-only legal observation; no rights or build approval','exit_code':int(rc),'log_sha256':g['file_digest'](work/'legal-info.log'),'readme_sha256':digest(readme.encode()),'warnings_sha256':digest(canon(warnings)),'errors':errors,'warnings':warnings,'manifests':manifests,'notices_count':len(notices),'notices_sha256':digest(canon(notices))}
+    print('LEGAL_WITNESS_RESULT '+canon(report).decode())
+    need(int(rc)==0 and readme and len(manifests)==2 and all(x['rows']>0 for x in manifests.values()) and notices and not any(errors.values()),'legal witness incomplete or unresolved ERROR; no approval')
 if __name__=='__main__':
     try:
         if len(sys.argv)==6 and sys.argv[1]=='stage':stage(*sys.argv[2:])
         elif len(sys.argv)==3 and sys.argv[1]=='graph':observe(sys.argv[2])
+        elif len(sys.argv)==4 and sys.argv[1]=='legal-plan':legal_plan(sys.argv[2],sys.argv[3])
+        elif len(sys.argv)==3 and sys.argv[1]=='legal-downloads':check_legal_downloads(sys.argv[2])
+        elif len(sys.argv)==4 and sys.argv[1]=='legal-report':legal_report(sys.argv[2],sys.argv[3])
         else:raise ValueError('expected metadata-only stage or graph')
     except (ValueError,OSError,subprocess.CalledProcessError) as e:sys.exit('REFUSED: '+str(e))

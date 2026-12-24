@@ -33,8 +33,8 @@
   "rights_status": "reviewed-development-only",
   "schema": "sm7750-public-common-build-lock-v1",
   "scope": "sm7750-owner-clean-common-target-finalize-only",
-  "source_entry_count": 3772,
-  "source_inventory_sha256": "7bf0990a8a341e134c338ede05a46c085602bae920c66ad4d9a32b42f68890ab",
+  "source_entry_count": 3773,
+  "source_inventory_sha256": "f37a38212845f5b1dc89667f4ad010f936567dcc2fb6658f1dc7d3b7e28de25a",
   "target_finalize_only": true,
   "workflow_sha256": {
     ".github/workflows/duolite-dc-saturn-compile.yml": "d9e833590e46a7b975639d0bcdedc8894f7d56e7ddd36b73863db9f7aaa032f2",

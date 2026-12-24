@@ -18,7 +18,7 @@ DUO_SUPERDRASTIC_WITNESS_RC = src/third_party/rcheevos
 DUO_SUPERDRASTIC_WITNESS_CFLAGS = $(filter-out -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64,$(TARGET_CFLAGS)) -DNDEBUG
 
 define DUO_SUPERDRASTIC_WITNESS_BUILD_CMDS
-	$(HOST_DIR)/bin/python3 $(BR2_EXTERNAL_BANANA_PATH)/package/duo-superdrastic-witness/verify-source.py $(@D)
+	$(HOST_DIR)/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/package/duo-superdrastic-witness/verify-source.py $(@D) --buildroot-metadata "$(STAGING_SUBDIR)" "$(TARGET_DIR)" "$(STAGING_DIR)" "$(BINARIES_DIR)" "$(HOST_DIR)"
 	cd $(@D) && $(HOST_DIR)/bin/python3 src/rast/kerngen.py rast_kern.rebuilt.S && cmp src/rast/rast_kern.S rast_kern.rebuilt.S
 	cd $(@D) && \
 		mkdir -p obj && \

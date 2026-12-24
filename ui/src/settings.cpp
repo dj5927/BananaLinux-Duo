@@ -1901,13 +1901,19 @@ namespace banana
 			std::getline(f, model, '\0');
 		}
 		int battery = -1;
-		bool charging = false;
+		bool charging = false, batteryPending = false;
 		if (DIR* d = opendir("/sys/class/power_supply"))
 		{
 			while (dirent* e = readdir(d))
 			{
 				std::string b = std::string("/sys/class/power_supply/") + e->d_name;
-				if (readLine(b + "/type") == "Battery") battery = atoi(readLine(b + "/capacity").c_str());
+				if (readLine(b + "/type") == "Battery") {
+					if (board == "duolite" && strcmp(e->d_name, "battery")) continue;
+					std::string cap = readLine(b + "/capacity");
+					char* end = nullptr; long pv = strtol(cap.c_str(), &end, 10);
+					battery = end == cap.c_str() || *end || pv < 0 || pv > 100 ? -1 : (int)pv;
+					batteryPending = readLine(b + "/fg_estimate_pending") == "1";
+				}
 				else if (readLine(b + "/online") == "1") charging = true;	// (a charger: the rk817's gauge says Discharging)
 			}
 			closedir(d);
@@ -1935,7 +1941,7 @@ namespace banana
 		}
 		std::ostringstream a;
 		a << "Banana " << (version.empty() ? "dev" : version) << (slot.empty() ? "" : " (slot " + slot + ")") << " on the " << (model.empty() ? "handheld" : model) << ". ";
-		if (battery >= 0) a << "Battery " << battery << "%. ";
+		if (battery >= 0) a << "Battery " << (batteryPending ? "~" : "") << battery << "%. ";
 		if (space[0]) a << "Card: " << space << ". ";
 		// the kernel too (#70): its version as uname gives it
 		utsname un;
@@ -2003,7 +2009,7 @@ namespace banana
 			{ "Memory", mem.empty() ? "Unknown" : mem },
 			{ "Storage", card.empty() ? "Unknown" : card },
 			{ "Second card", sd2.empty() ? "No card" : sd2 },
-			{ "Battery", battery < 0 ? "Unknown" : std::to_string(battery) + "%" + (charging ? ", charging" : "") },
+			{ "Battery", battery < 0 ? "Unknown" : (batteryPending ? "~" : "") + std::to_string(battery) + "%" + (charging ? ", charging" : "") },
 			{ "Wi-Fi", state.empty() ? "Off" : !ssid.empty() ? ssid : state == "up" ? "Connected" : "Not connected" },
 			{ "IP address", ip.empty() ? "None" : ip },
 			{ "Wi-Fi MAC address", mac.empty() ? "Unknown" : mac },

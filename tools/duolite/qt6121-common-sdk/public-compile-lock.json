@@ -9,7 +9,7 @@
   },
   "package_count": 120,
   "qt_source_license_receipt_sha256": "aab9c02e427af89267fc764725127616619b51c531c4d62ebbb3924febe862ed",
-  "recipe_inventory_sha256": "f05161c030912f65e841ea8693218aa222444898c980526b1213601a90f5a23c",
+  "recipe_inventory_sha256": "034d662134d889126938ac3805a358a34b5a9bd6627b5ca9edf4608266b07c9d",
   "rights_review": "Open-source and host toolchain inputs for isolated compilation only; preserve license obligations; no source archives, binaries or firmware redistributed.",
   "schema": 1,
   "scope": "isolated SDK compile/link only; no binary distribution, firmware or device activation",

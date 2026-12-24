@@ -674,17 +674,27 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
         p=sorted(candidates,key=lambda q:q.relative_to(stage).as_posix())[0]
         return p,candidates[p]
     fixed={staged_path(d) for d in libdirs}-{None}
-    def paths(text,p):
+    def paths(text,p,n,sha):
         found=[]
+        staging_only=[]
         for _,raw in re.findall(r'\((RPATH|RUNPATH)\).*?\[([^\]]*)\]',text):
             for value in raw.split(':'):
+                # Actual PPSSPP package-only link produced this exact absolute
+                # staging RPATH in a provider. It is never a sealed-runtime path.
+                if engine=='ppsspp-sa' and value==str(stage/'usr/lib'):
+                    g.need(staged_path('usr/lib')==stage/'usr/lib' and stage/'usr/lib' in fixed,
+                           'unexpected canonical staging-only SDK library directory')
+                    evidence={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
+                              'rpath':value,'scope':'staging-only; not sealed-root or runtime approved'}
+                    print('PPSSPP_SDK_STAGING_RPATH '+g.canon(evidence).decode(),flush=True)
+                    staging_only.append(value);found.append(value);continue
                 m=re.fullmatch(r'(?:\$ORIGIN|\$\{ORIGIN\})(?:/([A-Za-z0-9._/+~-]+))?',value)
-                g.need(m,'unsafe SDK RPATH/RUNPATH '+value)
+                g.need(m,'unsafe SDK RPATH/RUNPATH '+n+' '+value)
                 rel=p.parent.relative_to(stage).as_posix()
                 if m[1]:rel+='/'+m[1]
                 g.need(staged_path(rel) in fixed,'SDK RPATH outside fixed provider dirs')
                 found.append(value)
-        return found
+        return found,staging_only
     interp=subprocess.check_output(['readelf','-W','-l',str(binary)],text=True)
     loader='/lib/ld-linux-aarch64.so.1'
     g.need(re.findall(r'Requesting program interpreter:\s*([^\]]+)\]',interp)==[loader],
@@ -704,8 +714,10 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
         sonames=re.findall(r'\(SONAME\).*?\[([^\]]+)\]',text)
         g.need(sonames==[n] or (n==loader_name and not sonames),'wrong staged SDK SONAME '+n)
         deps=needed(text)
+        rpaths,staging_only=paths(text,p,n,sha)
         seen[n]={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
-                 'bytes':p.stat().st_size,'needed':sorted(deps),'rpath':paths(text,p)}
+                 'bytes':p.stat().st_size,'needed':sorted(deps),'rpath':rpaths}
+        if staging_only:seen[n]['staging_only_rpath']=staging_only
         todo|=deps-set(seen)
     rows=[seen[n] for n in sorted(seen)]
     result={'scope':'matching Buildroot target staging SDK only; no sealed-root or runtime proof',

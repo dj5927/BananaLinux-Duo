@@ -143,7 +143,7 @@ namespace banana
 		bool appsTile = true;	// Settings > Look & sound > Home row > Apps: in one Apps tile, else each on the row as a system
 
 		// the battery: percent (-1 unknown) and whether it is charging (or full on the charger)
-		struct Power { int percent = -1; bool charging = false; };
+		struct Power { int percent = -1; bool charging = false; bool estimatePending = false; };
 		Power power();
 		Power testPower;	// headless: used instead of /sys when its percent is set
 		Power powerSeen;	// the last reading of /sys and when (power(), online(): at most every 2 s)
@@ -166,6 +166,7 @@ namespace banana
 		std::string dateText() override;
 		float battery() override;
 		bool charging() override { return power().charging; }
+		bool batteryEstimatePending() override { return power().estimatePending; }
 		void powerChanged() { powerAt = 0; }	// a power_supply uevent: read /sys again at the next ask
 		bool online() override;
 		void selectSystem(int i) override { home = i; }

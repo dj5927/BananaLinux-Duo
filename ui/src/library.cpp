@@ -1768,10 +1768,14 @@ namespace banana
 				if (readLine(base + "/online") == "1") charger = true;
 				continue;
 			}
-			if (r.percent >= 0) continue;
+			if (r.percent >= 0 || (banana::detectBoard()=="duolite" && strcmp(e->d_name, "battery"))) continue;
 			std::string cap = readLine(base + "/capacity");
 			if (cap.empty()) continue;
-			r.percent = std::min(100, std::max(0, atoi(cap.c_str())));
+			char* end = nullptr; long pv = strtol(cap.c_str(), &end, 10);
+			if (end == cap.c_str() || *end || pv < 0 || pv > 100) continue;
+			r.percent = (int)pv;
+			// Only the explicitly exported driver flag marks an unobserved gap.
+			r.estimatePending = readLine(base + "/fg_estimate_pending") == "1";
 			std::string st = readLine(base + "/status");
 			r.charging = st == "Charging" || st == "Full";
 		}

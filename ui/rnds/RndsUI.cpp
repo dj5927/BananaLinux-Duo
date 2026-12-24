@@ -1591,7 +1591,8 @@ namespace rnds
 				drawSprite(still("wifi", wifi, false), 18, 24 + ry, nullptr, Color(INK.r, INK.g, INK.b, src->online() ? 1.0f : 0.35f));
 			std::string bmode = src->batteryMode();
 			float lvl = src->battery();
-			bool pctText = bmode == "text" && lvl >= 0;
+			bool pending = src->batteryEstimatePending();
+			bool pctText = (bmode == "text" || (pending && !bmode.empty())) && lvl >= 0;
 			bool charging = src->charging();
 			auto battery = [&](float bx)		// the 26x14 icon, its level 3 px in
 			{
@@ -1623,8 +1624,8 @@ namespace rnds
 			if (pctText)
 			{
 				TStyle tp = ts(false, 20);
-				std::string pct = std::to_string((int)std::round(std::min(1.0f, lvl) * 100)) + "%";
-				float slot = line("100%", tp).width, pw = line(pct, tp).width;
+				std::string pct = (pending ? "~" : "") + std::to_string((int)std::round(std::min(1.0f, lvl) * 100)) + "%";
+				float slot = line(pending ? "~100%" : "100%", tp).width, pw = line(pct, tp).width;
 				drawText(pct, tp, 44 + slot - pw, 20 + ry, INK);
 				float bx = 44 + slot + 6;
 				if (!batt.empty())

@@ -1,0 +1,259 @@
+Subject: [PATCH] power: supply: PMI632: disclose unobserved suspend gap
+SPDX-License-Identifier: GPL-2.0-only
+
+Do not integrate an instantaneous sample across a long gap or learn
+capacity from a span with missing charge. Report uncertainty, retry bounded
+read-only samples and reconcile only at a fresh hardware rest capture.
+
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -516,6 +516,8 @@
+  * open-circuit voltage instead, which a rested battery reports accurately.
+  */
+ #define SMB_FG_STALE_MS					60000
++#define SMB_FG_RECHECK_MS				2000
++#define SMB_FG_RECHECK_COUNT				5
+ 
+ /*
+  * How far the persisted state of charge may sit from the gauge's own rested
+@@ -801,6 +803,8 @@
+ 	s64 fg_residue;
+ 	ktime_t fg_last;
+ 	bool fg_ready;
++	bool fg_estimate_pending; /* unobserved gap; reported SOC is approximate */
++	unsigned int fg_rechecks; /* bounded faster polls after an unobserved gap */
+ 	bool fg_full;
+ 	bool fg_charge_seen;
+ 	bool fg_charging;
+@@ -1657,6 +1661,28 @@
+ 	chip->fg_learn_ua_ms = 0;
+ }
+ 
++/* Caller holds fg_lock. Never integrate an instantaneous sample over a gap.
++ * Invalidate capacity learning BEFORE any anchor, including an IRQ anchor.
++ * Keep the last observed SOC but disclose that the missing charge is unknown. */
++static bool smb_fg_mark_gap(struct smb_chip *chip, ktime_t now,
++                            bool sampled, int v_uv, int i_ua)
++{
++	s64 gap = ktime_ms_delta(now, chip->fg_last);
++
++	if (!chip->fg_ready || gap <= SMB_FG_STALE_MS)
++		return false;
++	chip->fg_residue = 0;
++	chip->fg_learn_soc = -1;
++	chip->fg_learn_ua_ms = 0;
++	chip->fg_last = now;
++	WRITE_ONCE(chip->fg_estimate_pending, true);
++	chip->fg_rechecks = SMB_FG_RECHECK_COUNT;
++	dev_info(chip->dev,
++		 "fg: unobserved gap=%lldms soc=%d/100%% sample=%d vbat=%duV ibat=%duA; estimate pending\n",
++		 gap, chip->soc_permyriad, sampled, v_uv, i_ua);
++	return true;
++}
++
+ /**
+  * smb_fg_take_good_ocv() - anchor to the gauge's own rested OCV when it is fresh
+  * @chip: the charger
+@@ -1685,13 +1711,21 @@
+ 
+ 	if (gv_uv == chip->fg_good_ocv_uv)
+ 		return false;
+-	chip->fg_good_ocv_uv = gv_uv;
+-
+ 	gsoc = smb_ocv_to_permyriad(chip, smb_batt_ocv(chip, gv_uv, gi_ua));
+ 	if (gsoc < 0)
+ 		return false;
+-
++	chip->fg_good_ocv_uv = gv_uv;
++	smb_fg_mark_gap(chip, ktime_get_boottime(), true, gv_uv, gi_ua);
+ 	was = chip->fg_ready ? chip->soc_permyriad : -1;
++	if (READ_ONCE(chip->fg_estimate_pending)) {
++		dev_info(chip->dev,
++			 "fg: rested capture vbat=%duV ibat=%duA old=%d/100%% new=%d/100%%; estimate reconciled\n",
++			 gv_uv, gi_ua, was, gsoc);
++		WRITE_ONCE(chip->fg_estimate_pending, false);
++		chip->fg_rechecks = 0;
++		if (changed)
++			*changed = true;
++	}
+ 	smb_fg_anchor(chip, gsoc);
+ 	chip->soc_permyriad = gsoc;
+ 	chip->fg_residue = 0;
+@@ -1701,7 +1735,7 @@
+ 		gv_uv, gsoc / 100, gsoc % 100);
+ 
+ 	if (changed)
+-		*changed = was != chip->soc_permyriad;
++		*changed |= was != chip->soc_permyriad;
+ 	return true;
+ }
+ 
+@@ -1729,13 +1763,17 @@
+  */
+ static bool smb_fg_update(struct smb_chip *chip)
+ {
+-	int v_uv, i_ua, ocv_uv, soc_ocv, was;
+-	bool changed = false;
++	int v_uv = 0, i_ua = 0, ocv_uv, soc_ocv, was, rc;
++	bool changed = false, gap = false;
+ 	ktime_t now = ktime_get_boottime();
+ 	s64 elapsed_ms;
+ 
+-	if (smb_qg_read_sample(chip, QG_LAST_ADC_V_DATA0, &v_uv, &i_ua) < 0)
+-		return false;
++	rc = smb_qg_read_sample(chip, QG_LAST_ADC_V_DATA0, &v_uv, &i_ua);
++	scoped_guard(mutex, &chip->fg_lock) {
++		gap = smb_fg_mark_gap(chip, now, rc == 0, v_uv, i_ua);
++	}
++	if (rc < 0)
++		return gap;
+ 
+ 	/*
+ 	 * Hold the pack at full for as long as the charger says it finished
+@@ -1747,7 +1785,7 @@
+ 	 * reads as not quite full for the rest of the time it stays on the
+ 	 * cable.
+ 	 */
+-	if (smb_fg_track_completion(chip)) {
++	if (smb_fg_track_completion(chip) && !READ_ONCE(chip->fg_estimate_pending)) {
+ 		guard(mutex)(&chip->fg_lock);
+ 
+ 		was = chip->fg_ready ? chip->soc_permyriad : -1;
+@@ -1762,12 +1800,12 @@
+ 
+ 	/* Prefer the gauge's own rested reading whenever it has a fresh one. */
+ 	if (smb_fg_take_good_ocv(chip, &changed))
+-		return changed;
++		return changed || gap;
+ 
+ 	ocv_uv = smb_batt_ocv(chip, v_uv, i_ua);
+ 	soc_ocv = smb_ocv_to_permyriad(chip, ocv_uv);
+ 	if (soc_ocv < 0)
+-		return false;
++		return gap;
+ 
+ 	/*
+ 	 * Between the fixed points the state of charge is counted, not read off
+@@ -1796,29 +1834,15 @@
+ 		chip->soc_permyriad = soc_ocv;
+ 		chip->fg_residue = 0;
+ 		chip->fg_ready = true;
+-	} else if (elapsed_ms > SMB_FG_STALE_MS && !chip->fg_charging) {
+-		/*
+-		 * A gap this long is a suspend: nothing was counted across it, and
+-		 * the live sample describes only the instant of waking. A phone
+-		 * busy the moment it resumes gives a loaded reading, which on the
+-		 * flat curve is a large, one-directional error - so do not anchor
+-		 * to it. A suspend draws too little to have moved the charge, so
+-		 * keep the count as it was and let the hardware rest-OCV re-anchor
+-		 * correct any residual. Only a wake sample that is itself at rest
+-		 * is a real open-circuit voltage worth taking outright.
+-		 */
+-		if (abs(i_ua) <= SMB_FG_OCV_QUIET_UA)
+-			chip->soc_permyriad = soc_ocv;
+-		chip->fg_residue = 0;
+-		/*
+-		 * Nothing was counted across the gap, so whatever span was in
+-		 * progress has a hole in it. A quiet wake sample is a rest OCV
+-		 * and starts a new span; anything else leaves none.
+-		 */
+-		if (abs(i_ua) <= SMB_FG_OCV_QUIET_UA)
+-			smb_fg_anchor(chip, chip->soc_permyriad);
+-		else
+-			chip->fg_learn_soc = -1;
++		WRITE_ONCE(chip->fg_estimate_pending, true);
++		chip->fg_rechecks = SMB_FG_RECHECK_COUNT;
++		chip->fg_learn_soc = -1;
++	} else if (gap || elapsed_ms <= 0 || elapsed_ms > SMB_FG_STALE_MS) {
++		/* The stale interval is NOT a measured charge. Keep the estimate
++		 * pending until a fresh hardware rest capture, even if charging.
++		 * A concurrent IRQ may also have anchored after our timestamp. */
++		gap |= smb_fg_mark_gap(chip, now, true, v_uv, i_ua);
++		return gap;
+ 	} else {
+ 		/*
+ 		 * charge (uAh) = i_ua * elapsed / 3600, and one percent of the
+@@ -1849,7 +1873,7 @@
+ 		chip->soc_permyriad / 100, chip->soc_permyriad % 100, v_uv,
+ 		i_ua, ocv_uv, soc_ocv);
+ 
+-	return DIV_ROUND_CLOSEST(chip->soc_permyriad, 100) !=
++	return gap || DIV_ROUND_CLOSEST(chip->soc_permyriad, 100) !=
+ 	       DIV_ROUND_CLOSEST(was, 100);
+ }
+ 
+@@ -1864,6 +1888,9 @@
+ 	__le16 full;
+ 
+ 	scoped_guard(mutex, &chip->fg_lock) {
++		/* Never persist an approximate post-gap count as a measured SOC. */
++		if (READ_ONCE(chip->fg_estimate_pending) || !chip->fg_ready)
++			return;
+ 		soc = clamp(DIV_ROUND_CLOSEST(chip->soc_permyriad, 100), 0, 100);
+ 		full = cpu_to_le16(chip->charge_full_uah / 1000);
+ 	}
+@@ -1934,12 +1961,18 @@
+ 	struct smb_chip *chip = container_of(work, struct smb_chip,
+ 					     fg_work.work);
+ 
++	unsigned int delay = SMB_FG_POLL_MS;
++
+ 	if (smb_fg_update(chip))
+ 		power_supply_changed(chip->batt_psy);
+-
+ 	smb_fg_sdam_store(chip);
+-
+-	schedule_delayed_work(&chip->fg_work, msecs_to_jiffies(SMB_FG_POLL_MS));
++	scoped_guard(mutex, &chip->fg_lock) {
++		if (chip->fg_rechecks) {
++			chip->fg_rechecks--;
++			delay = SMB_FG_RECHECK_MS;
++		}
++	}
++	schedule_delayed_work(&chip->fg_work, msecs_to_jiffies(delay));
+ }
+ 
+ /**
+@@ -1998,8 +2031,11 @@
+ 	 * knowing about.
+ 	 */
+ 	smb_fg_sdam_restore_full(chip);
+-
+ 	if (smb_fg_sdam_restore(chip, &soc)) {
++		WRITE_ONCE(chip->fg_estimate_pending, true);
++		chip->fg_rechecks = SMB_FG_RECHECK_COUNT;
++		if (rest_soc >= 0)
++			chip->fg_good_ocv_uv = rest_uv;
+ 		if (rest_soc >= 0 && abs(rest_soc - soc) > SMB_FG_SEED_DISAGREE) {
+ 			dev_info(chip->dev,
+ 				 "fg: stored %d.%02d%% disagrees with the rested %d.%02d%%, taking the measurement\n",
+@@ -2221,6 +2257,20 @@
+ 	}
+ }
+ 
++static ssize_t fg_estimate_pending_show(struct device *dev,
++                                       struct device_attribute *attr, char *buf)
++{
++	struct power_supply *psy = dev_get_drvdata(dev);
++	struct smb_chip *chip = power_supply_get_drvdata(psy);
++
++	return sysfs_emit(buf, "%d\n", READ_ONCE(chip->fg_estimate_pending));
++}
++static DEVICE_ATTR_RO(fg_estimate_pending);
++static struct attribute *smb_fg_attrs[] = {
++	&dev_attr_fg_estimate_pending.attr, NULL
++};
++ATTRIBUTE_GROUPS(smb_fg);
++
+ static const struct power_supply_desc smb_batt_psy_desc = {
+ 	.name = "battery",
+ 	.type = POWER_SUPPLY_TYPE_BATTERY,
+@@ -3216,6 +3266,8 @@
+ 	 * OCV->capacity table from the monitored-battery node.
+ 	 */
+ 	if (chip->vbat_chan && chip->batt_info->ocv_table[0]) {
++		if (smb_fg_available(chip))
++			supply_config.attr_grp = smb_fg_groups;
+ 		chip->batt_psy = devm_power_supply_register(chip->dev,
+ 							    &smb_batt_psy_desc,
+ 							    &supply_config);

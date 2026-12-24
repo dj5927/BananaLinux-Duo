@@ -99,12 +99,21 @@ def owner_generator(root):
     spec.loader.exec_module(c)
     return c
 
+FORCE_HASH = "BR2_DOWNLOAD_FORCE_CHECK_HASHES"
+def strict_public_seed(seed, c):
+    # Keep the reviewed input seed/hash unchanged. Override only the generated
+    # public qualification profile, and require the resolved Kconfig to agree.
+    lines = [line for line in seed.splitlines() if c.symbol(line) != FORCE_HASH]
+    return "\n".join(lines + [FORCE_HASH + "=y"]) + "\n"
+
 def generate(root, out):
     seed = audit_export(root)
     c = owner_generator(root)
-    config = c.generate(out, seed)
+    config = c.generate(out, strict_public_seed(seed, c))
     generated = config.read_text(encoding="utf-8")
     verify_selected(generated)
+    if FORCE_HASH + "=y" not in generated.splitlines():
+        fail("public force-source-hashes setting missing")
     if any(k + "=y" in generated.splitlines() for k in c.DISABLED):
         fail("firmware or factory image package selected")
     return config
@@ -120,7 +129,9 @@ def verify(root, config):
         fail("owner-clean build marker missing")
     actual = cfg.read_text(encoding="utf-8")
     verify_selected(actual)
-    c.verify(actual, seed)
+    if FORCE_HASH + "=y" not in actual.splitlines():
+        fail("public resolved force-source-hashes setting missing")
+    c.verify(actual, strict_public_seed(seed, c))
     return True
 
 if __name__ == "__main__":

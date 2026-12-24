@@ -166,9 +166,11 @@ jobs:
           set -Eeuo pipefail
           umask 077
           work="$RUNNER_TEMP/duolite-public-rootfs-metadata"; src="$work/source"; br="$work/buildroot"; out="$work/out"
-          [[ $(id -u) != 0 && "$LEGAL_SOURCE_HEAD" == "$GITHUB_SHA" ]]
-          (( $(df -Pk "$work" | awk 'NR==2{print $4}') >= 12*1024*1024 ))
-          [[ -f "$work/wgetrc" && ! -L "$work/wgetrc" && -O "$work/wgetrc" && $(stat -c %a "$work/wgetrc") = 600 && ! -s "$work/wgetrc" ]]
+          printf 'Legal witness uid=%s exact_source=%s\n' "$(id -u)" "$GITHUB_SHA"
+          [[ $(id -u) != 0 && "$LEGAL_SOURCE_HEAD" == "$GITHUB_SHA" ]] || { echo 'REFUSED: legal witness uid/source identity' >&2; exit 1; }
+          df -Pk "$work"
+          (( $(df -Pk "$work" | awk 'NR==2{print $4}') >= 12*1024*1024 )) || { echo 'REFUSED: legal witness requires at least 12GiB available' >&2; exit 1; }
+          [[ -f "$work/wgetrc" && ! -L "$work/wgetrc" && -O "$work/wgetrc" && $(stat -c %a "$work/wgetrc") = 600 && ! -s "$work/wgetrc" ]] || { echo 'REFUSED: wrong empty regular WGETRC' >&2; exit 1; }
           clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
             GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
             GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
@@ -181,7 +183,7 @@ jobs:
           }
           make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
             BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
-          grep -Fx BR2_DOWNLOAD_FORCE_CHECK_HASHES=y "$out/.config"
+          grep -Fx BR2_DOWNLOAD_FORCE_CHECK_HASHES=y "$out/.config" || { echo 'REFUSED: generated public Kconfig did not force hashes' >&2; exit 1; }
           clean python3 -B "$src/tools/duolite/public-rootfs-metadata-witness.py" legal-plan "$work" "$GITHUB_SHA"
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
           clean make "${make_args[@]}" source

@@ -46,7 +46,7 @@ PROVIDERS={
  'bananads':{'libdrm.so.2','libasound.so.2'},'easyrpg':{'libSDL2-2.0.so.0'},
  'kyuhachi':{'libSDL2-2.0.so.0'},'gbads':{'libSDL2-2.0.so.0'},
  'duckstation-legacy':{'libSDL2-2.0.so.0'},
- 'ppsspp-sa':{'libSDL3.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7'},
+ 'ppsspp-sa':{'libSDL3.so.0','libSDL3_ttf.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7','libzip.so.5','libEGL.so.1','libGLESv2.so.2'},
 }
 FORBIDDEN_CONFIG={'BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2_PACKAGE_FFMPEG_NONFREE',
  'BR2_PACKAGE_LINUX_FIRMWARE','BR2_PACKAGE_ROCKNIX_EXTRA_FIRMWARE','BR2_PACKAGE_QCOM_ADRENO_FIRMWARE',
@@ -362,6 +362,96 @@ def legal_witness(engine,work,rc):
     g.need(int(rc)==0 and len(manifests)==2 and all(x['rows']>0 for x in manifests.values()) and notices and not any(errors.values()),'incomplete legal witness or unresolved ERROR; no rights approval')
     images=work/'out/images'
     g.need(not images.exists() or not any(images.iterdir()),'unexpected image')
+def ppsspp_sdk_closure(work,binary,direct):
+    """Resolve the linked ARM64 dependency set only within this build's SDK."""
+    import stat
+    host=(work/'out/host').resolve(strict=True)
+    stage=(work/'out/staging').resolve(strict=True)
+    g.need(host.is_relative_to(work) and stage!=host and stage.is_relative_to(host) and stage.is_dir(),
+           'unexpected PPSSPP staging SDK')
+    libdirs=('lib','usr/lib','lib64','usr/lib64')
+    def staged_path(rel):
+        # Resolve target-root absolute symlinks as a chroot would, never host /lib.
+        pending=list(PurePosixPath(rel).parts);parts=[];hops=0
+        g.need(pending and pending[0]!='/', 'not a target-relative path')
+        while pending:
+            n=pending.pop(0)
+            if n in ('','.'):continue
+            if n=='..':
+                g.need(parts,'staging symlink escapes target root');parts.pop();continue
+            p=stage.joinpath(*parts,n)
+            try:mode=p.lstat().st_mode
+            except FileNotFoundError:return None
+            if stat.S_ISLNK(mode):
+                hops+=1;g.need(hops<=32,'staging symlink loop')
+                value=os.readlink(p)
+                g.need(value and not re.search(r'[\\\x00-\x1f\x7f]',value) and '//' not in value,
+                       'unsafe staging symlink')
+                v=list(PurePosixPath(value).parts)
+                if v[0]=='/':parts=[];v=v[1:]
+                pending=v+pending
+            else:
+                g.need(not pending or stat.S_ISDIR(mode),'non-directory SDK path component')
+                parts.append(n)
+        p=stage.joinpath(*parts)
+        g.need(p.resolve(strict=True)==p and p.is_relative_to(stage),'SDK path escaped')
+        return p
+    def token(n):
+        g.need(isinstance(n,str) and g.TOKEN.fullmatch(n) and n not in ('.','..'),'unsafe DT_NEEDED/SONAME')
+        return n
+    def needed(text):
+        return {token(n) for n in re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',text)}
+    def provider(n):
+        candidates={}
+        for d in libdirs:
+            p=staged_path(d+'/'+token(n))
+            if p is not None:
+                g.need(p.is_file(),'SDK provider is not regular '+n)
+                candidates[p]=g.file_digest(p)
+        g.need(candidates,'missing staged SDK provider '+n)
+        g.need(len(set(candidates.values()))==1,'ambiguous staged SDK provider '+n)
+        p=sorted(candidates,key=lambda q:q.relative_to(stage).as_posix())[0]
+        return p,candidates[p]
+    fixed={staged_path(d) for d in libdirs}-{None}
+    def paths(text,p):
+        found=[]
+        for _,raw in re.findall(r'\((RPATH|RUNPATH)\).*?\[([^\]]*)\]',text):
+            for value in raw.split(':'):
+                m=re.fullmatch(r'(?:\$ORIGIN|\$\{ORIGIN\})(?:/([A-Za-z0-9._/+~-]+))?',value)
+                g.need(m,'unsafe SDK RPATH/RUNPATH '+value)
+                rel=p.parent.relative_to(stage).as_posix()
+                if m[1]:rel+='/'+m[1]
+                g.need(staged_path(rel) in fixed,'SDK RPATH outside fixed provider dirs')
+                found.append(value)
+        return found
+    interp=subprocess.check_output(['readelf','-W','-l',str(binary)],text=True)
+    loader='/lib/ld-linux-aarch64.so.1'
+    g.need(re.findall(r'Requesting program interpreter:\s*([^\]]+)\]',interp)==[loader],
+           'unexpected PPSSPP target program interpreter')
+    loader_name=loader.rsplit('/',1)[-1]
+    ld=staged_path(loader[1:]);g.need(ld is not None and ld.is_file(),'target loader missing')
+    todo=set(direct)|{loader_name};seen={}
+    while todo:
+        g.need(len(todo|set(seen))<=256,'SDK provider closure exceeds bound')
+        n=min(todo);todo.remove(n)
+        if n in seen:continue
+        p,sha=provider(n)
+        if n==loader_name:g.need(p==ld or sha==g.file_digest(ld),'SDK loader identity mismatch')
+        text=subprocess.check_output(['readelf','-W','-h','-d',str(p)],text=True)
+        g.need(re.search(r'Class:\s+ELF64',text) and re.search(r'Machine:\s+AArch64',text) and
+               re.search(r'Type:\s+DYN',text),'wrong staged SDK provider ABI '+n)
+        sonames=re.findall(r'\(SONAME\).*?\[([^\]]+)\]',text)
+        g.need(sonames==[n] or (n==loader_name and not sonames),'wrong staged SDK SONAME '+n)
+        deps=needed(text)
+        seen[n]={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
+                 'bytes':p.stat().st_size,'needed':sorted(deps),'rpath':paths(text,p)}
+        todo|=deps-set(seen)
+    rows=[seen[n] for n in sorted(seen)]
+    result={'scope':'matching Buildroot target staging SDK only; no sealed-root or runtime proof',
+            'direct':sorted(direct),'interpreter':loader,'providers':rows,
+            'providers_sha256':g.digest(g.canon(rows))}
+    print('PPSSPP_SDK_CLOSURE '+g.canon(result).decode())
+    return result
 def elf(engine,work):
     g.need(scope(engine,work)['intent']=='package-only','no package review');g.verify_materialized(work)
     build=work/'out/build'
@@ -374,7 +464,9 @@ def elf(engine,work):
            'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui']}[engine]
     if engine=='ppsspp-sa':
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
-        for k,v in {'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON'}.items():
+        for k,v in {'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON',
+                    'USING_FBDEV':'ON','USING_EGL':'OFF','USING_X11_VULKAN':'OFF',
+                    'PPSSPP_NO_X11':'ON','CMAKE_DISABLE_FIND_PACKAGE_X11':'TRUE'}.items():
             g.need(re.search(r'^'+k+r':[^=]*='+v+r'$',cache,re.M),'standalone CMake flag mismatch '+k)
     if engine=='duckstation-legacy':
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
@@ -393,6 +485,10 @@ def elf(engine,work):
                re.search(r'Type:\s+(EXEC|DYN)',text) and not re.search(r'\((?:RPATH|RUNPATH)\)',text),'unqualified ELF ABI '+name)
         deps=set(re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',text))
         g.need(i>0 or PROVIDERS[engine]<=deps,'expected native dependency absent '+name)
+        if engine=='ppsspp-sa':
+            forbidden=sorted(x for x in deps if re.fullmatch(r'lib(?:X[A-Za-z0-9_-]*|xcb(?:-[A-Za-z0-9_-]+)?|wayland-(?:client|egl))\.so(?:\.[0-9]+)*',x))
+            g.need(not forbidden,'unexpected direct desktop display dependency '+str(forbidden))
+            ppsspp_sdk_closure(work,p,deps)
         print(json.dumps({'engine':engine,'elf':name,'bytes':p.stat().st_size,'sha256':g.file_digest(p),'machine':'AArch64',
                           'needed':sorted(deps),'scope':'source-compile-link-only'},sort_keys=True))
     target=work/'out/target'

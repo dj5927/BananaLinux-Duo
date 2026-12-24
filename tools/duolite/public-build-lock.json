@@ -1,0 +1,29 @@
+{
+  "actual_legal_witness": {
+    "graph_sha256": "1192a552483a60a50fad3648d35cc7d0c52bed9b61e871cb486141066e5e940b",
+    "job": 159392320451,
+    "notice_sha256": "ec81cc421d99014821309d07e261374a55ddbee497edfd298a4259640e3ef717",
+    "run": 51571880239,
+    "source_head": "5c04bf9d9b188bb1afaba64674d6c03f2b7a579a"
+  },
+  "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "download_count": 153,
+  "download_graph_sha256": "1192a552483a60a50fad3648d35cc7d0c52bed9b61e871cb486141066e5e940b",
+  "legal_warnings_sha256": "bb4bdf495f6464ec4348502c5760d78f123b55e3f4f667d03c70cee3e07ff06d",
+  "package_count": 186,
+  "qualification_scope": "Personal noncommercial, nonredistributed owner-clean development compilation only; no firmware/image/OTA/release/artifact distribution.",
+  "repository": "dj5927/BananaLinux-Duo",
+  "rights_sha256": "c782beaac8f6a7eaef81d1503a9a64548e71f4c55004b6614db5938d780706f2",
+  "rights_status": "reviewed",
+  "rootfs_only": true,
+  "schema": "duolite-public-build-lock-v2",
+  "scope": "public-source-and-owner-clean-rootfs-build-only",
+  "source_entry_count": 3685,
+  "source_inventory_sha256": "326c8dcd67fd61e6193ecdde5d3fc8b7f1488787331f230d7cb2d648b5d0d09a",
+  "workflow_sha256": {
+    ".github/workflows/duolite-public-qt.yml": "2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff",
+    ".github/workflows/duolite-public-rootfs.yml": "7bf533e292005c72b81f30931f02c07cdde780fa20795b3f95f27990b850e98e",
+    ".github/workflows/duolite-public-sa.yml": "aa073108a62194ea767429ee936d7d6f06ca49bde058995293f6681bef4f5042",
+    ".github/workflows/sm7750-public-kernel-qualification.yml": "8a3e900a9bcfb937bf2a08bf8f902eff3620bb92d007fb794d1403ad5e1666ed"
+  }
+}

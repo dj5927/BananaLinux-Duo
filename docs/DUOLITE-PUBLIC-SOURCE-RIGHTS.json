@@ -14,17 +14,19 @@
   "tools/duolite/public-source-omissions.json",
   "ui/LICENSE",
   "system/bananad/LICENSE",
-  "system/bananad/COPYING.GPL-2.0"
+  "system/bananad/COPYING.GPL-2.0",
+  "docs/DUO-VULKAN-CAPABILITY-PLAN.md",
+  "docs/DUOLITE-BATTERY-ESTIMATE.md"
  ],
- "source_omission_basis": "Published separate orphan source preview; source generator verifies exact omissions manifest and forbids private workflows/OTA, unreviewed photos/firmware/ROM/BIOS/prebuilt proprietary payloads. Exact owner-clean Kconfig 14 candidate core profile and final root guard excludes firmware/factory image packages. Current source changes are reviewed curated GLSL and scoped SA/Qt/kernel workflow helpers; no raw owner payload or boot image. Independent source tree scan and exact source inventory gate remain required.",
+ "source_omission_basis": "Published separate orphan source preview; exact source generator verifies omission manifest and forbids private workflows/OTA, unreviewed photos/firmware/ROM/BIOS/prebuilt proprietary payloads. Exact owner-clean 14-core configuration and final audit exclude firmware/factory image packages; Linux remains configured, no bootable firmware produced. The public owner-clean root must exclude both exact OTA-feed source overlay paths, staged/compressed private feed and OTA-enabled marker. Current reviewed source includes curated GLSL and Ozone no-audio subsets, GPL-2.0-only Lite charge estimate follow-up with source attribution, and RetroArch Vulkan compile-only profile; protected runtime Vulkan marker forbidden. Dormant SA packages and separate legal/compile-only witnesses do not imply their inclusion or redistribution rights. Independent exact source inventory still required.",
  "legal_receipt": {
-  "run": 51537088677,
-  "job": 159276850521,
-  "source_commit": "487c66162b165339f059e6d8240ff100a4dc7527",
-  "tree": "82e5f94072eaa5ed84abdc570bb9afd8187e6b80",
-  "graph_sha256": "e35500a906f8603d09e1e43c6db71a7a5324fb8cb100f4dd0fa8e292d19fde78",
+  "run": 51571880239,
+  "job": 159392320451,
+  "source_commit": "5c04bf9d9b188bb1afaba64674d6c03f2b7a579a",
+  "tree": "90735f5a81de24fd96d1fb5017fda8a8452b7869",
+  "graph_sha256": "1192a552483a60a50fad3648d35cc7d0c52bed9b61e871cb486141066e5e940b",
   "archive_map_sha256": "20cb42142fdb9dd9b4a4bd7fab27eb621e73fb69f464762a2d2db0f318a6deef",
-  "package_notice_count": 373,
+  "package_notice_count": 378,
   "buildroot_notice_count": 1,
   "actual_result": {
    "errors": {
@@ -32,7 +34,7 @@
     "readme": []
    },
    "exit_code": 0,
-   "log_sha256": "827ac3a7d3c6e9da4085580763cbd85b7f29f8932c02f6ffb48e23010ec6e9cc",
+   "log_sha256": "bce043df886088562f4e70862a2627a01cbf04bfcbe43d81f8a3702d78b6a41e",
    "manifests": {
     "host-manifest.csv": {
      "rows": 61,
@@ -40,11 +42,11 @@
     },
     "manifest.csv": {
      "rows": 102,
-     "sha256": "1701688a1ad057dd39f8ff46951593a374d16bec9f849f2f38f489718eff83b9"
+     "sha256": "63f4d75cab3659c8e305cb077de3ff3420cc8be7c22a9b413feb351090331b64"
     }
    },
-   "notices_count": 374,
-   "notices_sha256": "13ce7393067e28bb924204dfd0beba2da82107faf7fa7943a17f2f95ac651426",
+   "notices_count": 379,
+   "notices_sha256": "ec81cc421d99014821309d07e261374a55ddbee497edfd298a4259640e3ef717",
    "readme_sha256": "95f3aae46d0b3ed15f84fd6c212adc5eeac34f03471f950bef81fd533ccdc8c3",
    "scope": "source-only legal observation; no rights or build approval",
    "warnings": {
@@ -4264,10 +4266,10 @@
   },
   "retroarch": {
    "status": "reviewed",
-   "basis": "Exact public curated legal witness 51537088677, retroarch v1.22.2, declared license GPL-3.0+, CC-BY-4.0 (upstream UI assets), OFL-1.1 (Inter and Nanum Gothic), M+ Fonts Free License, Apache-2.0 (Droid font), Bitstream Vera and Arev font licenses (DejaVu). Actual package legal manifest row and 21 specified notice paths SHA-verified and 12 pinned archive source records verified; no legal-info ERROR. Exact Ozone non-audio selected repack SHA92bfe0a748130ac5f0e49306131acaf4ba55311c17d030ae1440e02b35613b5e, preserved 1704 source assets and attribution/font-specific notices, no full BGM archive; original Korean fallback omitted and verified Nanum replacement.",
+   "basis": "Exact public legal witness 51571880239, RetroArch v1.22.2 owner-clean Vulkan/Slang compile-only qualification. Same 12 exact source archives and previous 21 verified notices, plus 5 verified original and actual postpatch notice paths from pinned RetroArch SHA245ef18c8fa8fbd9fbb5eb25cf43e17c6aace2f95c1ed99873cbd794012bb232: glslang ShaderLang.cpp BSD-3-Clause (3Dlabs/LunarG/Google); SPIR-V spirv.hpp MIT (Khronos); SPIRV-Cross Apache-2.0; Vulkan header Apache-2.0 (Khronos); libretro Vulkan API header MIT (RetroArch team). Actual manifest and all 26 SHA-verified notice paths, no legal-info ERROR. Exact Ozone non-audio selected repack SHA92bfe0a748130ac5f0e49306131acaf4ba55311c17d030ae1440e02b35613b5e, preserved 1704 source assets and attribution/font-specific notices, no full BGM archive; original Korean fallback omitted and verified Nanum replacement. Vulkan loader/headers/host-python3 are existing independently reviewed packages; only direct RA dependencies change. Runtime approval marker forbidden, ordinary GLES fallback retained; no physical Vulkan/Slang claim.",
    "obligations": "Reviewed only for this personal, noncommercial, nonredistributed owner-clean development compile; no published binary, firmware, toolchain, artifact, OTA, sale or commercial promotion. Retain exact upstream copyright, license and modification notices; separate applicable source and distribution review required before any redistribution. Preserve complete corresponding source, patches/build scripts and applicable GPL/LGPL linkage/relinking obligations before distribution. Preserve attribution, font-specific notices/reserved names, modification notices and applicable patent terms; no trademark/affiliation claim.",
    "version": "v1.22.2",
-   "license": "GPL-3.0+, CC-BY-4.0 (upstream UI assets), OFL-1.1 (Inter and Nanum Gothic), M+ Fonts Free License, Apache-2.0 (Droid font), Bitstream Vera and Arev font licenses (DejaVu)",
+   "license": "GPL-3.0+, CC-BY-4.0 (upstream UI assets), OFL-1.1 (Inter and Nanum Gothic), M+ Fonts Free License, Apache-2.0 (Droid font), Bitstream Vera and Arev font licenses (DejaVu) , BSD-3-Clause (glslang), MIT (SPIR-V and libretro Vulkan API headers), Apache-2.0 (Vulkan headers, SPIRV-Cross)",
    "source_archives": [
     {
      "key": "retroarch/retroarch-ozone-selected-d9f969054dc7fbb6fa89519036d2b971e0855b51.tar.gz",
@@ -4438,13 +4440,36 @@
     [
      "ozone-assets/notices/NanumGothic-OFL.txt",
      "eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f"
+    ],
+    [
+     "deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.cpp",
+     "871609359962bf18ed91c44d75225ed0e27a75b322b5b9bc21ae8608b55968a6"
+    ],
+    [
+     "deps/glslang/glslang/SPIRV/spirv.hpp",
+     "01c6b9571d77ba891e361afffafbc37cf14fd995cac8d30c668b1ffa2284b562"
+    ],
+    [
+     "deps/SPIRV-Cross/LICENSE",
+     "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    ],
+    [
+     "gfx/include/vulkan/vulkan.h",
+     "268d91c9f422c302a9de2f7fe609b3e9de6a262cd093919e6143a4b021807a9c"
+    ],
+    [
+     "libretro-common/include/libretro_vulkan.h",
+     "c6c11e4c4e792c0466e494bcfc8c10fa3d83f9b1d70e0fbf6307720d9f79823e"
     ]
    ],
    "manifest_row": [
     "retroarch",
     "v1.22.2",
-    "GPL-3.0+, CC-BY-4.0 (upstream UI assets), OFL-1.1 (Inter and Nanum Gothic), M+ Fonts Free License, Apache-2.0 (Droid font), Bitstream Vera and Arev font licenses (DejaVu)",
-    "COPYING ozone-assets/COPYING ozone-assets/notices/ASSET-CREDITS.md ozone-assets/notices/Apache-2.0.txt ozone-assets/notices/Inter-v2.5-OFL.txt ozone-assets/notices/README.md ozone-assets/notices/SpoqaHanSans-2-OFL.txt ozone-assets/notices/font-name-records.json ozone-assets/notices/font-notice-evidence.json ozone-assets/notices/fonts__DejaVuSans.LICENSE.txt ozone-assets/notices/fonts__README.md ozone-assets/notices/fonts__mplus-1pLICENSE_E.txt ozone-assets/notices/fonts__mplus-1p_LICENSE_J.txt ozone-assets/notices/ozone__README.md ozone-assets/notices/pkg__chinese-fallback-font.txt ozone-assets/notices/pkg__fallback-font.txt ozone-assets/notices/pkg__korean-fallback-font.txt ozone-assets/notices/selected-source-manifest.json ozone-assets/notices/spoqa-exact-source-witness.json ozone-assets/notices/xmb__monochrome__README.md ozone-assets/notices/NanumGothic-OFL.txt"
+    "GPL-3.0+, CC-BY-4.0 (upstream UI assets), OFL-1.1 (Inter and Nanum Gothic), M+ Fonts Free License, Apache-2.0 (Droid font), Bitstream Vera and Arev font licenses (DejaVu), BSD-3-Clause (glslang), MIT (SPIR-V and libretro Vulkan API headers), Apache-2.0 (Vulkan headers, SPIRV-Cross)",
+    "COPYING ozone-assets/COPYING ozone-assets/notices/ASSET-CREDITS.md ozone-assets/notices/Apache-2.0.txt ozone-assets/notices/Inter-v2.5-OFL.txt ozone-assets/notices/README.md ozone-assets/notices/SpoqaHanSans-2-OFL.txt ozone-assets/notices/font-name-records.json ozone-assets/notices/font-notice-evidence.json ozone-assets/notices/fonts__DejaVuSans.LICENSE.txt ozone-assets/notices/fonts__README.md ozone-assets/notices/fonts__mplus-1pLICENSE_E.txt ozone-assets/notices/fonts__mplus-1p_LICENSE_J.txt ozone-assets/notices/ozone__README.md ozone-assets/notices/pkg__chinese-fallback-font.txt ozone-assets/notices/pkg__fallback-font.txt ozone-assets/notices/pkg__korean-fallback-font.txt ozone-assets/notices/selected-source-manifest.json ozone-assets/notices/spoqa-exact-source-witness.json ozone-assets/notices/xmb__monochrome__README.md ozone-assets/notices/NanumGothic-OFL.txt deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.cpp deps/glslang/glslang/SPIRV/spirv.hpp deps/SPIRV-Cross/LICENSE gfx/include/vulkan/vulkan.h libretro-common/include/libretro_vulkan.h",
+    "retroarch-v1.22.2.tar.gz",
+    "https://github.com/libretro/RetroArch/archive/v1.22.2",
+    "alsa-lib [LGPL-2.1+ (library), GPL-2.0+ (aserver)] bzip2 [bzip2 license] eudev [GPL-2.0+ (programs), LGPL-2.1+ (libraries)] expat [MIT] freetype [FTL or GPL-2.0+] kmod [LGPL-2.1+ (library) , GPL-2.0+ (tools)] libdrm [MIT] libopenssl [Apache-2.0] libpng [Libpng-2.0] libpthread-stubs [MIT] libxcb [MIT] libxcrypt [LGPL-2.1+] libzlib [Zlib] mesa3d-adreno [MIT, SGI, Khronos] sdl2 [Zlib] skeleton-init-common [unknown] skeleton-init-sysv [unknown] toolchain-external-bootlin [unknown] util-linux-libs [LGPL-2.1+ (libblkid, libfdisk, libmount), BSD-3-Clause (libuuid)] vulkan-headers [Apache-2.0, MIT] vulkan-loader [Apache-2.0] xcb-proto [MIT] xlib_libX11 [MIT] xlib_libXau [MIT] xlib_libXdamage [MIT] xlib_libXdmcp [MIT] xlib_libXext [MIT] xlib_libXfixes [MIT] xlib_libXrandr [MIT] xlib_libXrender [MIT] xlib_libXxf86vm [MIT] xlib_libxshmfence [MIT] xlib_xtrans [MIT] xorgproto [MIT] xutil_util-macros [MIT] xz [Public Domain, BSD-0-Clause, GPL-2.0+, GPL-3.0+, LGPL-2.1+] zstd [BSD-3-Clause or GPL-2.0]"
    ]
   },
   "retroarch-glsl-shaders": {

@@ -38,7 +38,7 @@ PKGS={
 ARMSX2_ARCHIVE='armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.tar'
 ARMSX2_SHA='7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3'
 ARMSX2_ORIGIN='derived:armsx2-reviewed-filtered-source'
-SOURCE_FIRST={'armsx2','superdrastic'}
+SOURCE_FIRST={'armsx2','superdrastic','ppsspp-sa-vulkan'}
 SOURCE_ONLY={'superdrastic','ppsspp-sa-vulkan'}  # distinct Vulkan source-only lane; no compile lock
 SUPERDRASTIC_ARCHIVE='superdrastic-38ddea84-source-only.tar.gz'
 SUPERDRASTIC_SHA='ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9'
@@ -99,7 +99,7 @@ def scope(engine,work):
     m=json.loads((work/'lock.json').read_text())
     g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','legal-witness-only','package-only'),'wrong SA scope')
     superdrastic_compile_admission(engine,m['intent'],m)
-    g.need(engine!='ppsspp-sa-vulkan' or m['intent']=='source-witness-only','Vulkan PPSSPP is source-witness-only pending separate legal and compile admission')
+    g.need(engine!='ppsspp-sa-vulkan' or m['intent'] in ('source-witness-only','legal-witness-only'),'Vulkan PPSSPP has no compile admission')
     return m
 def rights(engine,work,meta):
     p=g.safe_file(work/'source',RIGHTS[engine])
@@ -110,12 +110,17 @@ def rights(engine,work,meta):
            'incomplete human source and rights review')
     superdrastic_compile_admission(engine,meta['intent'],r)
     for n in r['source_notices']:g.safe_file(work/'source',n)
+    if engine=='armsx2':
+        host=r['host_compiler_review'];p=g.safe_file(work/'source',host['source_lock_path'])
+        g.need(host['status']=='reviewed' and host['source_lock_path']=='buildroot/package/banana-armsx2/llvm17-host-lock.json' and
+               g.file_digest(p)==host['source_lock_sha256'] and g.file_digest(g.safe_file(work/'source','buildroot/package/banana-armsx2/llvm17-host-copyright.txt'))==host['notice_sha256'],
+               'ARMSX2 exact host Clang rights witness changed')
     g.need(isinstance(r.get('packages'),dict) and len(r['packages'])==meta['package_count'],'incomplete SA rights matrix')
     return r
 def stage(engine,intent,repo,commit,repo_name,work):
     repo=repo.resolve();work=work.resolve()
     g.need(repo_name==REPO and intent in ('source-witness-only','legal-witness-only','package-only'),'wrong public repo/intent')
-    g.need(engine!='ppsspp-sa-vulkan' or intent=='source-witness-only','Vulkan PPSSPP is source-witness-only pending separate legal and compile admission')
+    g.need(engine!='ppsspp-sa-vulkan' or intent in ('source-witness-only','legal-witness-only'),'Vulkan PPSSPP has no compile admission')
     g.need(g.git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
@@ -399,7 +404,7 @@ def closure_witness(engine,work):
     a=raw_graph(engine,work);closure=resolved_closure(engine,work,a)
     plan={}
     for k in sorted(closure):
-        if engine in SOURCE_FIRST or engine=='ppsspp-sa-vulkan':
+        if engine in SOURCE_FIRST:
             g.need(not re.fullmatch(r'(linux|linux-firmware.*|qcom-adreno-firmware|rocknix-extra-firmware|wireless-regdb|host-genimage|rootfs-.*|banana-ui|retroarch|libretro-.*|bananafront|drastic|superdrastic)',k) and
                    not (k in {v[0] for v in B.values()} and k!=B[engine][0]),'unexpected source-only SA closure '+k)
         v=a[k];d=[]
@@ -465,6 +470,13 @@ SUPERDRASTIC_GNU_HTTPS = {
  'libtool/libtool-2.4.6.tar.xz':('https+https://ftpmirror.gnu.org/libtool','https://ftp.gnu.org/gnu/libtool/libtool-2.4.6.tar.xz',973080,'7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f'),
  'm4/m4-1.4.21.tar.xz':('https+https://ftpmirror.gnu.org/m4','https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz',2080016,'f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66'),
 }
+# Xiph's declared HTTP routes redirected to these exact HTTPS publisher-selected
+# OSL endpoints in the prior actual public GL legal run; direct 200, size,
+# archive and declared license hashes were separately observed before admission.
+PPSSPP_VULKAN_XIPH_HTTPS={
+ 'libogg/libogg-1.3.6.tar.xz':('http+http://downloads.xiph.org/releases/ogg','https://ftp.osuosl.org/pub/xiph/releases/ogg/libogg-1.3.6.tar.xz',439952,'5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061'),
+ 'libtheora/libtheora-1.2.0.tar.xz':('http+http://downloads.xiph.org/releases/theora','https://ftp.osuosl.org/pub/xiph/releases/theora/libtheora-1.2.0.tar.xz',1803124,'ebdf77a8f5c0a8f7a9e42323844fa09502b34eb1d1fece7b5f54da41fe2122ec'),
+}
 def source_only_https_plan(engine,work):
     m=scope(engine,work)
     g.need(engine in SOURCE_FIRST and (m['intent']=='legal-witness-only' or
@@ -474,7 +486,9 @@ def source_only_https_plan(engine,work):
     g.need(len(graph)==m['package_count'] and len(d)==m['download_count'] and
            g.digest(g.canon(graph))==m['download_graph_sha256'],'source-only transport graph differs from reviewed plan')
     keys=set(SOURCE_ONLY_HTTPS) if engine=='armsx2' else {'libpthread-stubs/libpthread-stubs-0.5.tar.xz'}
+    if engine=='ppsspp-sa-vulkan':keys={'libpthread-stubs/libpthread-stubs-0.5.tar.xz','libyaml/yaml-0.2.5.tar.gz','xlib_libxshmfence/libxshmfence-1.3.3.tar.xz'}
     http_expected={k:SOURCE_ONLY_HTTPS[k] for k in keys}
+    if engine=='ppsspp-sa-vulkan':http_expected.update(PPSSPP_VULKAN_XIPH_HTTPS)
     gnu_expected=SUPERDRASTIC_GNU_HTTPS if engine=='superdrastic' else {}
     expected={**http_expected,**gnu_expected}
     http_seen={};gnu_seen={}
@@ -681,6 +695,15 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
         p=sorted(candidates,key=lambda q:q.relative_to(stage).as_posix())[0]
         return p,candidates[p]
     fixed={staged_path(d) for d in libdirs}-{None}
+    violations=[]
+    def path_violation(n,p,sha,value,reason):
+        if engine!='ppsspp-sa':g.need(False,reason+' '+n+' '+value)
+        # This is evidence, never an input to provider lookup. Continue only
+        # through the fixed canonical SDK directories; final result refuses.
+        row={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
+             'rpath':value,'reason':reason,'scope':'not admitted'}
+        violations.append(row)
+        print('PPSSPP_SDK_RPATH_VIOLATION '+g.canon(row).decode(),flush=True)
     def paths(text,p,n,sha):
         found=[]
         staging_only=[]
@@ -689,17 +712,21 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
                 # Actual PPSSPP package-only link produced this exact absolute
                 # staging RPATH in a provider. It is never a sealed-runtime path.
                 if engine=='ppsspp-sa' and value==str(stage/'usr/lib'):
-                    g.need(staged_path('usr/lib')==stage/'usr/lib' and stage/'usr/lib' in fixed,
-                           'unexpected canonical staging-only SDK library directory')
+                    if staged_path('usr/lib')!=stage/'usr/lib' or stage/'usr/lib' not in fixed:
+                        path_violation(n,p,sha,value,'unexpected canonical staging-only SDK library directory');found.append(value);continue
                     evidence={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
                               'rpath':value,'scope':'staging-only; not sealed-root or runtime approved'}
                     print('PPSSPP_SDK_STAGING_RPATH '+g.canon(evidence).decode(),flush=True)
                     staging_only.append(value);found.append(value);continue
                 m=re.fullmatch(r'(?:\$ORIGIN|\$\{ORIGIN\})(?:/([A-Za-z0-9._/+~-]+))?',value)
-                g.need(m,'unsafe SDK RPATH/RUNPATH '+n+' '+value)
+                if not m:
+                    path_violation(n,p,sha,value,'unsafe SDK RPATH/RUNPATH');found.append(value);continue
                 rel=p.parent.relative_to(stage).as_posix()
                 if m[1]:rel+='/'+m[1]
-                g.need(staged_path(rel) in fixed,'SDK RPATH outside fixed provider dirs')
+                try:resolved=staged_path(rel)
+                except (OSError,ValueError) as error:
+                    path_violation(n,p,sha,value,str(error));found.append(value);continue
+                if resolved not in fixed:path_violation(n,p,sha,value,'SDK RPATH outside fixed provider dirs')
                 found.append(value)
         return found,staging_only
     interp=subprocess.check_output(['readelf','-W','-l',str(binary)],text=True)
@@ -730,7 +757,11 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
     result={'scope':'matching Buildroot target staging SDK only; no sealed-root or runtime proof',
             'direct':sorted(direct),'interpreter':loader,'providers':rows,
             'providers_sha256':g.digest(g.canon(rows))}
-    print(('PPSSPP_SDK_CLOSURE ' if engine=='ppsspp-sa' else 'ARMSX2_SDK_CLOSURE ')+g.canon(result).decode())
+    if violations:
+        result.update(scope='matching Buildroot target staging SDK diagnostic only; RPATH not qualified; no sealed-root or runtime proof',
+                      rpath_policy_violations=violations,rpath_policy_violations_sha256=g.digest(g.canon(violations)))
+    print(('PPSSPP_SDK_CLOSURE ' if engine=='ppsspp-sa' else 'ARMSX2_SDK_CLOSURE ')+g.canon(result).decode(),flush=True)
+    g.need(not violations,'PPSSPP SDK RPATH policy violations: '+(violations[0]['reason'] if violations else ''))
     return result
 def armsx2_compiled_checks(work,build,p):
     """Qualify actual ARM64 link/feature objects, never execute the candidate."""
@@ -740,6 +771,26 @@ def armsx2_compiled_checks(work,build,p):
     root=build/'banana-armsx2-28dba6071d25398032d830eda9ce3f675ac0e645'
     croot=root/'buildroot-build'
     cache=g.safe_file(root,'buildroot-build/CMakeCache.txt').read_text()
+    private=root/'banana-clang17';receipt=json.loads(g.safe_file(root,'banana-clang17/receipt.json').read_text())
+    rights_record=rights('armsx2',work,scope('armsx2',work))['host_compiler_review']
+    g.need(receipt['scope']=='isolated ARM64 compiler ABI/link witness; no target execution or installation' and
+           receipt['target']==triple and receipt['host_version']=='1:17.0.6-9ubuntu1' and
+           receipt['preserved_registers']==list(range(9,16)) and receipt['host_lock_sha256']==rights_record['source_lock_sha256'],
+           'missing exact ARMSX2 Clang preserve_most ABI witness')
+    for k,n in [('CMAKE_C_COMPILER','cc'),('CMAKE_CXX_COMPILER','cxx')]:
+        wrapper=g.safe_file(private,n);g.need(g.file_digest(wrapper)==receipt['wrapper_sha256'][n] and
+            re.findall(r'^'+k+r':[^=]*=(.*)$',cache,re.M)==[str(wrapper)],'wrong actual ARMSX2 private compiler '+k)
+    for suffix in ('C','CXX'):
+        docs=list(croot.glob('CMakeFiles/*/CMake'+suffix+'Compiler.cmake'))
+        g.need(len(docs)==1 and re.search(r'^set\(CMAKE_'+suffix+r'_COMPILER_ID "Clang"\)$',docs[0].read_text(),re.M) and
+               re.search(r'^set\(CMAKE_'+suffix+r'_COMPILER_VERSION "17\.0\.6"\)$',docs[0].read_text(),re.M),
+               'wrong actual ARMSX2 Clang compiler ID/version '+suffix)
+    for n,k in [('preserve-most','elf_sha256'),('preserve-most.o','object_sha256'),('driver.log','driver_sha256'),('preserve-most.asm','disassembly_sha256')]:
+        g.need(g.file_digest(g.safe_file(private,n))==receipt[k],'changed Clang ABI witness '+n)
+    for k in ('CMAKE_EXE_LINKER_FLAGS','CMAKE_SHARED_LINKER_FLAGS','CMAKE_MODULE_LINKER_FLAGS'):
+        v=re.findall(r'^'+k+r':[^=]*=(.*)$',cache,re.M)
+        g.need(len(v)==1 and all(x in v[0].split() for x in ('--ld-path=/usr/bin/ld.lld-17','--rtlib=libgcc','--unwindlib=libgcc')),'wrong actual ARMSX2 linker flags '+k)
+    print('ARMSX2_CLANG17_ABI '+g.canon(receipt).decode(),flush=True)
     expected={'ENABLE_TESTS':'OFF','ENABLE_RECOMPILER_TEST_HOOKS':'OFF','ENABLE_QT_UI':'OFF',
               'ENABLE_QT_DEBUGGER':'OFF','ENABLE_SDL_FRONTEND':'ON','ENABLE_LIBRETRO':'OFF',
               'ENABLE_GSRUNNER':'OFF','ENABLE_VURUNNER':'OFF','ENABLE_EERUNNER':'OFF',

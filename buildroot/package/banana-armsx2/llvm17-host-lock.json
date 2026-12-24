@@ -1,0 +1,71 @@
+{
+  "host_files_sha256": {
+    "usr/lib/llvm-17/bin/clang": "b1b5e4fd51d03f221fca69870d02759403f95becaf13765447e5a0ad69c9f9ee",
+    "usr/lib/llvm-17/bin/lld": "4379d66509f61190ebeb1661666609464cb51f995e4ae8d0423b1f547ae39ed4",
+    "usr/lib/llvm-17/bin/llvm-ar": "c5d5dd623778457ebdee612957561be3161a09a7964784ab77a257a7b6b62c0c",
+    "usr/lib/llvm-17/bin/llvm-nm": "ff8c60767a66cfd55a43f04d8e9c20b2270bd7d88fa1795ad290c3df8232ce20",
+    "usr/lib/llvm-17/lib/libclang-cpp.so.17": "0845ec28494a998009e16fc75da803961fb99ed1c64149738d23c8a528610362",
+    "usr/lib/x86_64-linux-gnu/libLLVM-17.so.1": "2d26695f474b25bf49c9140c64b2d249806a0868096b40838989a50e2486ea50",
+    "usr/lib/x86_64-linux-gnu/libclang-17.so.17": "8e8f3b683ddc556841b75bfc03d6a23016d4c5a6f61e0ddb822dd647ef68310d"
+  },
+  "notice_sha256": "dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff",
+  "packages": {
+    "clang-17": {
+      "bytes": 78646,
+      "filename": "pool/universe/l/llvm-toolchain-17/clang-17_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "ac1ec77a1ed5afe6d9636e488884ccf70dcb9f0aadcbf3e81c6b95c1e6dfd677"
+    },
+    "libclang-common-17-dev": {
+      "bytes": 689758,
+      "filename": "pool/universe/l/llvm-toolchain-17/libclang-common-17-dev_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "e454f99544f1c2fd78401829b08f64b9d3d4968c53a1b15d24ad01bcf898f4fe"
+    },
+    "libclang-cpp17t64": {
+      "bytes": 12853576,
+      "filename": "pool/universe/l/llvm-toolchain-17/libclang-cpp17t64_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "abb9c4ad27251c3776c8e469cfbe2bddb3072bcfb2b9545d4ce40fcb5fe0b970"
+    },
+    "libclang1-17t64": {
+      "bytes": 7352860,
+      "filename": "pool/universe/l/llvm-toolchain-17/libclang1-17t64_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "7cfa742b7817d4fa869bb21b05b2dca1120c155c683229e52b31c227d5339c00"
+    },
+    "libllvm17t64": {
+      "bytes": 26162724,
+      "filename": "pool/main/l/llvm-toolchain-17/libllvm17t64_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "1863b5459ca4a6691f5e039e76157f074ee08b48176267642ee4dfea065f5db4"
+    },
+    "lld-17": {
+      "bytes": 1320388,
+      "filename": "pool/universe/l/llvm-toolchain-17/lld-17_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "d6b3d96b1c839f8e2f9d1d1d24bbfbb71c1620689ff098ceb2c3dd60b0fd7a79"
+    },
+    "llvm-17": {
+      "bytes": 23807754,
+      "filename": "pool/universe/l/llvm-toolchain-17/llvm-17_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "0d0505de84082a7d82cecbb6ecbf5843df62ea543e815b864d0271f8c98f1cd0"
+    },
+    "llvm-17-linker-tools": {
+      "bytes": 1308132,
+      "filename": "pool/universe/l/llvm-toolchain-17/llvm-17-linker-tools_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "cf8f09965a6b9508deeb8ad286b5443c3953a26fae2b485714d189c716108504"
+    },
+    "llvm-17-runtime": {
+      "bytes": 528946,
+      "filename": "pool/universe/l/llvm-toolchain-17/llvm-17-runtime_17.0.6-9ubuntu1_amd64.deb",
+      "sha256": "b29f2239a8487c701fd76c62dba78609c9ad611c674bff81c5059d9052b29d66"
+    }
+  },
+  "schema": 1,
+  "scope": "Ubuntu Noble amd64 host compiler only; no target installation or redistribution",
+  "source_descriptor": {
+    "declared_source_archives": {
+      "llvm-toolchain-17_17.0.6-9ubuntu1.debian.tar.xz": "0c381abf2995ea1afdaeab8694e780d8cc8f0e667c1b5cc3b4ae45bdc7f6a85b",
+      "llvm-toolchain-17_17.0.6.orig.tar.xz": "04c12edc1995d9bb15da30d69f0207dda43b7833eaa989176c099e465cd38aee"
+    },
+    "sha256": "91bae65bc92a640711c36ea6bc64875bf8c0d8384f76d25756e58d24c5300a9b",
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-17/llvm-toolchain-17_17.0.6-9ubuntu1.dsc"
+  },
+  "upstream_workflow": "https://github.com/ARMSX2/ARMSX2/blob/28dba6071d25398032d830eda9ce3f675ac0e645/.github/workflows/linux_build_sdl.yml",
+  "version": "1:17.0.6-9ubuntu1"
+}

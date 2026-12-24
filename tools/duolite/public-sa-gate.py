@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Public-only exact-source witness, or separately locked standalone package compile."""
-import csv,hashlib,importlib.util,json,os,re,subprocess,sys,tarfile
+import csv,hashlib,importlib.util,json,os,re,shlex,subprocess,sys,tarfile
 from pathlib import Path,PurePosixPath
 HERE=Path(__file__).resolve().parent
 s=importlib.util.spec_from_file_location('public_build_read_helpers',HERE/'public-build-gate.py')
@@ -39,7 +39,8 @@ ARMSX2_ARCHIVE='armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.
 ARMSX2_SHA='7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3'
 ARMSX2_ORIGIN='derived:armsx2-reviewed-filtered-source'
 SOURCE_FIRST={'armsx2','superdrastic','ppsspp-sa-vulkan'}
-SOURCE_ONLY={'superdrastic','ppsspp-sa-vulkan'}  # distinct Vulkan source-only lane; no compile lock
+SOURCE_ONLY={'superdrastic','ppsspp-sa-vulkan'}  # these require additional explicit compile-only rights fields
+PPSSPP_ENGINES={'ppsspp-sa','ppsspp-sa-vulkan'}
 SUPERDRASTIC_ARCHIVE='superdrastic-38ddea84-source-only.tar.gz'
 SUPERDRASTIC_SHA='ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9'
 SUPERDRASTIC_DIRECTORY='system/superdrastic-source'
@@ -77,6 +78,7 @@ PROVIDERS={
  'kyuhachi':{'libSDL2-2.0.so.0'},'gbads':{'libSDL2-2.0.so.0'},
  'duckstation-legacy':{'libSDL2-2.0.so.0'},
  'ppsspp-sa':{'libSDL3.so.0','libSDL3_ttf.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7','libzip.so.5','libEGL.so.1','libGLESv2.so.2'},
+ 'ppsspp-sa-vulkan':{'libSDL3.so.0','libSDL3_ttf.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7','libzip.so.5','libEGL.so.1','libGLESv2.so.2'},
  'armsx2':{'libSDL3.so.0','libcurl.so.4','libpcap.so.1'},
  'superdrastic':{'libdrm.so.2'},
 }
@@ -89,8 +91,16 @@ SUPERDRASTIC_COMPILE_ONLY = {
     'runtime_admitted':False,'target_install':False,'staging_install':False,
     'images_install':False,'constructor_execution':False,
 }
+PPSSPP_VULKAN_COMPILE_ONLY={
+    'vulkan_compile_only':True,'runtime_admitted':False,'target_install':False,
+    'staging_install':False,'images_install':False,'full_card_display_admitted':False,
+    'direct_x11_wayland_admitted':False,
+}
 def superdrastic_compile_admission(engine,intent,meta):
-    if engine=='superdrastic' and intent=='package-only':
+    if engine=='ppsspp-sa-vulkan' and intent=='package-only':
+        g.need(all(meta.get(k) is v for k,v in PPSSPP_VULKAN_COMPILE_ONLY.items()),
+               'PPSSPP Vulkan compile-only admission missing')
+    elif engine=='superdrastic' and intent=='package-only':
         g.need(all(meta.get(k) is v for k,v in SUPERDRASTIC_COMPILE_ONLY.items()),
                'SuperDraStic companion-only compile admission missing')
     elif engine in SOURCE_ONLY and intent=='package-only':
@@ -99,7 +109,6 @@ def scope(engine,work):
     m=json.loads((work/'lock.json').read_text())
     g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','legal-witness-only','package-only'),'wrong SA scope')
     superdrastic_compile_admission(engine,m['intent'],m)
-    g.need(engine!='ppsspp-sa-vulkan' or m['intent'] in ('source-witness-only','legal-witness-only'),'Vulkan PPSSPP has no compile admission')
     return m
 def rights(engine,work,meta):
     p=g.safe_file(work/'source',RIGHTS[engine])
@@ -120,7 +129,6 @@ def rights(engine,work,meta):
 def stage(engine,intent,repo,commit,repo_name,work):
     repo=repo.resolve();work=work.resolve()
     g.need(repo_name==REPO and intent in ('source-witness-only','legal-witness-only','package-only'),'wrong public repo/intent')
-    g.need(engine!='ppsspp-sa-vulkan' or intent in ('source-witness-only','legal-witness-only'),'Vulkan PPSSPP has no compile admission')
     g.need(g.git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
@@ -480,7 +488,7 @@ PPSSPP_VULKAN_XIPH_HTTPS={
 def source_only_https_plan(engine,work):
     m=scope(engine,work)
     g.need(engine in SOURCE_FIRST and (m['intent']=='legal-witness-only' or
-           (engine in ('armsx2','superdrastic') and m['intent']=='package-only')),'not reviewed source-first transport')
+           (engine in ('armsx2','superdrastic','ppsspp-sa-vulkan') and m['intent']=='package-only')),'not reviewed source-first transport')
     graph=json.loads(g.safe_file(work,'verified-package-graph.json').read_text())
     d=json.loads(g.safe_file(work,'verified-downloads.json').read_text())
     g.need(len(graph)==m['package_count'] and len(d)==m['download_count'] and
@@ -559,7 +567,7 @@ def legal(engine,work):
     g.need(not errors,'legal-info recorded '+str(errors)+' errors; review before compilation')
     rows={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in (('package_warnings',warning),('log',log))}
     g.need(g.digest(g.canon(rows))==m['legal_warnings_sha256'],'unreviewed legal warning set')
-    if engine in ('armsx2','superdrastic'):
+    if engine in ('armsx2','superdrastic','ppsspp-sa-vulkan'):
         evidence=rights(engine,work,m)['public_legal_witness']
         g.need(evidence['graph_sha256']==m['download_graph_sha256'] and evidence['warnings_sha256']==m['legal_warnings_sha256'],
                'source-first SA actual legal witness identity differs')
@@ -617,12 +625,12 @@ def legal_witness(engine,work,rc):
     images=work/'out/images'
     g.need(not images.exists() or not any(images.iterdir()),'unexpected image')
 def ppsspp_sdk_metadata(work,engine='ppsspp-sa'):
-    g.need(engine in ('ppsspp-sa','armsx2','superdrastic') and scope(engine,work)['intent']=='package-only','no SA package review')
+    g.need(engine in PPSSPP_ENGINES|{'armsx2','superdrastic'} and scope(engine,work)['intent']=='package-only','no SA package review')
     host=work/'out/host';triple='aarch64-buildroot-linux-gnu';stage=host/triple/'sysroot'
     expected={'GNU_TARGET_NAME':triple,'HOST_DIR':str(host),'STAGING_DIR':str(stage),
               'TARGET_CROSS':str(host/'bin/aarch64-linux-')}
     actual={}
-    receipt={'ppsspp-sa':'ppsspp-sdk-vars.txt','armsx2':'armsx2-sdk-vars.txt','superdrastic':'superdrastic-sdk-vars.txt'}[engine]
+    receipt={'ppsspp-sa':'ppsspp-sdk-vars.txt','ppsspp-sa-vulkan':'ppsspp-sdk-vars.txt','armsx2':'armsx2-sdk-vars.txt','superdrastic':'superdrastic-sdk-vars.txt'}[engine]
     for line in g.safe_file(work,receipt).read_text().splitlines():
         k,sep,v=line.partition('=')
         g.need(sep and k in expected and k not in actual,'unexpected PPSSPP SDK metadata field')
@@ -649,7 +657,7 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
            'unexpected PPSSPP cross compiler')
     # The actual package link already used the external cross wrapper.
     # Do not add a new compiler invocation to this read-only verifier.
-    print(('PPSSPP_SDK_PATH ' if engine=='ppsspp-sa' else 'ARMSX2_SDK_PATH ')+g.canon({'triple':triple,'stage_relative':stage.relative_to(work).as_posix(),
+    print(('PPSSPP_SDK_PATH ' if engine in PPSSPP_ENGINES else 'ARMSX2_SDK_PATH ')+g.canon({'triple':triple,'stage_relative':stage.relative_to(work).as_posix(),
           'staging_alias_present':alias.exists() or alias.is_symlink()}).decode(),flush=True)
     libdirs=('lib','usr/lib','lib64','usr/lib64')
     def staged_path(rel):
@@ -697,7 +705,7 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
     fixed={staged_path(d) for d in libdirs}-{None}
     violations=[]
     def path_violation(n,p,sha,value,reason):
-        if engine!='ppsspp-sa':g.need(False,reason+' '+n+' '+value)
+        if engine not in PPSSPP_ENGINES:g.need(False,reason+' '+n+' '+value)
         # This is evidence, never an input to provider lookup. Continue only
         # through the fixed canonical SDK directories; final result refuses.
         row={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
@@ -711,7 +719,7 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
             for value in raw.split(':'):
                 # Actual PPSSPP package-only link produced this exact absolute
                 # staging RPATH in a provider. It is never a sealed-runtime path.
-                if engine=='ppsspp-sa' and value==str(stage/'usr/lib'):
+                if engine in PPSSPP_ENGINES and value==str(stage/'usr/lib'):
                     if staged_path('usr/lib')!=stage/'usr/lib' or stage/'usr/lib' not in fixed:
                         path_violation(n,p,sha,value,'unexpected canonical staging-only SDK library directory');found.append(value);continue
                     evidence={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
@@ -736,6 +744,10 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
     loader_name=loader.rsplit('/',1)[-1]
     ld=staged_path(loader[1:]);g.need(ld is not None and ld.is_file(),'target loader missing')
     todo=set(direct)|{loader_name};seen={}
+    dynamic_vulkan='libvulkan.so.1' if engine=='ppsspp-sa-vulkan' else None
+    # Native PPSSPP VulkanLoader dlopens this SONAME, so it may be absent
+    # from DT_NEEDED. Resolve it only in the matching exact target SDK.
+    if dynamic_vulkan:todo.add(dynamic_vulkan)
     while todo:
         g.need(len(todo|set(seen))<=256,'SDK provider closure exceeds bound')
         n=min(todo);todo.remove(n)
@@ -747,6 +759,12 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
                re.search(r'Type:\s+DYN',text),'wrong staged SDK provider ABI '+n)
         sonames=re.findall(r'\(SONAME\).*?\[([^\]]+)\]',text)
         g.need(sonames==[n] or (n==loader_name and not sonames),'wrong staged SDK SONAME '+n)
+        if n==dynamic_vulkan:
+            exports=subprocess.check_output(['readelf','-W','--dyn-syms',str(p)],text=True)
+            g.need(any(re.search(r'\bvkGetInstanceProcAddr(?:@@?\S+)?$',l) and ' UND ' not in l for l in exports.splitlines()),
+                   'missing actual staged Vulkan loader export vkGetInstanceProcAddr')
+            print('PPSSPP_VULKAN_DYNAMIC_LOADER '+g.canon({'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
+                 'defined_export':'vkGetInstanceProcAddr','scope':'matching staged loader only; no ICD, lease or runtime proof'}).decode(),flush=True)
         deps=needed(text)
         rpaths,staging_only=paths(text,p,n,sha)
         seen[n]={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
@@ -757,12 +775,76 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
     result={'scope':'matching Buildroot target staging SDK only; no sealed-root or runtime proof',
             'direct':sorted(direct),'interpreter':loader,'providers':rows,
             'providers_sha256':g.digest(g.canon(rows))}
+    if dynamic_vulkan:
+        result['dynamic_vulkan_loader']={'soname':dynamic_vulkan,'sha256':seen[dynamic_vulkan]['sha256'],
+            'path':seen[dynamic_vulkan]['path'],'defined_export':'vkGetInstanceProcAddr','scope':'matching staged loader only; dlopen dependency, no ICD/lease/runtime proof'}
     if violations:
         result.update(scope='matching Buildroot target staging SDK diagnostic only; RPATH not qualified; no sealed-root or runtime proof',
                       rpath_policy_violations=violations,rpath_policy_violations_sha256=g.digest(g.canon(violations)))
-    print(('PPSSPP_SDK_CLOSURE ' if engine=='ppsspp-sa' else 'ARMSX2_SDK_CLOSURE ')+g.canon(result).decode(),flush=True)
+    print(('PPSSPP_SDK_CLOSURE ' if engine in PPSSPP_ENGINES else 'ARMSX2_SDK_CLOSURE ')+g.canon(result).decode(),flush=True)
     g.need(not violations,'PPSSPP SDK RPATH policy violations: '+(violations[0]['reason'] if violations else ''))
     return result
+def ppsspp_vulkan_compiled_checks(work,build,binary):
+    """Native Vulkan + GLES fallback compile/link witness; never execute SDL."""
+    m=scope('ppsspp-sa-vulkan',work);superdrastic_compile_admission('ppsspp-sa-vulkan','package-only',m)
+    host,triple,stage=ppsspp_sdk_metadata(work,'ppsspp-sa-vulkan')
+    g.need(host.is_dir() and host.resolve(strict=True)==host and stage.is_dir() and stage.resolve(strict=True)==stage and stage.is_relative_to(host),'wrong PPSSPP Vulkan SDK')
+    root=build/'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419'; croot=root/'buildroot-build'
+    nm=host/'bin/aarch64-linux-nm';g.need(nm.is_file() and nm.resolve(strict=True).is_relative_to(host) and os.access(nm,os.X_OK),'missing exact SDK symbol reader')
+    expected={
+      'VulkanLoader.cpp.o':('VulkanMayBeAvailable()','VulkanLoad('),
+      'VulkanContext.cpp.o':('VulkanContext::CreateInstance(','VulkanContext::CreateDevice(','VulkanContext::InitSurface('),
+      'thin3d_vulkan.cpp.o':('Draw::T3DCreateVulkanContext(',),
+      'VulkanGraphicsContext.cpp.o':('VulkanGraphicsContext::InitAPI(',),
+      'GlslangToSpv.cpp.o':('glslang::GlslangToSpv(',),
+      'SpvBuilder.cpp.o':('spv::Builder::',),
+    }
+    def symbols(p):return subprocess.check_output([str(nm),'-C','--defined-only',str(p)],text=True)
+    records={}
+    for name,required in expected.items():
+        paths=[p for p in croot.rglob(name) if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(croot)]
+        g.need(len(paths)==1,'missing/ambiguous actual Vulkan object '+name);p=paths[0]
+        h=subprocess.check_output(['/usr/bin/readelf','-W','-h',str(p)],text=True)
+        g.need(re.search(r'Class:\s+ELF64',h) and re.search(r'Machine:\s+AArch64',h) and re.search(r'Type:\s+REL',h),'wrong native Vulkan object ABI '+name)
+        sym=symbols(p);g.need(all(x in sym for x in required),'missing actual native Vulkan object symbols '+name)
+        records[name]={'path':p.relative_to(croot).as_posix(),'sha256':g.file_digest(p),'defined_symbols':list(required)}
+    linked=symbols(binary); required=[x for values in expected.values() for x in values if x!='spv::Builder::']+['glslang::InitializeProcess(']
+    g.need(all(x in linked for x in required),'missing linked native Vulkan/shader translator symbols')
+    # VulkanLoader dlopens libvulkan.so.1; a DT_NEEDED entry is not required.
+    # Actual per-source compiler arguments may not define a desktop/full-card WSI macro.
+    commands=json.loads(g.safe_file(croot,'compile_commands.json').read_text());wanted={x.removesuffix('.o') for x in expected}|{'SDLUtil.cpp'};observed={}
+    deny=re.compile(r'^(?:-D)?(?:VK_USE_PLATFORM_(?:XLIB|XCB|WAYLAND|DISPLAY)_KHR|USE_VULKAN_DISPLAY_KHR|USE_WAYLAND_WSI|USING_X11_VULKAN)(?:=.*)?$')
+    for row in commands:
+        source=Path(row['file']);name=source.name
+        if name not in wanted:continue
+        g.need(source.is_absolute() and source.resolve(strict=True).is_relative_to(root) and name not in observed,'unexpected Vulkan compile command source '+name)
+        argv=row.get('arguments') or shlex.split(row['command']);g.need(isinstance(argv,list) and all(isinstance(x,str) for x in argv),'invalid Vulkan compile command')
+        g.need(not any(deny.fullmatch(x) for x in argv),'unqualified desktop/full-card Vulkan WSI compiler macro '+name)
+        observed[name]=g.digest(g.canon(argv))
+    g.need(set(observed)==wanted,'missing native Vulkan/SDL compile command evidence')
+    sdlroot=build/'banana-sdl3-3.4.10/buildroot-build';sc=g.safe_file(sdlroot,'CMakeCache.txt').read_text()
+    for k,v in {'SDL_VULKAN':'ON','SDL_KMSDRM':'ON','SDL_OPENGLES':'ON','SDL_OPENGL':'OFF','SDL_X11':'OFF','SDL_WAYLAND':'OFF','SDL_ALSA':'ON'}.items():
+        g.need(re.findall(r'^'+k+r':[^=]*=(.*)$',sc,re.M)==[v],'wrong SDL3 Vulkan/KMS flag '+k)
+    header=g.safe_file(sdlroot,'CMakeFiles/SDL_build_config.h.intermediate');lines=set(header.read_text().splitlines())
+    for k in ('SDL_VIDEO_VULKAN','SDL_VIDEO_DRIVER_KMSDRM','SDL_VIDEO_OPENGL_ES2','SDL_AUDIO_DRIVER_ALSA'):
+        g.need('#define '+k+' 1' in lines,'missing actual SDL3 Vulkan/GLES/KMS/ALSA feature '+k)
+    sdl=(stage/'usr/lib/libSDL3.so.0').resolve(strict=True);g.need(sdl.is_file() and sdl.is_relative_to(stage),'missing exact staged SDL3')
+    sym=subprocess.check_output(['/usr/bin/readelf','-W','--dyn-syms',str(sdl)],text=True)
+    exports=('SDL_Vulkan_LoadLibrary','SDL_Vulkan_GetInstanceExtensions','SDL_Vulkan_CreateSurface')
+    g.need(all(any(re.search(r'\b'+n+r'(?:@@?\S+)?$',l) and ' UND ' not in l for l in sym.splitlines()) for n in exports),'missing actual staged SDL3 Vulkan ABI exports')
+    h=subprocess.check_output(['/usr/bin/readelf','-W','-h','-d',str(sdl)],text=True)
+    g.need(re.search(r'Class:\s+ELF64',h) and re.search(r'Machine:\s+AArch64',h) and not any(re.fullmatch(r'lib(?:X[A-Za-z0-9_-]*|xcb(?:-[A-Za-z0-9_-]+)?|wayland-(?:client|egl))\.so(?:\.[0-9]+)*',x) for x in re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',h)),'wrong staged SDL3 ABI or direct desktop dependency')
+    # The emulator itself is never installed; the reviewed SDL3 dependencies
+    # may be staged for link only. No SDL whole-card/KHR display runtime proof.
+    names={'ppssppsdl','ppsspp','ppsspp-sdl'};target=work/'out/target';size=binary.stat().st_size;digest=g.file_digest(binary)
+    for base in (stage,target):
+        for p in base.rglob('*'):
+            g.need(p.name.lower() not in names,'unexpected PPSSPP emulator installation')
+            if p.is_file() and not p.is_symlink() and p.stat().st_size==size:g.need(g.file_digest(p)!=digest,'PPSSPP installed under another name')
+    g.need(not any((target/'usr/lib').glob('libSDL3.so*')) and not (target/'usr/share/ppsspp').exists(),'unexpected SDL3 runtime or PPSSPP assets in target')
+    result={'scope':'actual ARM64 Vulkan/GLES source compile/link only; no display lease, runtime or installation','engine':'ppsspp-sa-vulkan','objects':records,'linked_symbols':required,'compile_command_sha256':observed,'sdl3_sha256':g.file_digest(sdl),'sdl3_header_sha256':g.file_digest(header),'sdl3_vulkan_exports':list(exports),'direct_full_card_display_admitted':False}
+    print('PPSSPP_VULKAN_COMPILE_FEATURES '+g.canon(result).decode(),flush=True)
+
 def armsx2_compiled_checks(work,build,p):
     """Qualify actual ARM64 link/feature objects, never execute the candidate."""
     host,triple,stage=ppsspp_sdk_metadata(work,engine='armsx2')
@@ -891,16 +973,20 @@ def elf(engine,work):
       'bananads':'bananads-b735f96b3acf8bfaba12004c7a7d53a3e95d5355','easyrpg':'duo-easyrpg-player-409a0bff37f0049f93286ee2019d851301eb7506',
       'kyuhachi':'banana-kyuhachi-0.8.1-banana-0.7.53','gbads':'banana-gbads-2b7130a3b9499c699ca67a2714766ed409339a89',
       'ppsspp-sa':'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419',
+      'ppsspp-sa-vulkan':'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419',
       'duckstation-legacy':'banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a',
       'armsx2':'banana-armsx2-28dba6071d25398032d830eda9ce3f675ac0e645',
        'superdrastic':'duo-superdrastic-witness-38ddea84c8326b3ef298afa0307957fb971e5e39'}[engine]
     names={'bananads':['bananads','bananads-tests'],'easyrpg':['easyrpg-player'],'kyuhachi':['kyuhachi-x'],
-           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui'],'armsx2':['armsx2-sdl'],'superdrastic':['libsuperdrastic-witness.so']}[engine]
-    if engine=='ppsspp-sa':
+           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'ppsspp-sa-vulkan':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui'],'armsx2':['armsx2-sdl'],'superdrastic':['libsuperdrastic-witness.so']}[engine]
+    if engine in PPSSPP_ENGINES:
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
         native={'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON',
                 'USING_FBDEV':'ON','USING_EGL':'OFF','USING_X11_VULKAN':'OFF',
                 'PPSSPP_NO_X11':'ON','CMAKE_DISABLE_FIND_PACKAGE_X11':'TRUE'}
+        if engine=='ppsspp-sa-vulkan':
+            native.update(VULKAN='ON',USE_WAYLAND_WSI='OFF',USE_VULKAN_DISPLAY_KHR='OFF',
+                          CMAKE_DISABLE_FIND_PACKAGE_Wayland='TRUE',CMAKE_EXPORT_COMPILE_COMMANDS='ON',CMAKE_SKIP_RPATH='ON')
         for k,v in native.items():
             g.need(re.findall(r'^'+re.escape(k)+r':[^=]*=(.*)$',cache,re.M)==[v],'standalone CMake flag mismatch '+k)
         print('PPSSPP_NATIVE_CACHE '+g.canon(native).decode(),flush=True)
@@ -921,7 +1007,7 @@ def elf(engine,work):
                re.search(r'Type:\s+(EXEC|DYN)',text) and not re.search(r'\((?:RPATH|RUNPATH)\)',text),'unqualified ELF ABI '+name)
         deps=set(re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',text))
         g.need(i>0 or PROVIDERS[engine]<=deps,'expected native dependency absent '+name)
-        if engine=='ppsspp-sa':
+        if engine in PPSSPP_ENGINES:
             forbidden=sorted(x for x in deps if re.fullmatch(r'lib(?:X[A-Za-z0-9_-]*|xcb(?:-[A-Za-z0-9_-]+)?|wayland-(?:client|egl))\.so(?:\.[0-9]+)*',x))
             g.need(not forbidden,'unexpected direct desktop display dependency '+str(forbidden))
         if engine=='armsx2':
@@ -931,8 +1017,9 @@ def elf(engine,work):
         # closure failure; the final package PASS remains after all guards.
         print(json.dumps({'engine':engine,'elf':name,'bytes':p.stat().st_size,'sha256':g.file_digest(p),'machine':'AArch64',
                           'needed':sorted(deps),'scope':'source-compile-link-only'},sort_keys=True),flush=True)
-        if engine=='ppsspp-sa':
-            ppsspp_sdk_closure(work,p,deps)
+        if engine in PPSSPP_ENGINES:
+            if engine=='ppsspp-sa-vulkan':ppsspp_vulkan_compiled_checks(work,build,p)
+            ppsspp_sdk_closure(work,p,deps,engine)
         if engine=='armsx2':
             armsx2_compiled_checks(work,build,p)
             ppsspp_sdk_closure(work,p,deps,engine='armsx2')
@@ -970,7 +1057,7 @@ if __name__=='__main__':
             elif phase=='armsx2-cache-check':armsx2_cache_check(engine,work)
             elif phase=='source-only-https-seed':source_only_https_seed(engine,work)
             elif phase=='ppsspp-sdk-metadata':
-                g.need(engine=='ppsspp-sa','wrong SDK metadata engine');ppsspp_sdk_metadata(work)
+                g.need(engine in PPSSPP_ENGINES,'wrong SDK metadata engine');ppsspp_sdk_metadata(work,engine)
                 print('PASS exact PPSSPP Buildroot SDK metadata before compile')
             elif phase=='armsx2-sdk-metadata':
                 g.need(engine=='armsx2','wrong SDK metadata engine');ppsspp_sdk_metadata(work,engine)

@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only') && (inputs.engine != 'ppsspp-sa-vulkan' || inputs.intent != 'package-only')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -287,7 +287,7 @@ jobs:
           clean python3 -B "$check" legal "$SA_ENGINE" "$work"
           oldns=$(readlink /proc/self/ns/net)
           offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
-          if [[ "$SA_ENGINE" == ppsspp-sa ]]; then
+          if [[ "$SA_ENGINE" == ppsspp-sa || "$SA_ENGINE" == ppsspp-sa-vulkan ]]; then
             offline make -s --no-print-directory "${make_args[@]}" printvars 'VARS=STAGING_DIR GNU_TARGET_NAME HOST_DIR TARGET_CROSS' > "$work/ppsspp-sdk-vars.txt"
             clean python3 -B "$check" ppsspp-sdk-metadata "$SA_ENGINE" "$work"
           elif [[ "$SA_ENGINE" == armsx2 ]]; then

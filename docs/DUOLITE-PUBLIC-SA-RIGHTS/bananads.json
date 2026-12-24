@@ -1030,9 +1030,9 @@
       "status": "reviewed"
     }
   },
-  "previous_reviewed_public_base": "a5450e72e7247297417f8472690bff6817468b48",
+  "previous_reviewed_public_base": "f5e46fbc19ae59e19e217b5af445f7059a28d025",
   "review_scope": "Exact-source acquisition, license notice verification and temporary isolated compile/link only; no legal opinion, firmware, runtime installation, binary/source archive redistribution, ROMs, saves, user or owner data.",
-  "reviewed_public_base": "f5e46fbc19ae59e19e217b5af445f7059a28d025",
+  "reviewed_public_base": "2b2c2f4d746d260eca99bfbdfae4833667697d04",
   "schema": "duolite-public-rights-v1",
   "scope": "public-source-sa-package-qualification-only",
   "source_notices": [
@@ -1041,7 +1041,7 @@
     "tools/duolite/public-source-omissions.json"
   ],
   "source_review": "reviewed",
-  "source_revision_scope": "The package source/dependency/notice closure is byte-identical to the earlier 48-package review. Public tree changed only by separately reviewed Ozone source subset, source-witness diagnostics and explicit host CMake prerequisite; no runtime admission.",
+  "source_revision_scope": "Earlier exact 48-package local/Ubuntu source graph, archive and warning review is unchanged. Current public changes are separately reviewed rootfs metadata/CMake witness, exact Mesa notice pins (not in BananaDS dependency closure), Qt source-only QA and GBADS compile-only rights/error refusal; no BananaDS runtime or firmware approval.",
   "warning_review": {
     "WARNING: the Buildroot source code has not been saved": "Workflow clones exact official Buildroot source; built-in COPYING checked. No source bundle or binary distributed. A separate redistribution review must supply the Buildroot source as applicable.",
     "WARNING: toolchain-external-bootlin-2025.08-1: cannot save license (TOOLCHAIN_EXTERNAL_BOOTLIN_LICENSE_FILES not defined)": "Buildroot external package metadata omits its licenses; exact publisher SDK README, licenses/source directories and corresponding-source reproduction instructions were independently witnessed. SDK used as compiler only; no redistribution."

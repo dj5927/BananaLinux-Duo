@@ -298,6 +298,10 @@ def legal(engine,work):
     p=work/'out/legal-info/.warnings'
     warning=p.read_text() if p.exists() else ''
     log=g.safe_file(work,'legal-info.log').read_text()
+    # Buildroot may exit successfully even after reporting a missing
+    # license hash or another legal-info ERROR. Never treat it as a pass.
+    errors=sum(x.strip().startswith('ERROR:') for v in (warning,log) for x in v.splitlines())
+    g.need(not errors,'legal-info recorded '+str(errors)+' errors; review before compilation')
     rows={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:')) for k,v in (('package_warnings',warning),('log',log))}
     g.need(g.digest(g.canon(rows))==m['legal_warnings_sha256'],'unreviewed legal warning set')
     print('PASS exact reviewed package legal warnings',engine,len(rows['package_warnings']),len(rows['log']))

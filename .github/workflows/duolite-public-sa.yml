@@ -108,6 +108,11 @@ jobs:
           clean python3 -B "$check" witness-graph "$SA_ENGINE" "$work"
           [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
           if [[ "$SA_INTENT" == source-witness-only ]]; then
+            # Diagnose actual Ubuntu host dependency selection before any
+            # build permission. This logs only public source metadata.
+            clean make -s "${make_args[@]}" "$pkg-show-recursive-depends" > "$work/closure.txt"
+            clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
+            clean python3 -B "$check" closure-witness "$SA_ENGINE" "$work"
             mapfile -t pkgs < <(clean python3 -B "$check" source-packages "$SA_ENGINE" "$work")
             [[ ${#pkgs[@]} -gt 0 ]]
             for p in "${pkgs[@]}"; do clean make "${make_args[@]}" "$p-source"; done

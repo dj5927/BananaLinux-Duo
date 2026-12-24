@@ -225,17 +225,49 @@ def witness_downloads(engine,work):
         (ev/'sources-vars.txt').write_text('LIBRETRO_PPSSPP202_DL_DIR='+str(v)+'\nLIBRETRO_PPSSPP202_SOURCE=libretro-ppsspp202-facf1f401c5fe1cf56c66463352c80ec1f2f7419-git4.tar.gz\n')
         subprocess.run([sys.executable,'-B',str(work/'source/buildroot/board/duolite/verify-ppsspp202-package.py'),'source',str(ev),str(work/'out')],check=True)
         print('PASS exact official recursive PPSSPP source/tree and gitlinks (no RetroArch build)')
+def resolved_closure(engine,work,a):
+    # Buildroot's host-tool choices may differ between hosts. Report names from
+    # BOTH actual dependency queries, never turn that drift into permission.
+    pkg=B[engine][0];tokens=(work/'closure.txt').read_text().split()
+    valid=lambda k: isinstance(k,str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_+.-]*',k)
+    bad=sum(1 for k in tokens if not valid(k))
+    closure={pkg,*(k for k in tokens if valid(k))}
+    reached=set();missing=set();todo=[pkg]
+    while todo:
+        k=todo.pop()
+        g.need(valid(k),'invalid graph package name')
+        if k in reached or k in missing:continue
+        if k not in a:missing.add(k);continue
+        reached.add(k);todo+=a[k].get('dependencies',[])
+    print(json.dumps({'engine':engine,'scope':'actual-public-dependency-closure-only',
+                      'packages':sorted(reached),'make_only':sorted(closure-reached),
+                      'graph_only':sorted(reached-closure),'missing_graph':sorted(missing),
+                      'invalid_make_tokens':bad},sort_keys=True),flush=True)
+    g.need(not bad and not missing and closure==reached,
+           'recursive package graph differs: inspect exact closure diagnostic')
+    return reached
+def closure_witness(engine,work):
+    m=scope(engine,work);g.need(m['intent']=='source-witness-only','not source witness lane')
+    a=raw_graph(engine,work);closure=resolved_closure(engine,work,a)
+    plan={}
+    for k in sorted(closure):
+        v=a[k];d=[]
+        for x in v.get('downloads',[]):
+            name=x['source'];sub=v['dl_dir'];g.need(g.TOKEN.fullmatch(name) and g.TOKEN.fullmatch(sub) and name not in ('.','..') and sub not in ('.','..'),'bad archive path')
+            urls=x['uris']
+            for u in urls:uri(u)
+            h=g.hash_declarations(v,name,work/'buildroot',work/'source')
+            d.append({'source':name,'uris':urls,'sha256':h})
+        plan[k]={'version':v.get('version'),'licenses':v.get('licenses'),'license_files':v.get('license_files',[]),
+                 'redistributable':v.get('redistributable'),'dl_dir':v.get('dl_dir'),'dependencies':sorted(v.get('dependencies',[])),'downloads':d}
+        print(json.dumps({'scope':'public-dependency-source-metadata-only','package':k,'evidence':plan[k]},sort_keys=True))
+    print('Actual public dependency metadata digest',engine,len(plan),g.digest(g.canon(plan)))
 def graph(engine,work):
     m=scope(engine,work);g.need(m['intent']=='package-only','no package review')
     a=raw_graph(engine,work)
-    r=rights(engine,work,m);pkg=B[engine][0];closure={pkg,*((work/'closure.txt').read_text().split())}
-    g.need(closure<=set(a) and set(r['packages'])==closure,'unresolved dependency or rights closure')
-    reached=set();todo=[pkg]
-    while todo:
-        k=todo.pop()
-        if k in reached:continue
-        g.need(k in a,'unresolved dependency '+k);reached.add(k);todo+=a[k].get('dependencies',[])
-    g.need(reached==closure,'recursive package graph differs')
+    r=rights(engine,work,m);pkg=B[engine][0];closure=resolved_closure(engine,work,a)
+    unreviewed=sorted(closure-set(r['packages']));stale=sorted(set(r['packages'])-closure)
+    g.need(not unreviewed and not stale,'unresolved rights closure: unreviewed='+str(unreviewed)+' stale='+str(stale))
     plan={};downloads={}
     for k in sorted(closure):
         g.need(not re.fullmatch(r'(linux|linux-firmware.*|qcom-adreno-firmware|rocknix-extra-firmware|wireless-regdb|host-genimage|rootfs-.*|banana-ui|retroarch|libretro-.*|bananafront|drastic|superdrastic)',k),'unsafe unrelated package '+k)
@@ -316,6 +348,7 @@ if __name__=='__main__':
             elif phase=='source-packages':scope(engine,work);print('\n'.join(PKGS[engine]))
             elif phase=='config-check':config_check(engine,work)
             elif phase=='witness-graph':witness_graph(engine,work)
+            elif phase=='closure-witness':closure_witness(engine,work)
             elif phase=='witness-downloads':witness_downloads(engine,work)
             elif phase in ('configure','graph','downloads','legal','elf'):globals()[phase](engine,work)
             else:raise ValueError('bad public SA phase')

@@ -1,6 +1,6 @@
 config BR2_PACKAGE_BANANA_SFTP_SERVER
 	bool "BananaOS Duo Lite SFTP subsystem"
-	depends on BR2_BANANA_DUOLITE
+	depends on BR2_BANANA_DUO_FAMILY
 	depends on BR2_PACKAGE_DROPBEAR
 	depends on BR2_USE_MMU
 	select BR2_PACKAGE_OPENSSL

@@ -1,0 +1,11 @@
+# Staging only; no PID1 or busybox network/system daemons.
+# CONFIG_INIT is not set
+# CONFIG_LINUXRC is not set
+# CONFIG_TELNETD is not set
+# CONFIG_INETD is not set
+# CONFIG_HTTPD is not set
+# CONFIG_FTPD is not set
+# CONFIG_TFTPD is not set
+# CONFIG_CROND is not set
+# CONFIG_SYSLOGD is not set
+# CONFIG_KLOGD is not set

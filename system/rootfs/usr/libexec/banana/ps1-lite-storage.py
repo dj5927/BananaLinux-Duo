@@ -171,7 +171,13 @@ if __name__ == "__main__":
     args = p.parse_args()
     try:
         if Path("/etc/banana/board").read_text().strip() != "duolite":
-            raise ValueError("Duo Lite profile only")
+            # Same raw first-slot card and per-core state policy, only after
+            # the SM owner/data/game admission used by the common save helper.
+            import importlib.util
+            spec=importlib.util.spec_from_file_location("raw",Path(__file__).resolve().with_name("raw-console-saves.py"))
+            raw=importlib.util.module_from_spec(spec);spec.loader.exec_module(raw)
+            if not raw.lite_board():
+                raise ValueError("Duo Lite or admitted SM7750 storage profile only")
         guards(Path("/data"), args.core, args.rom, args.override, args.preflight)
     except (ValueError, OSError) as e:
         print("PS1 storage: "+str(e),file=sys.stderr)

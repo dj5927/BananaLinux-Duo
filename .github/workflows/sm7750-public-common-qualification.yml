@@ -1,0 +1,106 @@
+name: SM7750 public common source qualification
+on:
+  workflow_dispatch:
+    inputs:
+      intent:
+        description: Metadata only or separately reviewed source/legal witness (never firmware, compile or release)
+        required: true
+        type: choice
+        options: [sm7750-common-metadata, sm7750-common-legal-witness]
+      source_head:
+        description: Exact reviewed public main commit, 40 lower-case hex
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: sm7750-public-common-source-witness
+  cancel-in-progress: false
+jobs:
+  source-witness:
+    if: github.repository == 'dj5927/BananaLinux-Duo' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Exact public source identity before any package fetch
+        shell: bash
+        env:
+          SOURCE_HEAD: ${{ inputs.source_head }}
+          INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$SOURCE_HEAD" =~ ^[0-9a-f]{40}$ && "$SOURCE_HEAD" == "$GITHUB_SHA" ]]
+          [[ "$INTENT" == sm7750-common-metadata || "$INTENT" == sm7750-common-legal-witness ]]
+          work="$RUNNER_TEMP/sm7750-public-common"
+          [[ ! -e "$work" && ! -L "$work" ]]
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp" "$work/dl" "$work/cache" "$work/ccache"
+          install -m 600 /dev/null "$work/wgetrc"
+          env -i PATH=/usr/bin:/bin HOME="$work/home" LC_ALL=C.UTF-8 \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https \
+            python3 -B tools/sm7750/public-common-qualification.py stage "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$work"
+      - name: Install standard source witness prerequisites
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget curl python3-dev swig libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk libncurses-dev bsdextrautils util-linux
+      - name: Resolve exact SM common graph without downloading packages
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/sm7750-public-common"; src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 ]]
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE= BR2_CMAKE_CANDIDATES=)
+          clean git clone --quiet --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot.git "$br"
+          [[ $(clean git -C "$br" rev-parse HEAD) == 679b9ead7620bbf193620d1ebf56f53c1764d37a ]]
+          clean make -s "${make_args[@]}" banana_retroid_sm7750_beta3_public_common_candidate_defconfig
+          clean make -s "${make_args[@]}" show-info > "$work/show-info.json"
+          clean python3 -B "$src/tools/sm7750/public-common-qualification.py" graph "$work"
+          [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
+      - name: Cold exact archives and offline legal-info only
+        if: inputs.intent == 'sm7750-common-legal-witness'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/sm7750-public-common"; src="$work/source"; br="$work/buildroot"; out="$work/out"
+          [[ $(id -u) != 0 && -f "$work/wgetrc" && ! -L "$work/wgetrc" && ! -s "$work/wgetrc" ]]
+          (( $(df -Pk "$work" | awk 'NR==2{print $4}') >= 12*1024*1024 ))
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
+            XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$work/ccache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g); oldns=$(readlink /proc/self/ns/net)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          make_args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE= BR2_CMAKE_CANDIDATES=
+            SM7750_COMMON_LEGAL_OPT_IN=source-only-witness-v1)
+          clean python3 -B "$src/tools/sm7750/public-common-qualification.py" plan "$work"
+          clean make "${make_args[@]}" sm7750-common-source
+          clean python3 -B "$src/tools/sm7750/public-common-qualification.py" downloads "$work"
+          offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
+          status=0
+          offline make "${make_args[@]}" sm7750-common-legal-info > "$work/legal-info.log" 2>&1 || status=$?
+          clean python3 -B "$src/tools/sm7750/public-common-qualification.py" report "$work" "$status"
+          [[ "$status" == 0 ]]
+          echo 'Source/legal observation only; no compile, binaries, firmware, SD, OTA or artifact.'

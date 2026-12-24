@@ -25,7 +25,7 @@ define LIBRETRO_PCSX_REARMED_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0644 $(@D)/pcsx_rearmed_libretro.so $(TARGET_DIR)/usr/lib/libretro/pcsx_rearmed_libretro.so
 endef
 
-ifeq ($(BR2_BANANA_DUOLITE),y)
+ifeq ($(BR2_BANANA_DUO_FAMILY),y)
 define LIBRETRO_PCSX_REARMED_DUOLITE_NOTICES
 	$(INSTALL) -D -m 0644 $(@D)/COPYING \
 		$(TARGET_DIR)/usr/share/licenses/duolite-portable/pcsx_rearmed/COPYING

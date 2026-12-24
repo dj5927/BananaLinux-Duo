@@ -14,7 +14,7 @@ define LIBRETRO_BEETLE_PCE_FAST_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/lib/libretro/mednafen_pce_fast_libretro.so
 endef
 
-ifeq ($(BR2_BANANA_DUOLITE),y)
+ifeq ($(BR2_BANANA_DUO_FAMILY),y)
 define LIBRETRO_BEETLE_PCE_FAST_DUOLITE_ISO_PATCH
 	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/pce-iso '*.patch'
 endef

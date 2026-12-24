@@ -17,6 +17,9 @@ BANANAFRONT_DEPENDENCIES = libdrm alsa-lib zlib
 BANANAFRONT_CPU = cortex-a55
 ifeq ($(BR2_BANANA_DUOLITE),y)
 BANANAFRONT_CPU = cortex-a73
+else ifeq ($(BR2_BANANA_DUO_SM7750),y)
+# Generic ARMv8 until actual board HWCAP is qualified.
+BANANAFRONT_CPU = cortex-a53
 endif
 
 # Owner-rendered volume receipt shared by BF, RA and the native game menu.
@@ -26,6 +29,12 @@ define BANANAFRONT_INSTALL_BUILD_GAME_HUD
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/fbneo-dual-transport.h $(@D)/src/fbneo-dual-transport.h
 endef
 BANANAFRONT_POST_PATCH_HOOKS += BANANAFRONT_INSTALL_BUILD_GAME_HUD
+ifeq ($(BR2_BANANA_DUO_SM7750),y)
+define BANANAFRONT_SM7750_NATIVE_PATCH
+	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/bananafront-patches '*.patch'
+endef
+BANANAFRONT_POST_PATCH_HOOKS += BANANAFRONT_SM7750_NATIVE_PATCH
+endif
 
 define BANANAFRONT_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) device OUT=$(@D)/build/target \

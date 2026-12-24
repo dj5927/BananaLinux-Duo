@@ -6,7 +6,7 @@ LIBRETRO_SWANSTATION_SITE = $(call github,libretro,swanstation,$(LIBRETRO_SWANST
 LIBRETRO_SWANSTATION_LICENSE = GPL-3.0 (main), bundled component notices
 LIBRETRO_SWANSTATION_LICENSE_FILES = LICENSE dep/libchdr/LICENSE.txt dep/libchdr/deps/lzma-25.01/LICENSE dep/libchdr/deps/miniz-3.1.1/miniz.h dep/libchdr/deps/zstd-1.5.7/zstd.h dep/openbios/LICENSE.txt dep/vixl/src/aarch64/cpu-aarch64.cc dep/vulkan-loader/src/vulkan_loader.cpp dep/xxhash/LICENSE dep/glad/include/glad.h dep/libretro-common/include/libretro.h
 
-ifeq ($(BR2_BANANA_DUOLITE),y)
+ifneq ($(filter y,$(BR2_BANANA_DUOLITE) $(BR2_BANANA_SM7750_BETA3_CANDIDATE)),)
 LIBRETRO_SWANSTATION_BOARD_OPTS = BANANA_LITE_SOFTWARE_ONLY=1
 endif
 

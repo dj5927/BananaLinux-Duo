@@ -41,7 +41,16 @@ endif
 
 # per-compiler object directory so host and cross builds (and ALSA=0/ALSA=1 sound.cpp) never collide,
 # enabling parallel -j builds, incremental rebuilds with -MMD -MP header tracking, and ccache hits
-OBJ_DIR = obj/$(notdir $(CXX))$(if $(strip $(DUO_GAME_MENU_SRC)),-duolite-menu)
+ifeq ($(SM7750_BF_QUALIFICATION),1)
+override CXXFLAGS += -DBANANA_SM7750_DISPLAY_QUALIFICATION -DBANANA_SM7750_BF_QUALIFICATION
+endif
+ifeq ($(SM7750_OWNER_TEST),1)
+override CXXFLAGS += -DBANANA_SM7750_DISPLAY_QUALIFICATION -DBANANA_SM7750_BF_QUALIFICATION -DBANANA_SM7750_OWNER_TEST
+endif
+ifeq ($(SM7750_UI_TRIAL),1)
+override CXXFLAGS += -DBANANA_SM7750_DISPLAY_QUALIFICATION -DBANANA_SM7750_UI_TRIAL
+endif
+OBJ_DIR = obj/$(notdir $(CXX))$(if $(strip $(DUO_GAME_MENU_SRC)),-duolite-menu)$(if $(filter 1,$(SM7750_BF_QUALIFICATION)),-sm7750-bf)$(if $(filter 1,$(SM7750_UI_TRIAL)),-sm7750-ui-trial)$(if $(filter 1,$(SM7750_OWNER_TEST)),-sm7750-owner-test)
 COMMON_SRC = $(filter-out src/sound.cpp,$(SRC))
 UI_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(filter %.cpp,$(COMMON_SRC))) \
 	$(patsubst %.c,$(OBJ_DIR)/%.o,$(filter %.c,$(COMMON_SRC))) \

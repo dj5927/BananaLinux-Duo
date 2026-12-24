@@ -1,3 +1,29 @@
+# Model-specific SM7750 qualification is inspection-only. Independently,
+# the board-neutral private userspace profile may request one staging target.
+# Generic make, Linux and image goals still fail closed.
+ifneq ($(filter y,$(BR2_BANANA_SM7750_QUALIFICATION) $(BR2_BANANA_SM7750_USERSPACE) $(BR2_BANANA_DUO_SM7750) $(BR2_BANANA_BOARD_DUO) $(BR2_BANANA_BOARD_DUOLITE_PLUS)),)
+ifneq ($(BR2_BANANA_SM7750_QUALIFICATION):$(BR2_BANANA_DUO_SM7750),y:y)
+$(error SM7750 requires the explicit Retroid qualification gate)
+endif
+# These upstream Buildroot toggles are not model-aware in Kconfig.
+ifneq ($(filter y,$(BR2_PACKAGE_ROCKCHIP_MALI) $(BR2_PACKAGE_MESA3D_PANFROST) $(BR2_PACKAGE_LINUX_FIRMWARE) $(BR2_PACKAGE_SDL2_KMSDRM)),)
+$(error SM7750 forbidden whole-firmware, foreign-GPU or unsecured KMSDRM package)
+endif
+ifeq ($(BR2_BANANA_SM7750_USERSPACE),y)
+include $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/userspace-gate.mk
+else
+ifneq ($(words $(filter y,$(BR2_BANANA_BOARD_DUO) $(BR2_BANANA_BOARD_DUOLITE_PLUS))),1)
+$(error SM7750 requires exactly one model)
+endif
+ifeq ($(strip $(MAKECMDGOALS)),)
+$(error SM7750 is configuration-only; no artifact or image generation)
+endif
+ifneq ($(filter-out defconfig olddefconfig savedefconfig show-info printvars banana_retroid_duo_qualification_defconfig banana_retroid_duolite_plus_qualification_defconfig,$(MAKECMDGOALS)),)
+$(error SM7750 is configuration-only; no artifact or image generation)
+endif
+endif
+endif
+
 include $(sort $(wildcard $(BR2_EXTERNAL_BANANA_PATH)/package/*/*.mk))
 
 # zlib 1.3.2: the old www.zlib.net .tar.xz URL can return an HTML page.
@@ -21,7 +47,7 @@ SDL2_CONF_OPTS += --enable-video-offscreen
 # handhelds' device trees, from ROCKNIX (tools/sync-rocknix-hw.sh), with Banana's changes to them (dts-patches: the
 # RG DS's panels at 60 Hz). And the RG DS's ICM-42607P IMU (3-axis gyroscope and accelerometer, i2c2 at 0x68), whose
 # driver mainline merged in v7.3 and v7.2.7 doesn't have (imu/inv_icm42607): copied in and wired into the IIO tree.
-ifneq ($(BR2_BANANA_DUOLITE),y)
+ifneq ($(BR2_BANANA_DUO_FAMILY),y)
 BANANA_RGDS = $(BR2_EXTERNAL_BANANA_PATH)/board/rgds
 # ROCKNIX's kernel patches, applied as ROCKNIX applies them (patch -p1, fuzz allowed): a few of them were written
 # against a slightly different kernel and only fit with fuzz, which Buildroot's own patch step (-F0) refuses

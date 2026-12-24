@@ -20,6 +20,8 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 }
 #include "board.h"
 #include "duolite-qualified.h"
+#include "sm7750-game-caps.h"
+#include "sm7750-owner-brightness.h"
 #include "settings_storage.h"
 #include <ctime>
 #include "settings.h"
@@ -173,7 +175,8 @@ namespace banana
 	// partitions by themselves do not mean this build can install or switch.
 	static bool settingsUpdateAvailable()
 	{
-		return board_() != "duolite" ||
+		if (sm7750caps::board(board_()) || board_()=="duo" || board_()=="duolite-plus") return false;
+        return board_() != "duolite" ||
 			(readLine("/etc/banana/update-family") == "duolite-rgds-v1" &&
 			 readLine("/etc/banana/update-enabled") == "duolite-rgds-v1");
 	}
@@ -512,7 +515,7 @@ namespace banana
 	{
 		names.clear(); values.clear();
 		for (const auto& c : sys.cores)
-			if (coreInstalled(c.first)) { names.push_back(c.second); values.push_back(c.first); }
+			if (sm7750caps::board(board_()) ? sm7750caps::permits(sys.id,c.first) : coreInstalled(c.first)) { names.push_back(c.second); values.push_back(c.first); }
 	}
 	static bool yabadabadooAvailable()
 	{
@@ -541,7 +544,7 @@ namespace banana
         if(system=="psp") return chosen=="easypsp_old" || chosen=="easypsp_20" ? chosen : "";
         if(system=="saturn") return chosen=="pirry" || chosen=="yabadabadoo" ? chosen : "";
 		for(const auto& entry:RA_SYSTEMS) if(system==entry.id)
-			for(const auto& c:entry.cores) if(chosen==c.first && coreInstalled(chosen)) return chosen;
+			for(const auto& c:entry.cores) if(chosen==c.first && (sm7750caps::board(board_()) ? sm7750caps::permits(system,chosen) : coreInstalled(chosen))) return chosen;
 		return {};
 	}
     std::string Settings::gbaGameChoice(const std::string& path)
@@ -638,6 +641,7 @@ namespace banana
 	static bool tileless(const std::string& section);
     bool Settings::boardEmulatorSystem(const std::string& system) const
     {
+        if(sm7750caps::board(board_())) return sm7750caps::system(system);
         if(!liteEmulatorQualification()) return true;
         static const auto liteImageSystems=duolite::qualifiedSystems();
         return liteImageSystems.count(system) != 0;
@@ -700,18 +704,31 @@ namespace banana
 		// the Screens page (Display & sound > Screens): each panel its own backlight (N2); F + volume steps both
 		{
 			const char* SC = "Screens";
+            const bool smControls=sm7750caps::board(board_());
+            if (smControls && sm7750owner::brightness(board_(),false)<5)
+                add(SC,"picture","Top brightness","Owner brightness control not admitted.", "", "sm_top_unavailable", {}, {}, Item::INFO);
+            else {
 			add(SC, "picture", "Top brightness", "How bright the top screen is. F + volume changes both screens, in games too.", "", "top",
 				{ "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "100", "200", "300", "400", "500", "600", "700", "800", "900", "1000" }, Item::BRIGHTNESS);
+            }
+            if (smControls && sm7750owner::brightness(board_(),true)<5)
+                add(SC,"picture","Bottom brightness","Owner brightness control not admitted.", "", "sm_bottom_unavailable", {}, {}, Item::INFO);
+            else {
 			add(SC, "picture", "Bottom brightness", "How bright the bottom screen is. F + volume changes both screens, in games too.", "", "bottom",
 				{ "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "100", "200", "300", "400", "500", "600", "700", "800", "900", "1000" }, Item::BRIGHTNESS);
+            }
 			add(SC, "picture", "Screen colours", "", "", "colors", {}, {}, Item::PAGE);
 		}
 		add(D, "music", "Sound", "The volume, the menu's sounds and the speakers' EQ.", "", "sound_page", {}, {}, Item::PAGE);
 		// the Sound page (Display & sound > Sound)
 		{
 			const char* SO = "Sound";
+            if(sm7750caps::board(board_()))
+                add(SO,"music","Volume","Native SM7750 playback and volume control not yet admitted.", "", "sm_volume_unavailable", {}, {}, Item::INFO);
+            else {
 			add(SO, "music", "Volume", "The speakers or headphones. The volume keys change it anywhere.", "", "",
 				{ "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100" }, Item::VOLUME);
+            }
 			add(SO, "music", "Menu sounds", "The menu's clicks, and the cartridge sound when a game starts.", menu, "sounds",
 				{ "Normal", "Quiet", "Off" }, { "on", "quiet", "off" });
 			hint({ "The menu plays its sounds.", "The menu's sounds, softer than the games.", "The menu is silent. Games keep their sound." });
@@ -752,7 +769,7 @@ namespace banana
 		hint({ "Just the battery icon.", "The icon, and how full it is in percent." });
 		add(D, "picture", "Boot animation", "The bananas and the cartridge as the handheld starts.", menu, "splash", { "On", "Off" }, { "on", "off" });
 		hint({ "Plays as it starts, and backwards as it shuts down.", "Goes straight to the menu, and straight to black." });
-		if (board_() != "duolite") add(D, "picture", "Download Perfect Overlays", "Get GB, GBC and GBA borders from the original project over Wi-Fi. Existing borders stay.", "", "perfect_overlays_download", {}, {}, Item::ACTION);
+		if (board_() != "duolite" && !sm7750caps::board(board_())) add(D, "picture", "Download Perfect Overlays", "Get GB, GBC and GBA borders from the original project over Wi-Fi. Existing borders stay.", "", "perfect_overlays_download", {}, {}, Item::ACTION);
 		const char* P = "Sleep & power";
 		add(P, "moon", "Sleep when idle", "Puts the handheld to sleep when you leave it alone. Your game pauses.", power, "autosleep_minutes",
 			{ "Never", "5 minutes", "10 minutes", "15 minutes", "30 minutes" }, { "0", "5", "10", "15", "30" });
@@ -1614,7 +1631,12 @@ namespace banana
 			// backlight's now, in tenths
 			// (the backlight's own level before the saved one: bananad keeps that a moment after a brightness key, and
 			// the keys' change showed here only after it, #362)
-			int i = it.key == "bottom" ? 1 : 0, pm = backlightPair(runDir + "/dim", i);	// (dimmed now: the level before)
+			if(sm7750caps::board(board_())) {
+                const int percent=sm7750owner::brightness(board_(),it.key=="bottom");
+                if(percent>=5) it.at=std::min(9,std::max(0,(percent+5)/10-1));
+                return; // never synthesize a 100% reading from another board
+            }
+            int i = it.key == "bottom" ? 1 : 0, pm = backlightPair(runDir + "/dim", i);	// (dimmed now: the level before)
 			if (pm <= 0)
 			{
 				std::string b = backlightDir + "/" + BACKLIGHT[i];
@@ -1627,6 +1649,7 @@ namespace banana
 		}
 		if (it.kind == Item::VOLUME)
 		{
+            if(sm7750caps::board(board_())) return; // no unqualified legacy volume endpoint
 			// the playing card's level, from the volume script (bananad writes which card plays), in the background: the
 			// script took ~22 ms on the RG DS, a fifth of every Settings open; update() puts its answer on the row
 			if (!volJob.running()) volJob.start(volumeTool + " get 2>/dev/null", sync);
@@ -2160,6 +2183,11 @@ namespace banana
 		if (it.kind == Item::BRIGHTNESS)
 		{
 			int pm = atoi(v.c_str()), i = it.key == "bottom" ? 1 : 0;
+            if(sm7750caps::board(board_())) {
+                const int percent=sm7750owner::brightness(board_(),i!=0,pm/10);
+                if(percent<5) popup("Brightness","SM7750 owner brightness broker unavailable.");
+                return; // broker only; no direct or generic sysfs write
+            }
 			std::string b = backlightDir + "/" + BACKLIGHT[i];
 			int max = atoi(readLine(b + "/max_brightness").c_str());
 			if (max > 0) std::ofstream(b + "/brightness") << std::max(1, (max * pm + 500) / 1000) << "\n";
@@ -2179,6 +2207,7 @@ namespace banana
 		}
 		if (it.kind == Item::VOLUME)
 		{
+            if(sm7750caps::board(board_())) return; // no unqualified legacy volume endpoint
 			if (system((volumeTool + " set " + std::to_string(atoi(v.c_str())) + " 2>/dev/null").c_str()) != 0) {}
 			poke("bananad");	// it keeps the level across reboots
 			return;

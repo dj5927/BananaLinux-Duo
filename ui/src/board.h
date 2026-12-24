@@ -29,7 +29,8 @@ namespace banana
 		std::string b = readTrim(boardFile);
 		// Retroid identities are immutable image markers. Never infer a
 		// Rockchip Plus board from a Retroid model containing "Plus".
-		if (b == "duolite" || b == "duolite-plus" || b == "duo") return b;
+		if (b == "duolite" || b == "duolite-plus" || b == "duo" ||
+            b == "retroid-duo" || b == "retroid-duo-lite-plus") return b;
 		if (allowEnv)
 		{
 			if (const char* env = std::getenv("BANANA_BOARD")) return env;

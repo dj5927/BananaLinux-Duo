@@ -17,6 +17,69 @@ config BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT
 	  profile. Do not download vendor firmware or produce a factory SD
 	  image. Private ordinary builds remain unchanged.
 
+config BR2_BANANA_SM7750_QUALIFICATION
+	bool "Retroid SM7750 configuration qualification only"
+	depends on BR2_aarch64 && !BR2_BANANA_DUOLITE
+	help
+	  Resolve an exact Duo or Duo Lite Plus Buildroot configuration.
+	  This explicit opt-in does not allow any artifact or image build,
+	  install, internal disk change or OTA. SM6125 Lite stays separate.
+
+config BR2_BANANA_SM7750_USERSPACE
+	bool "Common SM7750 userspace-only staging (no board or image)"
+	depends on BR2_BANANA_SM7750_QUALIFICATION
+	help
+	  Compile one private ARM64 target directory for later qualification.
+	  Cannot select a board, boot/init files, the kernel, firmware, or OTA.
+
+config BR2_BANANA_SM7750_BETA3_CANDIDATE
+	bool "Duo family Beta3 common feature candidate (configuration only)"
+	depends on BR2_BANANA_SM7750_USERSPACE
+	help
+	  Resolve the intended 14-core common package set only. The existing
+	  nine-core lock and nonbooting stage remain unchanged. This candidate
+	  cannot build or activate a root, model image, firmware or OTA.
+
+if BR2_BANANA_SM7750_QUALIFICATION && !BR2_BANANA_SM7750_USERSPACE
+choice
+	prompt "Retroid SM7750 model (configuration only)"
+
+config BR2_BANANA_BOARD_DUO
+	bool "Retroid Pocket Duo (AMOLED)"
+
+config BR2_BANANA_BOARD_DUOLITE_PLUS
+	bool "Retroid Pocket Duo Lite Plus (TFT)"
+
+endchoice
+endif
+
+config BR2_BANANA_DUO_SM7750
+	def_bool BR2_BANANA_BOARD_DUO || BR2_BANANA_BOARD_DUOLITE_PLUS || BR2_BANANA_SM7750_USERSPACE
+
+config BR2_BANANA_SM7750_BF_QUALIFICATION
+	bool "Prepare the separate SM7750 BananaFront qualification lane"
+	depends on BR2_BANANA_DUO_SM7750 && !BR2_BANANA_SM7750_USERSPACE
+	depends on BR2_PACKAGE_BANANA_UI && BR2_PACKAGE_BANANAFRONT
+	default n
+	help
+	  Source/host qualification only. A separate immutable per-model
+	  BananaFront receipt is also required at runtime. This does not
+	  authorize building any SM7750 image or changing the initial
+	  RetroArch qualification path.
+
+config BR2_BANANA_DUO_FAMILY
+	def_bool BR2_BANANA_DUOLITE || BR2_BANANA_DUO_SM7750
+
+config BR2_BANANA_SM7750_RA_VULKAN_COMPILE
+	bool "SM7750 RetroArch Vulkan renderer compile-only qualification"
+	depends on BR2_BANANA_SM7750_BETA3_CANDIDATE && BR2_PACKAGE_MESA3D_ADRENO
+	depends on BR2_PACKAGE_VULKAN_LOADER && BR2_PACKAGE_RETROARCH
+	default n
+	help
+	  Build Vulkan/Slang and GLES with the same pinned sources and notices.
+	  SM7750 Vulkan context initialization is explicitly denied before the
+	  loader until a separate model-specific WSI/lease qualification exists.
+
 config BR2_BANANA_DUOLITE_RA_VULKAN_QUALIFICATION
 	bool "Duo Lite RetroArch Vulkan engineering build only"
 	depends on BR2_BANANA_DUOLITE && BR2_PACKAGE_MESA3D_ADRENO

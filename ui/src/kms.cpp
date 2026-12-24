@@ -1,5 +1,6 @@
 #include <cinttypes>
 #include "kms.h"
+#include "retroid_display_profiles.h"
 #include "kms_retry.h"
 #include "scanout.h"
 #include "plane-selection.h"
@@ -176,6 +177,24 @@ namespace banana
 		}
 		if (bottom == top) { err = "top and bottom connectors must differ"; return false; }
 		if (rotation && bottom.empty()) { err = "rotation requires BANANA_BOTTOM"; return false; }
+        // Only the exact SM external-owner session may exercise native KMS.
+        // Existing Lite and RGDS scheduling/modesetting remain untouched.
+        const auto smPolicy = installedRetroidDisplayPolicy();
+        const bool sm = smPolicy.profile && smPolicy.profile->sm7750;
+        if (smPolicy.retroid && !smPolicy.profile) {
+            // Preserve historical Lite model handling; reject unknown SM family
+            // only when the immutable name indicates an SM owner profile.
+            std::string marker; std::getline(std::ifstream("/etc/banana/board"),marker);
+            if (marker=="retroid-duo" || marker=="retroid-duo-lite-plus" ||
+                marker=="duo" || marker=="duolite-plus") {
+                err="SM7750 image/DT identity mismatch"; return false;
+            }
+        }
+        if (sm && (!smPolicy.ownerTest || handOver || deferDuoModeset ||
+            top!=smPolicy.profile->top.connector || bottom!=smPolicy.profile->bottom.connector ||
+            rotation!=smPolicy.profile->top.geometry.rotation)) {
+            err="SM7750 external-owner display not admitted"; return false;
+        }
 		std::vector<std::string> cards;
 		if (DIR* d = opendir("/dev/dri"))
 		{
@@ -233,6 +252,24 @@ namespace banana
 			// screen 0 is the top panel: the named connector, else the second one
 			if (!found[0].top && !found[1].top) std::swap(found[0], found[1]);
 			if (found[1].top) std::swap(found[0], found[1]);
+            if (sm) {
+                bool matched=true;
+                for (int lane=0;lane<2;lane++) {
+                    const auto& required=lane?smPolicy.profile->bottom:smPolicy.profile->top;
+                    const auto it=std::find_if(found[lane].modes.begin(),found[lane].modes.end(),
+                        [&](const drmModeModeInfo& m) {
+                            return sm7750InitialTiming(required.geometry,m.hdisplay,m.vdisplay,m.clock,
+                                m.htotal,m.vtotal,(m.flags&(DRM_MODE_FLAG_INTERLACE|DRM_MODE_FLAG_DBLSCAN))!=0,m.vscan);
+                        });
+                    if(it==found[lane].modes.end()){matched=false;break;}
+                    found[lane].mode=*it;
+                }
+                if (!matched || !validRetroidDisplayTopology(*smPolicy.profile,
+                    {found[0].name,{found[0].mode.hdisplay,found[0].mode.vdisplay,rotation},found[0].conn,found[0].crtc},
+                    {found[1].name,{found[1].mode.hdisplay,found[1].mode.vdisplay,0},found[1].conn,found[1].crtc})) {
+                    err="SM7750 exact 60 Hz owner display topology missing"; ::close(f); continue;
+                }
+            }
 			// the panels' preferred modes differ (a display that isn't the RG DS's pair): the bottom one takes the top's
 			// size when it has it
 			if (bottom.empty() && (found[0].mode.hdisplay != found[1].mode.hdisplay || found[0].mode.vdisplay != found[1].mode.vdisplay))
@@ -249,7 +286,8 @@ namespace banana
 			// as its modesets are queued (a second at most)
 			masterAtOpen = handOver;
 			for (int t = 0; !handOver && t < (deferDuoModeset ? 4 : 100); t++) { if (drmSetMaster(fd) == 0) { masterAtOpen = true; break; } usleep(10000); }
-			int canvas = bottom.empty() ? 0 : 1;
+			if (sm && !masterAtOpen) { err="SM7750 UI DRM master not acquired"; close(); return false; }
+            int canvas = bottom.empty() ? 0 : 1;
 			W = found[canvas].mode.hdisplay; H = found[canvas].mode.vdisplay;
 			canvasW[0] = canvasW[1] = W;
 			if (!bottom.empty())
@@ -276,7 +314,11 @@ namespace banana
 			}
 			// panels still dark (the boot): both lit at once; else (lit, or the driver won't) as always
 			const char* serial = std::getenv("BANANA_SERIAL_MODESET");
-			if (serial && !strcmp(serial, "1") && !handOver) {
+			if (sm) {
+                // Require two real accepted modesets and both flip completions;
+                // no legacy fallback or environment-selected serial path.
+                if(!lightBoth()) { err="SM7750 native two-panel flip admission failed"; close(true); return false; }
+            } else if (serial && !strcmp(serial, "1") && !handOver) {
 				int before = failedSets;
 				restore();
 				if (failedSets != before) { err = "initial display modeset failed"; close(); return false; }
@@ -1189,7 +1231,9 @@ namespace banana
 	}
 
 	int Display::lease(int s)
-	{
+    {
+        const auto profile=installedRetroidDisplayPolicy();
+        if(profile.profile && profile.profile->sm7750) return -1; // game transport not integrated yet
 		if (fd < 0 || s < 0 || s > 1 || leased >= 0 || duoLeased || originalReturnPending || !leaveHome(true) || pending || lightWaiting) return -1;
 		uint32_t plane = primaryPlane(fd, p[s].crtc);
 		if (!plane) return -1;
@@ -1281,7 +1325,9 @@ namespace banana
     }
 
 	int Display::leaseEasyPspDuo()
-	{
+    {
+        const auto profile=installedRetroidDisplayPolicy();
+        if(profile.profile && profile.profile->sm7750) return -1;
 		if (originalReturnPending || !leaveHome(true) || pending || lightWaiting) return -1;
 		if (p[0].rotation || p[1].rotation || p[0].width != p[1].width || p[0].height != p[1].height) return -1;
 		if (fd<0 || leased>=0 || !p[0].conn || !p[1].conn || !p[0].crtc || !p[1].crtc ||

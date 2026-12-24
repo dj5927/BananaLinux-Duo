@@ -1,0 +1,22 @@
+From: BananaOS development <source-qa@example.invalid>
+Subject: [PATCH] Compile SM7750 Vulkan renderer but close runtime WSI before loader
+
+--- a/gfx/common/vulkan_common.c
++++ b/gfx/common/vulkan_common.c
+@@ -2380,6 +2380,16 @@
+ bool vulkan_context_init(gfx_ctx_vulkan_data_t *vk,
+       enum vulkan_wsi_type type)
+ {
++#ifdef BANANA_SM7750_RA_VULKAN_BUILD_ONLY
++   /* Keep the portable renderer and its shaders compiled, but do not
++    * initialize a Vulkan loader, instance, physical device or WSI until
++    * native SM7750 DRM lease ownership is separately qualified. */
++   (void)vk;
++   (void)type;
++   RARCH_WARN("SM7750 Vulkan context denied: model WSI not admitted.\n");
++   return false;
++#endif
++
+    VkApplicationInfo app;
+    PFN_vkGetInstanceProcAddr GetInstanceProcAddr;
+    const char *prog_name          = NULL;

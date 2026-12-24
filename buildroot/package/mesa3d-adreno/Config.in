@@ -1,6 +1,6 @@
 config BR2_PACKAGE_MESA3D_ADRENO
 	bool "Mesa Freedreno and Turnip"
-	depends on BR2_BANANA_DUOLITE && BR2_aarch64
+	depends on BR2_BANANA_DUO_FAMILY && BR2_aarch64
 	depends on !BR2_PACKAGE_MESA3D && !BR2_PACKAGE_MESA3D_PANFROST
 	depends on BR2_INSTALL_LIBSTDCPP && !BR2_STATIC_LIBS
 	depends on BR2_TOOLCHAIN_HAS_THREADS_NPTL

@@ -1,4 +1,10 @@
 #!/bin/sh
+# Native SM7750 game transport is not yet admitted. Do not fall through to RGDS
+# DRM master, generic save mount, audio or per-device input assumptions.
+case "$(cat /etc/banana/board 2>/dev/null)" in
+    retroid-duo|retroid-duo-lite-plus|duo|duolite-plus)
+        echo 'SM7750 native game transport not yet admitted' >&2; exit 69 ;;
+esac
 # BananaFront: BananaOS's own frontend for the libretro cores (the systems RetroArch ran), lean: KMS straight to the
 # game panel, ALSA at 48 kHz, the saves and states RetroArch keeps (same files: a game goes on in either).
 #   run-bananafront <core> <rom>       e.g. run-bananafront gambatte /data/roms/gb/game.gb

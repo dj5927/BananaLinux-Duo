@@ -18,12 +18,13 @@
   "rootfs_only": true,
   "schema": "duolite-public-build-lock-v2",
   "scope": "public-source-and-owner-clean-rootfs-build-only",
-  "source_entry_count": 3692,
-  "source_inventory_sha256": "04937d9cc0e9161ac380af028e176658a074613c02065fe1c71255fd958c570b",
+  "source_entry_count": 3713,
+  "source_inventory_sha256": "6160e3c2538f652cbef1a651c7679ac4b378e9c2169eaf56dcbb61f36e40489e",
   "workflow_sha256": {
     ".github/workflows/duolite-public-qt.yml": "2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff",
     ".github/workflows/duolite-public-rootfs.yml": "7bf533e292005c72b81f30931f02c07cdde780fa20795b3f95f27990b850e98e",
     ".github/workflows/duolite-public-sa.yml": "30df077353177899aa180b3dafe26e84eaae87103b8e3f2b4917286015f5fca9",
+    ".github/workflows/sm7750-public-common-qualification.yml": "0c21e29cacc362b7f9d94af54346a41d3d9972cb14e0932e8671cacf3f5ea471",
     ".github/workflows/sm7750-public-kernel-qualification.yml": "8a3e900a9bcfb937bf2a08bf8f902eff3620bb92d007fb794d1403ad5e1666ed"
   }
 }

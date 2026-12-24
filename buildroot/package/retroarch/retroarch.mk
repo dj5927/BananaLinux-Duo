@@ -90,7 +90,7 @@ RETROARCH_CONF_OPTS = --prefix=/usr \
 	--enable-kms --enable-egl --enable-opengles --enable-opengles3 --enable-alsa --enable-udev --enable-freetype \
 	--enable-networking --enable-threads --enable-zlib
 
-ifeq ($(BR2_BANANA_DUOLITE_RA_VULKAN_QUALIFICATION),y)
+ifneq ($(filter y,$(BR2_BANANA_DUOLITE_RA_VULKAN_QUALIFICATION) $(BR2_BANANA_SM7750_RA_VULKAN_COMPILE)),)
 RETROARCH_DEPENDENCIES += vulkan-loader vulkan-headers host-python3
 # Quickbuild's explicit --enable-glslang forces a system-header probe and
 # aborts before its bundled fallback. Keep that probe auto, explicitly enable
@@ -102,6 +102,7 @@ RETROARCH_LICENSE += , BSD-3-Clause (glslang), MIT (SPIR-V and libretro Vulkan A
 RETROARCH_LICENSE_FILES += deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.cpp \
 	deps/glslang/glslang/SPIRV/spirv.hpp deps/SPIRV-Cross/LICENSE \
 	gfx/include/vulkan/vulkan.h libretro-common/include/libretro_vulkan.h
+ifeq ($(BR2_BANANA_DUOLITE_RA_VULKAN_QUALIFICATION),y)
 define RETROARCH_DUOLITE_VULKAN_BUILD_RECEIPT
 	set -e; for opt in VULKAN VULKAN_DISPLAY GLSLANG BUILTINGLSLANG SLANG SPIRV_CROSS OPENGLES OPENGLES3 KMS; do \
 		grep -Eq "^#define[[:space:]]+HAVE_$$opt[[:space:]]+1([[:space:]]*)$$" $(@D)/config.h; \
@@ -122,19 +123,46 @@ define RETROARCH_DUOLITE_VULKAN_SOURCE
 endef
 RETROARCH_POST_PATCH_HOOKS += RETROARCH_DUOLITE_VULKAN_SOURCE
 RETROARCH_VULKAN_CPPFLAG = -DBANANA_LITE_RA_VULKAN
+else ifeq ($(BR2_BANANA_SM7750_RA_VULKAN_COMPILE),y)
+define RETROARCH_SM7750_VULKAN_SOURCE
+	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/vulkan-patches '*.patch'
+endef
+RETROARCH_POST_PATCH_HOOKS += RETROARCH_SM7750_VULKAN_SOURCE
+RETROARCH_VULKAN_CPPFLAG = -DBANANA_SM7750_RA_VULKAN_BUILD_ONLY
+define RETROARCH_SM7750_VULKAN_BUILD_RECEIPT
+	set -e; for opt in VULKAN VULKAN_DISPLAY GLSLANG BUILTINGLSLANG SLANG SPIRV_CROSS OPENGLES OPENGLES3 KMS; do \
+		grep -Eq "^#define[[:space:]]+HAVE_$$opt[[:space:]]+1([[:space:]]*)$$" $(@D)/config.h; \
+	done; for obj in gfx/drivers/vulkan.o gfx/common/vulkan_common.o gfx/drivers_context/khr_display_ctx.o \
+		gfx/drivers_shader/shader_vulkan.o gfx/drivers_shader/glslang.o \
+		deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.o deps/SPIRV-Cross/spirv_cross.o; do \
+		test -s "$(@D)/$$obj"; done
+	$(TARGET_CROSS)readelf -h $(@D)/retroarch | grep -F AArch64
+	$(TARGET_CROSS)strings $(@D)/retroarch | grep -F "SM7750 Vulkan context denied: model WSI not admitted"
+	@echo "SM7750 RA Vulkan/Slang and GLES compiled; all Vulkan context activation denied"
+endef
+RETROARCH_POST_BUILD_HOOKS += RETROARCH_SM7750_VULKAN_BUILD_RECEIPT
+endif
 else
 RETROARCH_CONF_OPTS += --disable-vulkan
 endif
 
-ifeq ($(BR2_BANANA_DUOLITE),y)
+ifeq ($(BR2_BANANA_DUO_FAMILY),y)
 RETROARCH_DEPENDENCIES += sdl2
 RETROARCH_CONF_OPTS += --enable-sdl2
+else
+RETROARCH_CONF_OPTS += --disable-sdl2
+endif
+
+ifeq ($(BR2_BANANA_DUOLITE),y)
 define RETROARCH_DUOLITE_FACE_PATCH
 	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/retroarch-patches '*.patch'
 endef
 RETROARCH_POST_PATCH_HOOKS += RETROARCH_DUOLITE_FACE_PATCH
-else
-RETROARCH_CONF_OPTS += --disable-sdl2
+else ifeq ($(BR2_BANANA_DUO_SM7750),y)
+define RETROARCH_SM7750_FACE_PATCH
+	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/retroarch-patches '*.patch'
+endef
+RETROARCH_POST_PATCH_HOOKS += RETROARCH_SM7750_FACE_PATCH
 endif
 
 define RETROARCH_CONFIGURE_CMDS

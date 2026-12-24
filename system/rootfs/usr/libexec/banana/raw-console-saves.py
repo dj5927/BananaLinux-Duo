@@ -36,10 +36,31 @@ LITE_CORE_ROMS = {
 SAVE_EXT = {".srm", ".rtc"}
 
 
-def lite_board():
+SM7750_BOARDS = {"retroid-duo", "retroid-duo-lite-plus", "duo", "duolite-plus"}
+def board_name():
     try:
-        return Path("/etc/banana/board").read_text().strip() == "duolite"
+        return Path("/etc/banana/board").read_text().strip()
     except OSError:
+        return ""
+
+
+def lite_board():
+    # Preserve the existing Lite policy exactly. SM7750 may share the same
+    # save compatibility rules only with an independently verified model,
+    # owner session, actual data mount and current game runtime admission.
+    model = board_name()
+    if model == "duolite":
+        return True
+    if model not in {"retroid-duo", "retroid-duo-lite-plus"}:
+        return False
+    try:
+        import importlib.util
+        helper = "/usr/libexec/banana/sm7750/sm7750-storage-session.py"
+        spec = importlib.util.spec_from_file_location("sm7750_storage_session", helper)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.storage_admitted()
+    except (OSError, ValueError, ImportError, AttributeError):
         return False
 
 
@@ -582,6 +603,8 @@ def main():
     d = args.data
     cfg = d / "retroarch/retroarch.cfg"
     try:
+        if board_name() in SM7750_BOARDS and (d != Path("/data") or not lite_board()):
+            raise ValueError("SM7750 model/data/game session not admitted; no legacy save fallback")
         if args.action == "policy":
             # Read the untouched config before the legacy sort normalizer.
             print(policy(d, args.system, args.core, args.rom, cfg, args.template))

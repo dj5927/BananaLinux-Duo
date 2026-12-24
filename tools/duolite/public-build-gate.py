@@ -11,7 +11,9 @@ QT_WORKFLOW='.github/workflows/duolite-public-qt.yml'
 QT_WORKFLOW_SHA='2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff'
 SM_KERNEL_WORKFLOW='.github/workflows/sm7750-public-kernel-qualification.yml'
 SM_KERNEL_WORKFLOW_SHA='8a3e900a9bcfb937bf2a08bf8f902eff3620bb92d007fb794d1403ad5e1666ed'
-WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW,SM_KERNEL_WORKFLOW))
+SM_COMMON_WORKFLOW='.github/workflows/sm7750-public-common-qualification.yml'
+SM_COMMON_WORKFLOW_SHA='0c21e29cacc362b7f9d94af54346a41d3d9972cb14e0932e8671cacf3f5ea471'
+WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW,SM_KERNEL_WORKFLOW,SM_COMMON_WORKFLOW))
 KAIRO_PACKAGE='libretro-kairo98'
 KAIRO_ARCHIVE='kairo98-banana-native-1.6.3-1.tar.gz'
 KAIRO_DIRECTORY='system/kairo98'
@@ -65,6 +67,8 @@ def read_lock(meta,repo_name):
          'unreviewed Qt workflow hash')
     need(SM_KERNEL_WORKFLOW not in workflows or workflows[SM_KERNEL_WORKFLOW]==SM_KERNEL_WORKFLOW_SHA,
          'unreviewed SM7750 kernel workflow hash')
+    need(SM_COMMON_WORKFLOW not in workflows or workflows[SM_COMMON_WORKFLOW]==SM_COMMON_WORKFLOW_SHA,
+         'unreviewed SM7750 common workflow hash')
     for key in ('source_entry_count','package_count','download_count'):
         need(type(meta.get(key)) is int and meta[key]>0,'incomplete lock '+key)
     need(meta.get('rights_status')=='reviewed' and meta.get('rootfs_only') is True,

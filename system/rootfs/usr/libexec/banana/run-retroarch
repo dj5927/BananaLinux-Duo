@@ -1,4 +1,10 @@
 #!/bin/sh
+# Native SM7750 game transport is not yet admitted. Do not fall through to RGDS
+# DRM master, generic save mount, audio or per-device input assumptions.
+case "$(cat /etc/banana/board 2>/dev/null)" in
+    retroid-duo|retroid-duo-lite-plus|duo|duolite-plus)
+        echo 'SM7750 native game transport not yet admitted' >&2; exit 69 ;;
+esac
 # The other systems: RetroArch with one libretro core, on its KMS driver (no compositor), configuration and saves
 # on the data partition.
 #   run-retroarch <core> <rom>       e.g. run-retroarch gpsp /data/roms/gba/game.gba

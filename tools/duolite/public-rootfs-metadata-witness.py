@@ -34,6 +34,7 @@ def stage(repo,commit,repo_name,work):
                 h=digest(b)
                 need(name!=g['QT_WORKFLOW'] or h==g['QT_WORKFLOW_SHA'],'unreviewed Qt workflow hash')
                 need(name!=g['SM_KERNEL_WORKFLOW'] or h==g['SM_KERNEL_WORKFLOW_SHA'],'unreviewed SM7750 kernel workflow hash')
+                need(name!=g['SM_COMMON_WORKFLOW'] or h==g['SM_COMMON_WORKFLOW_SHA'],'unreviewed SM7750 common workflow hash')
                 workflows[name]=h;continue
             dest=src/name;dest.parent.mkdir(parents=True,exist_ok=True)
             need(not dest.exists() and not dest.is_symlink(),'duplicate metadata source')

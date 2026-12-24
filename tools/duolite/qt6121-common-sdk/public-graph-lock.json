@@ -93,7 +93,7 @@
   "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
   "graph_sha256": "3614b83dc9b9475c301e2f6ae44cedca8d1f501debe82a404718cfbeafcd3275",
   "package_count": 120,
-  "recipe_inventory_sha256": "7ff275836b6ac88cf13c5e9347e3366e171c47c1bfd62640fe2923ecf19fbc76",
+  "recipe_inventory_sha256": "560089533da86306d1baf2ca3892a22054e27fd5d6b0337467c1dd0f7e0be746",
   "schema": 1,
   "scope": "source and legal witness only; no compile or redistribution",
   "workflow_sha256": "2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff"

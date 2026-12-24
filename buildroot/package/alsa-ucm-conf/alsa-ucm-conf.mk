@@ -7,7 +7,7 @@ ALSA_UCM_CONF_LICENSE_FILES = LICENSE
 define ALSA_UCM_CONF_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/share/alsa
 	cp -a $(@D)/ucm2 $(TARGET_DIR)/usr/share/alsa/
-	cp -a $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/ucm2/. $(TARGET_DIR)/usr/share/alsa/ucm2/
+	if test "$(BR2_BANANA_DUOLITE)" = y; then cp -a $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/ucm2/. $(TARGET_DIR)/usr/share/alsa/ucm2/; fi
 endef
 
 $(eval $(generic-package))

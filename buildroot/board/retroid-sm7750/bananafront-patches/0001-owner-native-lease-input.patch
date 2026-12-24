@@ -1,0 +1,545 @@
+From: BananaOS development <source-qa@example.invalid>
+Subject: [PATCH] SM7750 guarded native upper lease and distinct gamepad ABI
+
+--- a/src/kms.c
++++ b/src/kms.c
+@@ -11,6 +11,9 @@
+ //   (one frame per refresh, the lowest latency KMS gives without racing the scanout).
+ #define _GNU_SOURCE
+ #include "duo_portrait.h"
++#include "sm7750_owner.h"
++#include "sm7750_top_mode.h"
++#include <poll.h>
+ #include "duolite-game-hud.h"
+ #include "fbneo-dual-transport.h"
+ #include <sys/stat.h>
+@@ -73,7 +76,7 @@
+     bool ov_on, ov_was;
+     buf_t canvas[2];   // the menu: panel-sized XRGB8888, on the primary plane while the menu is open
+     int canvas_shown;
+-    bool duo270, duo_probe;
++    bool duo270, duo_probe, sm7750_top_only;
+     enum bf_duo_effect duo_effect;
+     bool duo_effect_dirty;
+     uint8_t* duo_menu;
+@@ -366,8 +369,12 @@
+     const char* rotation = getenv("BANANA_TOP_ROTATION");
+     K.duo270 = duo && !strcmp(duo,"1") && rotation && !strcmp(rotation,"270") &&
+         o->top_conn && !strcmp(o->top_conn,"DSI-1") && !strcmp(names[pick],"DSI-1");
++    if (K.sm7750_top_only && (n!=1 || !K.leased || !K.duo270 || res->count_crtcs!=1)) {
++        drmModeFreeResources(res);return false;
++    }
+     K.conn = conns[pick];
+     drmModeConnector* c = drmModeGetConnector(K.fd, K.conn);
++    if(!c){drmModeFreeResources(res);return false;}
+     // its CRTC: the one driving it now, else the first its encoders allow
+     uint32_t crtc = 0;
+     if (c->encoder_id) {
+@@ -384,6 +391,9 @@
+     }
+     K.crtc = crtc;
+     drmModeCrtc* cr = crtc ? drmModeGetCrtc(K.fd, crtc) : NULL;
++    if(K.sm7750_top_only && (!cr || !cr->mode_valid || !cr->buffer_id || !bf_sm7750_top_mode(&cr->mode))) {
++        drmModeFreeCrtc(cr);drmModeFreeConnector(c);drmModeFreeResources(res);return false;
++    }
+     if (cr && cr->mode_valid) K.mode = cr->mode;
+     else {
+         K.mode = c->modes[0];
+@@ -502,6 +512,12 @@
+     const char* l = getenv("BANANA_DRM_LEASE_FD");
+     const char* duo = getenv("BANANAFRONT_DUOLITE_PORTRAIT");
+     const bool duo_only=duo && !strcmp(duo,"1");
++    const enum bf_sm_model sm=bf_sm_image();
++    const char* requested=getenv("BANANAFRONT_SM7750_TOP_ONLY");
++    K.sm7750_top_only=sm==BF_SM_DUO || sm==BF_SM_PLUS;
++    if (sm==BF_SM_LEGACY || (requested && !K.sm7750_top_only) ||
++        (K.sm7750_top_only && (!requested || strcmp(requested,"1") || !bf_sm_admitted(sm) ||
++        !duo_only || !getenv("BANANA_BOTTOM") || strcmp(getenv("BANANA_BOTTOM"),"DSI-2")))) return false;
+     if (duo_only) {
+         char* end=NULL;
+         errno=0;
+@@ -555,10 +571,14 @@
+     if (drmModeCreatePropertyBlob(K.fd, &K.mode, sizeof K.mode, &K.mode_blob)) K.mode_blob = 0;
+     // a rotated plane (left by something else) upright, as banana-ui does
+     uint32_t rot = prop(K.plane, P, "rotation");
+-    if (!K.duo_probe && rot && propval(K.plane, P, "rotation") != DRM_MODE_ROTATE_0)
+-        drmModeObjectSetProperty(K.fd, K.plane, P, rot, DRM_MODE_ROTATE_0);
++    if (rot && propval(K.plane, P, "rotation") != DRM_MODE_ROTATE_0) {
++        if(K.sm7750_top_only)return false;
++        if(!K.duo_probe)drmModeObjectSetProperty(K.fd, K.plane, P, rot, DRM_MODE_ROTATE_0);
++    }
++    if(K.sm7750_top_only && (K.need_modeset || !K.p_fb || !K.p_crtc || !K.p_sx || !K.p_sy ||
++        !K.p_sw || !K.p_sh || !K.p_cx || !K.p_cy || !K.p_cw || !K.p_ch))return false;
+     if (!K.duo270 && (o->arcade_dual)) open_dual(o);
+-    if (!K.duo_probe) fbneo_open_transport(o->arcade_dual);
++    if (!K.duo_probe && !K.sm7750_top_only) fbneo_open_transport(o->arcade_dual);
+     return true;
+ }
+
+@@ -577,7 +597,8 @@
+                 add_plane(req,&b,b.w,b.h);
+                 const uint32_t rot=prop(K.plane,DRM_MODE_OBJECT_PLANE,"rotation");
+                 if(rot) drmModeAtomicAddProperty(req,K.plane,rot,DRM_MODE_ROTATE_0);
+-                ok=drmModeAtomicCommit(K.fd,req,DRM_MODE_ATOMIC_TEST_ONLY|DRM_MODE_ATOMIC_ALLOW_MODESET,NULL)==0;
++                ok=drmModeAtomicCommit(K.fd,req,DRM_MODE_ATOMIC_TEST_ONLY |
++                    (K.sm7750_top_only?0:DRM_MODE_ATOMIC_ALLOW_MODESET),NULL)==0;
+                 drmModeAtomicFree(req);
+             }
+             freebuf(&b);
+@@ -932,7 +953,10 @@
+         D.tested = true;
+     }
+     uint32_t flags = DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT;
+-    if (K.need_modeset || (D.on && D.need_modeset)) flags = DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_ALLOW_MODESET;
++    if (K.need_modeset || (D.on && D.need_modeset)) {
++        if(K.sm7750_top_only){drmModeAtomicFree(r);if(fence>=0)close(fence);if(K.duo270)pthread_mutex_unlock(&duo_ov_state);return false;}
++        flags = DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_ALLOW_MODESET;
++    }
+     int ret = drmModeAtomicCommit(K.fd, r, flags, NULL);
+     bool retry_without_hud=false;
+     if (K.duo270) {
+@@ -1156,10 +1180,20 @@
+
+ // ---- the menu's canvas: the primary plane shows a panel-sized XRGB8888 buffer instead of the game while it's open
+ // (no scaling, no second plane needed: the lease has only the primary); the next game commit puts the game back
++static bool sm_drain_flip(void)
++{
++    if(!K.sm7750_top_only){while(K.pending>=0)bf_video_events();return true;}
++    for(int n=0;n<3 && K.pending>=0;n++){
++        struct pollfd p={K.fd,POLLIN,0};int ready=poll(&p,1,35);
++        if(ready>0&&(p.revents&POLLIN))bf_video_events();
++        else if((ready<0&&errno!=EINTR)||(p.revents&(POLLERR|POLLHUP|POLLNVAL)))break;
++    }
++    return K.pending<0;
++}
++
+ int bf_video_canvas(uint32_t** px, int* pitch, int* w, int* h)
+ {
+-    if (K.fd < 0) return -1;
+-    while (K.pending >= 0) bf_video_events();
++    if (K.fd < 0 || !sm_drain_flip()) return -1;
+     for (int i = 0; i < 2; i++)
+         if (!K.canvas[i].fb && !mkbuf(&K.canvas[i], K.mode.hdisplay, K.mode.vdisplay, DRM_FORMAT_XRGB8888)) return -1;
+     const int k = K.canvas_shown == 0 ? 1 : 0;
+@@ -1179,8 +1213,7 @@
+
+ void bf_video_canvas_show(int k)
+ {
+-    if (K.fd < 0 || k < 0 || k > 1 || !K.canvas[k].fb) return;
+-    while (K.pending >= 0) bf_video_events();
++    if (K.fd < 0 || k < 0 || k > 1 || !K.canvas[k].fb || !sm_drain_flip()) return;
+     drmModeAtomicReq* r = drmModeAtomicAlloc();
+     const buf_t* b = &K.canvas[k];
+     if (K.duo270 && !bf_duo_blit270(b->map,b->pitch,b->w,b->h,K.duo_menu,
+@@ -1280,9 +1313,9 @@
+     if(FB.t)fbneo_dual_producer_pause(FB.t,true);
+     free(K.duo_menu); K.duo_menu=NULL;
+     free(K.duo_ov_canvas); K.duo_ov_canvas=NULL;
+-    while (K.pending >= 0) bf_video_events();
++    if(!sm_drain_flip())bf_log("kms: SM7750 final flip timeout");
+     // the panel's own mode back (bf_video_match_rate), before the lease goes back to banana-ui, which only flips
+-    if (K.mode0_blob && K.mode0.vtotal) {
++    if (!K.sm7750_top_only && K.mode0_blob && K.mode0.vtotal) {
+         drmModeAtomicReq* r = drmModeAtomicAlloc();
+         drmModeAtomicAddProperty(r, K.conn, K.p_conn_crtc, K.crtc);
+         drmModeAtomicAddProperty(r, K.crtc, K.p_mode, K.mode0_blob);
+--- a/src/input.c
++++ b/src/input.c
+@@ -16,12 +16,16 @@
+
+ #include "bf.h"
+ #include "input.h"
++#include "sm7750_owner.h"
+
+ #define MAXDEV 16
+ typedef struct {
+     int fd;
+     bool guest_mouse;
+     bool joypad;  // only these consume a numbered gameplay port
++    bool sm_native;
++    uint32_t sm_held;
++    int16_t sm_triggers[2];
+     char name[128];
+     struct input_absinfo ax[ABS_CNT > 0x40 ? 0x40 : ABS_CNT];
+     bool has_abs[0x40];
+@@ -37,6 +41,8 @@
+ static uint32_t game_buttons[NPORT];  // what the game sees (player 1 minus what F and the jobs hold back)
+ static int16_t paxes[NPORT][4];    // left x/y, right x/y (-32768..32767)
+ #define buttons pbuttons[0]
++static enum bf_sm_model sm_pad;
++static bool sm_force_face,sm_xbox;
+ static int cur_port;               // (the device whose events are being read)
+ static int hat_x, hat_y;
+ static bool hotkey_down, hotkey_used;
+@@ -73,7 +79,11 @@
+     if (on) kb_release_all();  // (a key held as the menu opened: its release goes to the menu, the game kept it down)
+     raw_mode = on;
+     raw_n = 0;
+-    if (!on) { memset(pbuttons, 0, sizeof pbuttons); hotkey_down = false; }  // (what was held in the menu doesn't carry into the game)
++    if (!on) { memset(pbuttons, 0, sizeof pbuttons); hotkey_down = false; }
++    if(sm_pad){
++        for(int i=0;i<ndevs;i++){devs[i].sm_held=0;memset(devs[i].sm_triggers,0,sizeof devs[i].sm_triggers);}
++        memset(pbuttons,0,sizeof pbuttons);memset(game_buttons,0,sizeof game_buttons);
++    }  // (what was held in the menu doesn't carry into the game)
+ }
+ bool bf_input_raw_take(int* code, int* value)
+ {
+@@ -135,6 +145,8 @@
+      * editable, and RG DS / generic installs keep the original semantics. */
+     pad_force_face = lite_pad_profile && layout &&
+         (!strcmp(layout, "nintendo") || !strcmp(layout, "xbox"));
++    sm_xbox=layout&&!strcmp(layout,"xbox");
++    sm_force_face=sm_pad&&layout&&(sm_xbox||!strcmp(layout,"nintendo"));
+ }
+
+ #define BIT(a, i) (((a)[(i) / (8 * sizeof(long))] >> ((i) % (8 * sizeof(long)))) & 1)
+@@ -298,6 +310,31 @@
+         id.vendor == 0x2f24 && id.product == 0x0001 && id.version == 0x0001;
+ }
+
++// Exact reviewed prior SM7750 native ABI, not VID/PID alone or event index.
++static bool sm_native_abi(enum bf_sm_model board,const char* name,const char* phys,
++                         const struct input_id* id,const unsigned long* keys,const unsigned long* abs)
++{
++    if((board!=BF_SM_DUO&&board!=BF_SM_PLUS)||!name||!phys||strcmp(name,"Retroid Pocket Duo Gamepad")||
++       strcmp(phys,"rsinput-gamepad/input0")||id->bustype!=BUS_USB||id->vendor!=0x2022||
++       id->product!=0x3001||id->version!=0||!BIT(keys,BTN_SOUTH)||!BIT(keys,BTN_EAST)||
++       !BIT(keys,BTN_WEST)||!BIT(keys,BTN_NORTH)||!BIT(keys,BTN_MODE)||!BIT(abs,ABS_X)||
++       !BIT(abs,ABS_Y)||!BIT(abs,ABS_RX)||!BIT(abs,ABS_RY))return false;
++    return board==BF_SM_DUO?
++        BIT(abs,ABS_Z)&&BIT(abs,ABS_RZ)&&!BIT(keys,BTN_TL2)&&!BIT(keys,BTN_TR2):
++        BIT(keys,BTN_TL2)&&BIT(keys,BTN_TR2)&&!BIT(abs,ABS_Z)&&!BIT(abs,ABS_RZ);
++}
++static bool is_sm_builtin_pad(int fd,const char* name,const unsigned long* keys,const unsigned long* abs)
++{
++    struct input_id id={0};char phys[128]={0};
++    return sm_pad&&ioctl(fd,EVIOCGID,&id)==0&&ioctl(fd,EVIOCGPHYS(sizeof phys-1),phys)>0&&
++        sm_native_abi(sm_pad,name,phys,&id,keys,abs);
++}
++static void sm_refresh_port(int port)
++{
++    if(port<0||port>=NPORT)return;
++    pbuttons[port]=0;
++    for(int i=0;i<ndevs;i++)if(devs[i].port==port)pbuttons[port]|=devs[i].sm_held;
++}
+ static int open_player_port(const bool used[NPORT], int first)
+ {
+     for (int p = first; p < NPORT; ++p)
+@@ -360,7 +397,15 @@
+     d->joypad = !keyboard && !mouse &&
+         (BIT(keys, BTN_SOUTH) || BIT(keys, BTN_DPAD_UP) || BIT(abs, ABS_HAT0X));
+     d->port = 0;
+-    if (lite_pad_profile && d->joypad) {
++    if(sm_pad && d->joypad){
++        bool used[NPORT]={false},native=false;
++        for(int i=0;i<ndevs-1;i++){if(devs[i].joypad&&devs[i].port<NPORT)used[devs[i].port]=true;native|=devs[i].sm_native;}
++        const bool matches=is_sm_builtin_pad(fd,d->name,keys,abs);
++        d->sm_native=matches&&!native;
++        // Only exact model-native pad can occupy P1. A duplicate native
++        // identity is drained, not assigned as a second controller.
++        d->port=d->sm_native?0:matches?NPORT:open_player_port(used,1);
++    } else if (lite_pad_profile && d->joypad) {
+         bool used[NPORT] = { false };
+         for (int i = 0; i < ndevs - 1; ++i)
+             if (devs[i].joypad && devs[i].port < NPORT)
+@@ -400,7 +445,7 @@
+         const dev_t_* d = &devs[ndevs - 1];
+         bf_log("input: %s (%s)%s", name, path, d->onscreen ? ": the on-screen keyboard, typing for the game"
+                                               : d->keyboard ? ": a keyboard" : "");
+-        if (lite_pad_profile && d->joypad) {
++        if ((lite_pad_profile||sm_pad) && d->joypad) {
+             if (d->port < NPORT) bf_log("input: %s -> player %d", name, d->port + 1);
+             else bf_log("input: %s has no free player port", name);
+         }
+@@ -418,6 +463,13 @@
+     on_hotkey = fn;
+     const char* lite = getenv("BANANAFRONT_DUOLITE_PAD");
+     lite_pad_profile = lite && !strcmp(lite, "1");
++    const enum bf_sm_model model=bf_sm_image();
++    sm_pad=BF_SM_OTHER;
++    if(model!=BF_SM_OTHER){
++        if(!bf_sm_admitted(model)){bf_log("input: SM7750 owner not admitted");return;}
++        sm_pad=model;lite_pad_profile=false;
++        if(getenv("BANANAFRONT_INPUT")){bf_log("input: SM7750 rejects fixture or arbitrary device override");return;}
++    }
+     if (!getenv("BANANAFRONT_INPUT")) {
+         ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+         if (ino >= 0 && inotify_add_watch(ino, "/dev/input", IN_CREATE) < 0) { close(ino); ino = -1; }
+@@ -439,6 +491,12 @@
+     }
+ }
+
++bool bf_input_sm_native_ready(void)
++{
++    if(sm_pad!=BF_SM_DUO&&sm_pad!=BF_SM_PLUS)return false;
++    int native=0;for(int i=0;i<ndevs;i++)if(devs[i].sm_native&&devs[i].port==0)native++;
++    return native==1;
++}
+ int bf_input_fds(int* fds, int max)
+ {
+     int n = 0;
+@@ -467,7 +525,14 @@
+     else pbuttons[cur_port] &= ~(1u << id);
+ }
+
+-static void key_event(const dev_t_* d, int code, int value)
++static void set_dev_button(dev_t_* d,int id,bool down)
++{
++    if(!sm_pad){set_button(id,down);return;}
++    if(id<0||d->port>=NPORT)return;
++    if(down)d->sm_held|=1u<<id;else d->sm_held&=~(1u<<id);
++    sm_refresh_port(d->port);
++}
++static void key_event(dev_t_* d, int code, int value)
+ {
+     if (value == 2) return;  // (autorepeat)
+     // the on-screen keyboard types for the game: its F1 is the C64's F1, not the menu, its Return no START and its
+@@ -479,7 +544,7 @@
+     // F1, BananaFront's menu
+     if (d->keyboard && !is_hotkey(code)) kb_key(code, down);
+     if (is_hotkey(code)) {
+-        if (lite_pad_profile && d->joypad && cur_port != 0) return;
++        if ((lite_pad_profile||sm_pad) && d->joypad && cur_port != 0) return;
+         // F alone opens the menu only as a TAP: pressed and let go here, in the game, with no other button held or
+         // pressed in between. A release whose press wasn't seen in the game is ignored: the menu closes on F's press
+         // (raw mode takes it), and that F's release used to reach the game and open the menu again - QA, 0.5.1: "shows
+@@ -498,7 +563,7 @@
+     }
+     const int id = map_key(code);
+     if (id < 0) return;
+-    set_button(id, down);
++    set_dev_button(d,id,down);
+     if (!on_hotkey || cur_port) return;  // (the hotkeys and jobs are player 1's)
+     if (hotkey_down && down) {
+         hotkey_used = true;
+@@ -577,11 +642,20 @@
+                         const int neg = e->code == ABS_HAT0X ? RETRO_DEVICE_ID_JOYPAD_LEFT : RETRO_DEVICE_ID_JOYPAD_UP;
+                         const int pos = e->code == ABS_HAT0X ? RETRO_DEVICE_ID_JOYPAD_RIGHT : RETRO_DEVICE_ID_JOYPAD_DOWN;
+                         *h = e->value;
+-                        set_button(neg, e->value < 0);
+-                        set_button(pos, e->value > 0);
+-                        if ((!lite_pad_profile || cur_port == 0) && hotkey_down && e->value && on_hotkey) {
++                        set_dev_button(d,neg,e->value<0);
++                        set_dev_button(d,pos,e->value>0);
++                        if (((!lite_pad_profile&&!sm_pad) || cur_port == 0) && hotkey_down && e->value && on_hotkey) {
+                             hotkey_used = true; on_hotkey(e->value < 0 ? neg : pos, true, true);
+                         }
++                    } else if(d->sm_native && sm_pad==BF_SM_DUO && (e->code==ABS_Z||e->code==ABS_RZ)){
++                        if(raw_mode)continue;
++                        const unsigned t=e->code==ABS_RZ;
++                        const struct input_absinfo* a=&d->ax[e->code];
++                        const int64_t min=a->minimum,max=a->maximum,flat=a->flat>0?a->flat:0;
++                        const int64_t val=e->value>max?max:e->value,span=max-min-flat;
++                        const bool was=d->sm_triggers[t]!=0;
++                        d->sm_triggers[t]=span>0&&val>min+flat?(int16_t)((val-min-flat)*INT16_MAX/span):0;
++                        if(was!=(d->sm_triggers[t]!=0))key_event(d,t?BTN_TR2:BTN_TL2,d->sm_triggers[t]!=0);
+                     } else {
+                         const int slot = e->code == ABS_X ? 0 : e->code == ABS_Y ? 1 : e->code == ABS_RX ? 2 : e->code == ABS_RY ? 3 : -1;
+                         if (slot >= 0) paxes[d->port][slot] = scale_axis(&d->ax[e->code], e->value);
+@@ -589,19 +663,21 @@
+                 }
+             }
+         }
+-        if (r < 0 && errno == ENODEV) {  // unplugged
++        if ((r < 0 && errno == ENODEV) || (sm_pad && r==0)) {  // unplugged
+             if (d->guest_mouse) {
+                 guest_buttons[0] = guest_buttons[1] = false;
+                 guest_dx = guest_dy = 0;
+             }
+-            if (lite_pad_profile && d->joypad && d->port < NPORT) {
++            if ((lite_pad_profile||sm_pad) && d->joypad && d->port < NPORT) {
+                 pbuttons[d->port] = game_buttons[d->port] = 0;
+                 memset(paxes[d->port], 0, sizeof paxes[d->port]);
+                 if (d->port == 0) hotkey_down = hotkey_used = false;
+             }
+             close(fd);
+             if (d->keyboard) kb_release_all();  // (no key left held down in the game)
++            const int gone=d->port;
+             devs[i] = devs[--ndevs];
++            if(sm_pad)sm_refresh_port(gone);
+         }
+         return;
+     }
+@@ -620,6 +696,15 @@
+     if (pad_analog_mode == PAD_ANALOG_RIGHT_FORCED ||
+         (pad_analog_mode == PAD_ANALOG_RIGHT && !pad_analog_requested))
+         b |= bf_stick_dpad(paxes[0][2], paxes[0][3]);
++    const uint32_t sm_faces=(1u<<RETRO_DEVICE_ID_JOYPAD_A)|(1u<<RETRO_DEVICE_ID_JOYPAD_B)|
++        (1u<<RETRO_DEVICE_ID_JOYPAD_X)|(1u<<RETRO_DEVICE_ID_JOYPAD_Y);
++    uint32_t native_faces=0,other_faces=0;
++    if(sm_force_face){
++        for(int i=0;i<ndevs;i++)if(devs[i].port==0){
++            if(devs[i].sm_native)native_faces|=devs[i].sm_held;else other_faces|=devs[i].sm_held;
++        }
++        b=(b&~sm_faces)|(other_faces&sm_faces&~job_mask);
++    }
+     b = bf_swap_pad(b, pad_swap_ab, pad_swap_xy);
+     if (pad_map_set) {
+         const uint32_t faces = pad_force_face ?
+@@ -631,6 +716,7 @@
+                 out |= 1u << pad_map[id];
+         b = out;
+     }
++    if(sm_force_face)b|=bf_swap_pad(native_faces&sm_faces&~job_mask,sm_xbox,sm_xbox);
+     return b;
+ }
+
+@@ -659,8 +745,15 @@
+     case RETRO_DEVICE_ANALOG:
+         if (port == 0) {
+             if (hotkey_down || raw_mode) return 0;
+-            if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON && id < 16)
+-                return (game_buttons[port] >> id & 1u) ? INT16_MAX : 0;
++            if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON && id < 16) {
++                if(!(game_buttons[port]>>id&1u))return 0;
++                if(sm_pad==BF_SM_DUO&&(id==RETRO_DEVICE_ID_JOYPAD_L2||id==RETRO_DEVICE_ID_JOYPAD_R2)&&
++                   (!pad_map_set||pad_map[id]==(int)id))
++                    for(int i=0;i<ndevs;i++)if(devs[i].sm_native&&devs[i].port==0){
++                        int16_t trigger=devs[i].sm_triggers[id==RETRO_DEVICE_ID_JOYPAD_R2];if(trigger)return trigger;
++                    }
++                return INT16_MAX;
++            }
+             if (id < 2 && (index == RETRO_DEVICE_INDEX_ANALOG_LEFT ||
+                            index == RETRO_DEVICE_INDEX_ANALOG_RIGHT)) {
+                 if ((index == RETRO_DEVICE_INDEX_ANALOG_LEFT && pad_analog_mode == PAD_ANALOG_LEFT_FORCED) ||
+--- a/src/input.h
++++ b/src/input.h
+@@ -13,6 +13,7 @@
+ typedef void (*bf_input_hotkey_fn)(int id, bool down, bool f);
+
+ void bf_input_open(bf_input_hotkey_fn fn);
++bool bf_input_sm_native_ready(void);
+ void bf_input_set_keyboard(retro_keyboard_event_t callback);
+ int bf_input_fds(int* fds, int max);
+ void bf_input_read(int fd);
+--- a/src/main.c
++++ b/src/main.c
+@@ -40,6 +40,7 @@
+ #include <zlib.h>
+
+ #include "audio.h"
++#include "sm7750_owner.h"
+ #include "cpugov.h"
+ #include "gpufloor.h"
+ #include "bf.h"
+@@ -788,7 +789,16 @@
+ {
+     if(argc==2 && !strcmp(argv[1],"--duo-display-probe"))
+         return bf_video_duo_probe() ? 0 : 69; // no core, no ROM, no changes to saved data
++    const enum bf_sm_model sm=bf_sm_image();
++    const bool sm_game=sm==BF_SM_DUO||sm==BF_SM_PLUS;
++    if(sm==BF_SM_LEGACY||(sm_game&&!bf_sm_game_admitted(sm))) {
++        bf_log("SM7750 game runtime not admitted");return 69;
++    }
+     if (!parse_args(argc, argv)) return 2;
++    if(sm_game){
++        bf_input_open(on_button);
++        if(!bf_input_sm_native_ready()){bf_log("SM7750 exact native P1 missing");bf_input_close();return 69;}
++    }
+     const double t_start = bf_now_ms();
+     struct sigaction sa = { .sa_handler = on_signal };
+     sigaction(SIGTERM, &sa, NULL);
+@@ -844,7 +854,7 @@
+     if (!bf_audio_open(A.audio_dev, A.audio_ms)) bf_log("audio: none, the game runs silent");
+     const double t_audio = bf_now_ms();
+     bf_audio_set_rate(g_core.av.timing.sample_rate, fps, refresh, locked);
+-    bf_input_open(on_button);
++    if(!sm_game)bf_input_open(on_button);
+     if (getenv("BANANAFRONT_LOWLAT") && atoi(getenv("BANANAFRONT_LOWLAT"))) A.lowlat = true;
+     if (A.cpugov || (getenv("BANANAFRONT_CPUGOV") && atoi(getenv("BANANAFRONT_CPUGOV")))) bf_cpugov_start(g_paths.game, refresh);
+     else if (!getenv("BANANAFRONT_FLOOR") || atoi(getenv("BANANAFRONT_FLOOR"))) bf_cpugov_start_floor(refresh);  // (the default)
+--- /dev/null
++++ b/src/sm7750_owner.h
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: MIT
++#ifndef BF_SM7750_OWNER_H
++#define BF_SM7750_OWNER_H
++#include <stdbool.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <sys/statfs.h>
++#include <sys/statvfs.h>
++#include <linux/magic.h>
++#include <fcntl.h>
++#include <unistd.h>
++enum bf_sm_model { BF_SM_OTHER, BF_SM_DUO, BF_SM_PLUS, BF_SM_LEGACY };
++static inline bool bf_exact_file(const char* path,const char* text,size_t n) {
++    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
++    if(fd<0)return false;
++    char b[512];
++    ssize_t got=read(fd,b,sizeof b);close(fd);
++    return got==(ssize_t)n && !memcmp(b,text,n);
++}
++static inline enum bf_sm_model bf_sm_image(void) {
++    if(bf_exact_file("/etc/banana/board","retroid-duo\n",12) || bf_exact_file("/etc/banana/board","retroid-duo",11))return BF_SM_DUO;
++    if(bf_exact_file("/etc/banana/board","retroid-duo-lite-plus\n",22) || bf_exact_file("/etc/banana/board","retroid-duo-lite-plus",21))return BF_SM_PLUS;
++    if(bf_exact_file("/etc/banana/board","duo\n",4) || bf_exact_file("/etc/banana/board","duo",3) || bf_exact_file("/etc/banana/board","duolite-plus\n",13) || bf_exact_file("/etc/banana/board","duolite-plus",12))return BF_SM_LEGACY;
++    int fd=open("/etc/banana/board",O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
++    if(fd>=0){char b[32]={0};ssize_t n=read(fd,b,sizeof b);close(fd);
++        if(n>=11&&!memcmp(b,"retroid-duo",11))return BF_SM_LEGACY;
++    }
++    return BF_SM_OTHER;
++}
++static inline bool bf_sm_admitted(enum bf_sm_model model) {
++    if(model!=BF_SM_DUO && model!=BF_SM_PLUS)return false;
++    static const char duo_dt[]="retroidpocket,duo\0qcom,eliza\0";
++    static const char plus_dt[]="retroidpocket,duo-lite-plus\0retroidpocket,duo\0qcom,eliza\0";
++    const char* dt=model==BF_SM_DUO?duo_dt:plus_dt;
++    size_t dtlen=model==BF_SM_DUO?sizeof duo_dt-1:sizeof plus_dt-1;
++    // proc/device-tree is a symlink to a directory, not the final compatible file.
++    if(!bf_exact_file("/proc/device-tree/compatible",dt,dtlen) &&
++       !bf_exact_file("/sys/firmware/devicetree/base/compatible",dt,dtlen))return false;
++    const char* line=model==BF_SM_DUO?
++        "ro banana.sm7750.beta3-owner-test=1 banana.sm7750.board=retroid-duo root=PARTUUID=42453331-03\n":
++        "ro banana.sm7750.beta3-owner-test=1 banana.sm7750.board=retroid-duo-lite-plus root=PARTUUID=42453332-03\n";
++    if(!bf_exact_file("/proc/cmdline",line,strlen(line)))return false;
++    struct statfs fs={0};struct statvfs v={0};
++    if(statfs("/",&fs) || fs.f_type!=SQUASHFS_MAGIC || statvfs("/",&v) || !(v.f_flag&ST_RDONLY))return false;
++    const char* marker=model==BF_SM_DUO?"sm7750-owner-test-v1 retroid-duo 42453331-03\n":
++        "sm7750-owner-test-v1 retroid-duo-lite-plus 42453332-03\n";
++    int fd=open("/run/banana-sm7750-owner-test",O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
++    if(fd<0)return false;
++    struct stat st={0};char b[128];
++    bool ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==0&&st.st_gid==0&&(st.st_mode&0777)==0444&&
++        !fstatfs(fd,&fs)&&fs.f_type==TMPFS_MAGIC&&st.st_size==(off_t)strlen(marker);
++    ssize_t n=ok?read(fd,b,sizeof b):-1;close(fd);
++    return n==(ssize_t)strlen(marker)&&!memcmp(b,marker,(size_t)n);
++}
++// No generator in this patch. Future owner PID1 must admit actual game
++// storage/audio/input and lease transport before placing this transient marker.
++static inline bool bf_sm_game_admitted(enum bf_sm_model model)
++{
++    if(!bf_sm_admitted(model))return false;
++    const char* expected=model==BF_SM_DUO?
++        "sm7750-game-runtime-v1 retroid-duo 42453331-03\n":
++        "sm7750-game-runtime-v1 retroid-duo-lite-plus 42453332-03\n";
++    int fd=open("/run/banana-sm7750-game-runtime",O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
++    if(fd<0)return false;
++    struct stat st={0};struct statfs fs={0};char b[128];
++    bool ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==0&&st.st_gid==0&&(st.st_mode&0777)==0444&&
++        !fstatfs(fd,&fs)&&fs.f_type==TMPFS_MAGIC&&st.st_size==(off_t)strlen(expected);
++    ssize_t n=ok?read(fd,b,sizeof b):-1;close(fd);
++    return n==(ssize_t)strlen(expected)&&!memcmp(b,expected,(size_t)n);
++}
++#endif
+--- /dev/null
++++ b/src/sm7750_top_mode.h
+@@ -0,0 +1,18 @@
++/* Same progressive 60 Hz qualification window as BananaUI. DRM mode
++ * clock is kHz; do not trust the driver/user rounded vrefresh field. */
++#ifndef BF_SM7750_TOP_MODE_H
++#define BF_SM7750_TOP_MODE_H
++#include <stdbool.h>
++#include <stdint.h>
++#include <xf86drmMode.h>
++static inline bool bf_sm7750_top_mode(const drmModeModeInfo* m)
++{
++    if (!m || m->hdisplay!=1080 || m->vdisplay!=1920 ||
++        (m->flags & (DRM_MODE_FLAG_INTERLACE|DRM_MODE_FLAG_DBLSCAN)) ||
++        m->vscan>1 || m->htotal<m->hdisplay || m->vtotal<m->vdisplay || !m->clock)
++        return false;
++    const uint64_t pixels=(uint64_t)m->htotal*m->vtotal;
++    const uint64_t millihertz=(uint64_t)m->clock*1000000;
++    return 59500*pixels<=millihertz && millihertz<=60500*pixels;
++}
++#endif

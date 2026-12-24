@@ -2,6 +2,7 @@
 #include "kyuhachirun.h"
 #include "classic_menu.h"
 #include "board.h"
+#include "sm7750-game-caps.h"
 #include "wifi_address_status.h"
 #include "duo-game-menu.h"
 #include "duo-fbneo-owner.h"
@@ -3530,6 +3531,11 @@ int main(int argc, char** argv)
 	input.open(o.touch, disp.width(), disp.height(), disp.width(0) == disp.width() ? 0 : disp.width(0));
 	float scale = disp.height() / 480.0f;
 	Settings settingsView(&be, o.assets, o.data, scale, variant);
+    if(sm7750caps::board(banana::detectBoard())){
+        const char* mode=getenv("BANANA_SM7750_DATA_MODE");
+        if(mode&&!strcmp(mode,"volatile"))
+            settingsView.popup("SM7750 owner test","Volatile data: settings and saves are not retained after reboot.");
+    }
 	settingsView.setPocketRomRoots([&lib]{return lib.roots();});
 	settingsView.gamepadSample = [&input] { return input.gamepadSnapshot(); };
 	settingsView.thumbArgs = "--assets " + shellQuote(o.assets) + " --splash " + shellQuote(o.splash) + " --banana " + shellQuote(o.banana) +
@@ -4733,7 +4739,15 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
 	{
 		duoQuitRequestedAt = -1;
-		if (duoUiPacing && disp.isOpen()) {
+        const auto launchBoard=banana::detectBoard();
+        if (sm7750caps::board(launchBoard) || launchBoard=="duo" || launchBoard=="duolite-plus") {
+            std::lock_guard<std::mutex> l(worker.uiLock);
+            if(!pspTool) ui->setLibrary(lib.currentShelf(),game);
+            settingsView.popup("SM7750", "Game and app display/audio ownership is not yet admitted.");
+            logf("launch refused: SM7750 native transport not yet admitted");
+            dirty=true;drawn=false;return false;
+        }
+        if (duoUiPacing && disp.isOpen()) {
 			bool readyHandoff = disp.leaveHome(true);
 			if (readyHandoff && disp.flipPending()) waitFlips(disp,-1);
 			if (!readyHandoff || disp.flipPending()) {

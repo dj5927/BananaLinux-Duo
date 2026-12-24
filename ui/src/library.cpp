@@ -1,5 +1,6 @@
 #include "gbarun.h"
 #include "board.h"
+#include "sm7750-game-caps.h"
 #include "library.h"
 #include "lang.h"
 #include "shelf_order.h"
@@ -1084,7 +1085,8 @@ namespace banana
             // This is the integrated RG DS/Plus installer, not a Store
             // download. The shared shell stub can exist on Duo Lite even
             // though provision() only supports the RG DS family.
-            if (def.id=="storeapps" && !kids && banana::detectBoard()!="duolite") {
+            if (def.id=="storeapps" && !kids && banana::detectBoard()!="duolite" &&
+                !sm7750caps::board(banana::detectBoard())) {
                 Game peel;
                 peel.rel="Peel 3DS (BananaOS).sh";
                 peel.path="/usr/share/banana/apps/"+peel.rel;

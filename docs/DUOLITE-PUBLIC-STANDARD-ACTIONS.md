@@ -75,3 +75,5 @@ The Ozone subset is an explicit separate source graph change, not the original f
 ## Metadata-only runner witness
 
 Manual owner-clean-source-metadata is independent of the locked rootfs job. It stages only the exact public Git source, excludes workflow/OTA and rootfs lock files, clones pinned Buildroot, resolves the real Ubuntu graph with explicit apt cmake and checks the actual BR2_HOST_CMAKE_AT_LEAST requirement. The witness emits canonical package metadata and graph hash to the Actions log; it downloads no package archives, runs no legal-info or rootfs build, creates no lock and uploads no artifact. owner-clean-rootfs-only remains locked and now checks the same exact CMake prerequisite before graph validation. Metadata agreement is not a rights or build approval.
+
+Legal-info exit status alone is insufficient: Buildroot can report ERROR diagnostics for missing license hashes and continue. The locked rootfs gate refuses every ERROR: line in the report or log before comparing the exact reviewed WARNING set. Resolve source/license hashes rather than waive such errors.

@@ -258,6 +258,10 @@ def legal(work):
     # Buildroot reports genuine technical limits for local-source packages.
     # Only an exact explicitly reviewed warning set may survive; never
     # suppress or ignore unknown output, and still require human rights review.
+    # Buildroot can print ERROR: No hash found and still exit zero from legal-info.
+    # Never turn those into an approved warning digest or implicitly waive them.
+    errors=[x.strip() for v in (readme,log) for x in v.splitlines() if x.strip().startswith('ERROR:')]
+    need(not errors,'unresolved legal-info ERROR diagnostics: '+('; '.join(errors[:8])))
     warnings={k:sorted(x.strip() for x in v.splitlines() if x.strip().startswith('WARNING:'))
               for k,v in (('readme',readme),('log',log))}
     need(digest(canon(warnings))==meta['legal_warnings_sha256'],'new/unreviewed legal-info warnings')

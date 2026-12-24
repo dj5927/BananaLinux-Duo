@@ -92,3 +92,9 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Lite native canonical build has independently passed the exact fresh legal receipt and is compiling SPIRV-Tools after GLib/PCRE2. Current static RPATH diagnostic proposal is source-only and pending actual target evidence. No sealed root yet.
 - [Saturn exact compile 51656677870](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51656677870) remains in progress after exact legal success, no unchanged repeat.
 - Final verified full SD images **0/2**. Plus 26 exact owner-private files and actual image assembly/physical/OTA qualification remain pending; no unauthorized firmware or activation. Main remains `4670b3c6c729a251d2cd830be06f4368688f8282`.
+
+## 2026-12-25 05:33 KST — Saturn exact compile SUCCESS
+
+- [Exact Saturn compile 51656677870](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51656677870) completed SUCCESS at 05:30:53 KST on `4670b3c6c729a251d2cd830be06f4368688f8282`, bound to successful legal run 51655996708. Evidence-only JSON artifact 17797529814 (8,037-byte archive, SHA-256 `73f4eb37c2f1445fbe5ddc39fd3b2de6e641cb4b58266f4d72b771fe27adbeda`) independently verified against exact source tree and identical legal receipt.
+- Actual hosted AArch64 ELF 28,725,400 bytes, SHA-256 `b7801fcdc595128614cdaccfc16d8880a734b1ae1e5782e33aa8d032a67d1d2b`; target EGL/GLES dependency proof and actual renderer object/macro checks passed. No desktop GL/GLX/GLUT, Mali/Vulkan dependency, or RPATH/RUNPATH admitted. Hosted package explicitly compile-only: no runtime, deployment, OTA or published engine binary.
+- Combined with the previous Flycast compile witness and today's SM common compile success, this resolves the separate engine/compile lanes without claiming boot success. Unchanged Lite and Plus local system builds remain active. Verified complete SD images **0/2**.

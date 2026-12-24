@@ -1,6 +1,6 @@
 {
   "archive_format": "USTAR uncompressed, deterministic sorted text source entries",
-  "archive_sha256": "5e3dc4d2f7f0c4460bda37c87b7735eafe63e6039bdceba2e028af8f42118795",
+  "archive_sha256": "2ce7b81b06cdefa1b7eb1aa3f411fc1e2adfc80c55c70cd2da9cdc7f38675436",
   "commit": "074ff1614f2a685f2b5a95b0e788bff6297d5680",
   "compressed_archive_sha256": "40ec554ab98ad93f582c3ce2bf7591773cd216d5f1c4af6e68900385a2d2814a",
   "files": [
@@ -1776,6 +1776,13 @@
       "size": 2966
     },
     {
+      "blob": "234e641c32947a98a10940c5956c07c285723efb",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/win32/zlib1.rc",
+      "sha256": "8fc5f2b5abee40ad66e6d6cfc9f926c2f446e13a7c9ee7df8bf58a266d8cade5",
+      "size": 1138
+    },
+    {
       "blob": "5e1d68a004e9744cb35f9d5a2fe94fd4dbcb7f76",
       "mode": "100644",
       "path": "deps/zlib-1.2.11/zconf.h",
@@ -1809,6 +1816,13 @@
       "path": "deps/zlib-1.2.11/zlib.h",
       "sha256": "4ddc82b4af931ab55f44d977bde81bfbc4151b5dcdccc03142831a301b5ec3c8",
       "size": 96239
+    },
+    {
+      "blob": "40fa9db2bce3514fc4abe46eca4ea77931173e9e",
+      "mode": "100644",
+      "path": "deps/zlib-1.2.11/zlib.map",
+      "sha256": "7eb1070ba6bf12e6895e5da06b84a92af683827587afaa72bdd45e80b9d8e4e9",
+      "size": 1457
     },
     {
       "blob": "a5e642938c69851ea57d0a4e1dcd94ea1381edfa",

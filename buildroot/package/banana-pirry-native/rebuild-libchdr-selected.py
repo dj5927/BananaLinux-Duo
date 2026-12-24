@@ -5,7 +5,7 @@ import concurrent.futures,hashlib,io,json,os,tarfile,urllib.parse,urllib.request
 from pathlib import Path,PurePosixPath
 manifest=json.loads((Path(__file__).resolve().parent/'libchdr-selected-source-manifest.json').read_text())
 assert manifest['commit']=='074ff1614f2a685f2b5a95b0e788bff6297d5680' and manifest['repo']=='devmiyax/libchdr'
-assert len(manifest['files'])==273
+assert len(manifest['files'])==275
 root=Path(sys.argv[1]).resolve();root.mkdir(parents=True,exist_ok=True)
 out=root/'libchdr-selected-source.tar';tmp=root/'.libchdr-selected-source.tar.part'
 assert not out.exists() and not tmp.exists()
@@ -27,4 +27,4 @@ with tmp.open('xb') as f,tarfile.open(fileobj=f,mode='w',format=tarfile.USTAR_FO
  for x,b in sorted(rows,key=lambda r:r[0]['path']):
   i=tarfile.TarInfo('libchdr-'+manifest['commit']+'/'+x['path']);i.size=len(b);i.mtime=0;i.mode=0o755 if x['mode']=='100755' else 0o644;t.addfile(i,io.BytesIO(b))
 assert hashlib.file_digest(tmp.open('rb'),'sha256').hexdigest()==manifest['archive_sha256']
-os.replace(tmp,out);print('PASS exact deterministic 273 verified text-only libchdr source files')
+os.replace(tmp,out);print('PASS exact deterministic 275 verified text-only libchdr source files')

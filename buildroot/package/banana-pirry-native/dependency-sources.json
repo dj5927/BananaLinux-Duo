@@ -12,7 +12,7 @@
   "libchdr": {
     "filename": "libchdr-selected-source.tar",
     "prefix": "libchdr-074ff1614f2a685f2b5a95b0e788bff6297d5680",
-    "sha256": "5e3dc4d2f7f0c4460bda37c87b7735eafe63e6039bdceba2e028af8f42118795"
+    "sha256": "2ce7b81b06cdefa1b7eb1aa3f411fc1e2adfc80c55c70cd2da9cdc7f38675436"
   },
   "zlib": {
     "filename": "zlib-50893291621658f355bc5b4d450a8d06a563053d.tar.gz",

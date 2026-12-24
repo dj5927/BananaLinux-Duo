@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Observe exact public Qt package sources and notices. No compile/release permission."""
+import csv
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+BASE = '679b9ead7620bbf193620d1ebf56f53c1764d37a'
+QT_DIR = 'tools/duolite/qt6121-common-sdk'
+WORKFLOW = '.github/workflows/duolite-public-qt.yml'
+WORKFLOW_SHA = 'fd572be24bed035a2330a5117f0d94a78c7eb06e231153f60eca3dcb0874cf43'
+LOCK = QT_DIR + '/public-graph-lock.json'
+ROOTS = ('qt6base','qt6multimedia','qt6shadertools','host-qt6tools','weston','xkeyboard-config')
+g = runpy.run_path(str(HERE.parent/'public-build-gate.py'))
+need,canon,digest,git = (g[x] for x in ('need','canon','digest','git'))
+
+def receipt(work,name,obj):
+    (work/'receipt'/name).write_bytes(canon(obj)+b'\n')
+
+def identity(repo,commit):
+    need(re.fullmatch('[0-9a-f]{40}',commit) and git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong public checkout identity')
+    need(not git(repo,'status','--porcelain'),'dirty public checkout')
+    cf=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
+    need(cf.returncode==1,'unsafe local credential config')
+    rows=git(repo,'ls-tree','-rz','--full-tree',commit,'buildroot',QT_DIR,WORKFLOW,'tools/duolite/public-build-gate.py')
+    inventory=[]
+    for row in rows.split(b'\0'):
+        if not row:continue
+        mt,p=row.split(b'\t',1);mode,kind,oid=mt.decode().split();name=p.decode()
+        need(g['path_ok'](name) and kind=='blob' and mode in ('100644','100755','120000'),'invalid recipe source entry')
+        if name==LOCK:continue
+        inventory.append([name,mode,oid])
+    wf=g['safe_file'](repo,WORKFLOW)
+    need(g['file_digest'](wf)==WORKFLOW_SHA,'unexpected Qt workflow bytes')
+    need(inventory and g['safe_file'](repo,QT_DIR+'/prepare.py').is_file(),'empty Qt recipe inventory')
+    return {'repository':'dj5927/BananaLinux-Duo','commit':commit,'tree':git(repo,'show','-s','--format=%T',commit).decode().strip(),
+            'recipe_inventory_sha256':digest(canon(inventory)),'workflow_sha256':WORKFLOW_SHA,'buildroot_commit':BASE,
+            'scope':'Qt source metadata and reviewed legal observation only'}
+
+def metadata(repo,commit,work):
+    ident=identity(repo,commit)
+    br=(work/'qa/br').resolve(strict=True)
+    need(git(br,'rev-parse','HEAD').decode().strip()==BASE,'wrong Buildroot base')
+    observed=(work/'qa/DEPENDENCIES.txt').read_text().splitlines()
+    names=sorted(set(observed)|set(ROOTS))
+    need(observed==sorted(set(observed)) and 60<len(names)<180,'unexpected Qt package closure')
+    allinfo=json.loads((work/'show-info.json').read_text())
+    plan={};archives={};errors=[]
+    for name in names:
+        if name not in allinfo:
+            errors.append({'package':name,'reason':'missing show-info entry'});continue
+        try:
+            v=allinfo[name]
+            need(g['TOKEN'].fullmatch(name),'invalid package name')
+            entries=[]
+            for x in v.get('downloads',[]):
+                archive=x['source'];uris=x['uris'];sub=v.get('dl_dir')
+                need(isinstance(archive,str) and g['TOKEN'].fullmatch(archive) and archive not in ('.','..'),'bad archive key')
+                need(isinstance(sub,str) and g['TOKEN'].fullmatch(sub) and sub not in ('.','..'),'bad archive directory')
+                need(isinstance(uris,list) and uris,'missing download origins')
+                # The Qt package-only closure requires public upstream source;
+                # no repository asset, private/local URI, or binary donor.
+                for u in uris:g['origin'](u)
+                h=g['hash_declarations'](v,archive,br,repo)
+                key=sub+'/'+archive
+                need(key not in archives or archives[key]==h,'conflicting archive hash')
+                archives[key]=h;entries.append({'source':archive,'uris':uris,'sha256':h})
+            plan[name]={'version':v.get('version'),'licenses':v.get('licenses'),'license_files':v.get('license_files',[]),
+                        'redistributable':v.get('redistributable'),'dl_dir':v.get('dl_dir'),'dependencies':sorted(v.get('dependencies',[])),'downloads':entries}
+        except (OSError,KeyError,TypeError,ValueError) as e:
+            # Do not publish a rejected URI or local filesystem path.
+            msg=str(e)
+            safe=msg if re.fullmatch(r'missing/conflicting SHA256 for [A-Za-z0-9._+~=-]+',msg) else 'invalid origin, hash declaration or package metadata'
+            errors.append({'package':name,'reason':safe})
+    need(not any((work/'dl').iterdir()),'metadata must precede any archive download')
+    result={'identity':ident,'package_count':len(plan),'package_names':names,
+            'graph_sha256':digest(canon(plan)),'archives':archives,'archive_count':len(archives),
+            'errors':errors,'graph':plan,'compile_approved':False,'distribution_approved':False}
+    receipt(work,'metadata.json',result)
+    print('QT_PUBLIC_METADATA',len(plan),len(archives),result['graph_sha256'])
+    for error in errors:print('QT_METADATA_ERROR',canon(error).decode())
+    need(not errors and len(plan)==len(names) and archives,'Qt source graph incomplete; no source fetch')
+    return result
+
+def admitted(repo,commit,work):
+    result=json.loads(g['safe_file'](work,'receipt/metadata.json').read_text())
+    ident=identity(repo,commit)
+    need(result['identity']==ident and not result['errors'] and result['graph_sha256']==digest(canon(result['graph'])),'metadata receipt identity mismatch')
+    graph=result['graph'];archives={}
+    for v in graph.values():
+        for e in v['downloads']:
+            key=v['dl_dir']+'/'+e['source'];h=e['sha256']
+            need(key not in archives or archives[key]==h,'archive conflict')
+            archives[key]=h
+    need(archives==result['archives'] and len(graph)==result['package_count'],'metadata archive/graph mismatch')
+    expected={'schema':1,'scope':'source and legal witness only; no compile or redistribution',
+              'recipe_inventory_sha256':ident['recipe_inventory_sha256'],'workflow_sha256':ident['workflow_sha256'],
+              'buildroot_commit':BASE,'graph_sha256':result['graph_sha256'],'package_count':len(graph),'archives':archives}
+    # No default lock exists. A separately reviewed source-plan approval must
+    # commit precisely this object; every host-dependent graph change fails.
+    lock=json.loads(g['safe_file'](repo,LOCK).read_text())
+    need(lock==expected,'missing or stale reviewed Qt source graph lock')
+    return result
+
+def admit(repo,commit,work):
+    result=admitted(repo,commit,work)
+    need(not any((work/'dl').iterdir()),'source witness requires cold directory')
+    (work/'package-targets.txt').write_text('\n'.join(sorted(result['graph']))+'\n')
+    print('QT_SOURCE_PLAN_ONLY',result['graph_sha256'])
+
+def archives(repo,commit,work):
+    result=admitted(repo,commit,work)
+    hashes=[]
+    for name,h in sorted(result['archives'].items()):
+        p=g['safe_file'](work/'dl',name)
+        need(g['file_digest'](p)==h,'wrong downloaded source SHA '+name)
+        hashes.append({'key':name,'sha256':h,'bytes':p.stat().st_size})
+    receipt(work,'archives.json',{'graph_sha256':result['graph_sha256'],'archives':hashes,'compile_approved':False})
+    return result
+
+def legal(repo,commit,work,rc):
+    result=archives(repo,commit,work)
+    out=work/'qa/out/legal-info';reports={};notices=[]
+    log=g['safe_file'](work,'legal-info.log').read_text(errors='replace')
+    readme=g['safe_file'](out,'README').read_text(errors='replace') if (out/'README').exists() else ''
+    errors=[];warnings=[]
+    for text in (log,readme):
+        for line in text.splitlines():
+            s=line.strip()
+            if s.startswith(('ERROR:','WARNING:')):
+                # Keep only public package/notice diagnostic text and remove private paths.
+                s=s.replace(str(work),'<work>').replace(str(repo),'<source>')
+                (errors if s.startswith('ERROR:') else warnings).append(s)
+    for fname in ('manifest.csv','host-manifest.csv'):
+        p=out/fname
+        if not p.is_file() or p.is_symlink():continue
+        rows=list(csv.reader(p.open(newline='',encoding='utf-8')))
+        need(rows and rows[0][0].strip().upper()=='PACKAGE','invalid legal manifest')
+        reports[fname]={'sha256':g['file_digest'](p),'rows':rows}
+    for directory in ('licenses','host-licenses'):
+        for p in sorted((out/directory).rglob('*')):
+            need(not p.is_symlink(),'unsafe notice path')
+            if p.is_file():
+                name=p.relative_to(out).as_posix()
+                notices.append({'path':name,'sha256':g['file_digest'](g['safe_file'](out,name)),'bytes':p.stat().st_size})
+    receipt(work,'legal.json',{'graph_sha256':result['graph_sha256'],'exit_code':rc,'errors':errors,'warnings':warnings,
+            'manifests':reports,'notices':notices,'notice_sha256':digest(canon(notices)),
+            'compile_approved':False,'distribution_approved':False})
+    print('QT_LEGAL_NOTICE_WITNESS',len(notices),rc)
+    need(rc==0 and not errors and readme and len(reports)==2 and notices,'incomplete legal witness; no approvals')
+
+if __name__=='__main__':
+    try:
+        op,source,commit,work,*extra=sys.argv[1:]
+        source=Path(source).resolve(strict=True);work=Path(work).resolve(strict=True)
+        if op=='stage':receipt(work,'identity.json',identity(source,commit))
+        elif op=='metadata':metadata(source,commit,work)
+        elif op=='admit':admit(source,commit,work)
+        elif op=='archives':archives(source,commit,work)
+        elif op=='legal' and len(extra)==1:legal(source,commit,work,int(extra[0]))
+        else:raise ValueError('unknown witness command')
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:
+        sys.exit('Qt witness blocked: '+str(e))

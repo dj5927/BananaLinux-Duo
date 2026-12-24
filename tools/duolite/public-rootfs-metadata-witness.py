@@ -30,7 +30,10 @@ def stage(repo,commit,repo_name,work):
             need(hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==oid,'wrong metadata blob bytes')
             if name==g['LOCK']:continue
             if name in g['WORKFLOW_PATHS']:
-                need(mode=='100644','wrong workflow mode');workflows[name]=digest(b);continue
+                need(mode=='100644','wrong workflow mode')
+                h=digest(b)
+                need(name!=g['QT_WORKFLOW'] or h==g['QT_WORKFLOW_SHA'],'unreviewed Qt workflow hash')
+                workflows[name]=h;continue
             dest=src/name;dest.parent.mkdir(parents=True,exist_ok=True)
             need(not dest.exists() and not dest.is_symlink(),'duplicate metadata source')
             if mode=='120000':

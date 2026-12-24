@@ -26,6 +26,7 @@ def fragment(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--observe-closure-only", action="store_true", help="metadata observation only: report, never approve, closure drift")
     parser.add_argument("repo", type=Path)
     parser.add_argument("buildroot", type=Path)
     parser.add_argument("work", type=Path)
@@ -90,7 +91,9 @@ def main():
         raise SystemExit("Unrelated image, firmware, UI or emulator in Qt package dependency closure")
     actual = "\n".join(sorted(closure))+"\n"
     if actual != (HERE/"package-closure.txt").read_text():
-        raise SystemExit("Qt dependency closure drift: review source and notices before building")
+        if not args.observe_closure_only:
+            raise SystemExit("Qt dependency closure drift: review source and notices before building")
+        print("QT_CLOSURE_OBSERVATION_ONLY: host closure drift, not approved for compilation")
     (work/"DEPENDENCIES.txt").write_text(actual)
     for opt in selected:
         if opt.startswith("BR2_PACKAGE_QT6") and opt.endswith("=y"):

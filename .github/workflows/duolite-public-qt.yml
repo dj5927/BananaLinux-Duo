@@ -1,0 +1,95 @@
+name: Duo public Qt 6.12.1 source and legal witness
+on:
+  workflow_dispatch:
+    inputs:
+      intent:
+        description: Metadata only, or previously reviewed source and legal witness (no compilation)
+        required: true
+        type: choice
+        options: [metadata-only, legal-witness-only]
+permissions:
+  contents: read
+concurrency:
+  group: public-qt6121-witness
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'dj5927/BananaLinux-Duo' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'metadata-only' || inputs.intent == 'legal-witness-only')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Verify disposable hosted capacity
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && $(id -u) != 0 ]]
+          df -h "$RUNNER_TEMP"
+          free=$(df -Pk "$RUNNER_TEMP" | awk 'END{print $4}')
+          [[ "$free" =~ ^[0-9]+$ && "$free" -ge 41943040 ]]
+      - name: Install metadata and legal-info prerequisites
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=40 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=40 install -y build-essential bc bison flex file git wget curl unzip rsync cpio python3 ca-certificates libncurses-dev libssl-dev xz-utils bzip2 patch perl texinfo time gawk cmake
+      - name: Exact reviewed Qt metadata and legal witness; no package build
+        shell: bash
+        env:
+          QT_INTENT: ${{ inputs.intent }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/duolite-public-qt"
+          [[ ! -e "$work" && ! -L "$work" ]]
+          mkdir -m 700 "$work" "$work/home" "$work/tmp" "$work/dl" "$work/cache" "$work/receipt"
+          install -m 600 /dev/null "$work/wgetrc"
+          clean_env=(PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https WGETRC="$work/wgetrc"
+            XDG_CACHE_HOME="$work/cache" CCACHE_DISABLE=1)
+          clean() { env -i "${clean_env[@]}" "$@"; }
+          uid=$(id -u); gid=$(id -g)
+          offline() {
+            sudo -n /usr/bin/unshare --net /usr/bin/setpriv --reuid="$uid" --regid="$gid" \
+              --clear-groups --no-new-privs /usr/bin/env -i "${clean_env[@]}" "$@"
+          }
+          src="$GITHUB_WORKSPACE"; qt="$src/tools/duolite/qt6121-common-sdk"
+          clean python3 -B "$qt/public-witness.py" stage "$src" "$GITHUB_SHA" "$work"
+          clean git clone --quiet --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot.git "$work/buildroot"
+          [[ $(clean git -C "$work/buildroot" rev-parse HEAD) == 679b9ead7620bbf193620d1ebf56f53c1764d37a ]]
+          clean python3 -B "$qt/prepare.py" --observe-closure-only "$src" "$work/buildroot" "$work/qa"
+          br="$work/qa/br"; out="$work/qa/out"
+          args=(-C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$work/dl"
+            BR2_CCACHE_DIR="$work/cache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE=)
+          clean make -s "${args[@]}" show-info > "$work/show-info.json"
+          clean python3 -B "$qt/public-witness.py" metadata "$src" "$GITHUB_SHA" "$work"
+          [[ -z $(find "$work/dl" -mindepth 1 -print -quit) ]]
+          if [[ "$QT_INTENT" == metadata-only ]]; then
+            echo 'Public source graph observation only; no archives fetched or compile rights.'
+            exit 0
+          fi
+          # The first metadata witness must be reviewed and an exact public
+          # graph lock committed in a separate reviewed change before any fetch.
+          clean python3 -B "$qt/public-witness.py" admit "$src" "$GITHUB_SHA" "$work"
+          mapfile -t pkgs < "$work/package-targets.txt"
+          [[ ${#pkgs[@]} -gt 0 ]]
+          for p in "${pkgs[@]}"; do clean make "${args[@]}" "$p-source"; done
+          clean python3 -B "$qt/public-witness.py" archives "$src" "$GITHUB_SHA" "$work"
+          clean python3 -B "$qt/verify-qt-sources.py" "$br" "$work/dl" "$work/receipt/qt-source-licenses.json"
+          oldns=$(readlink /proc/self/ns/net)
+          offline /bin/bash -ec 'test "$(id -u)" = "$1" && test "$(readlink /proc/self/ns/net)" != "$2"' _ "$uid" "$oldns"
+          rc=0
+          offline make "${args[@]}" legal-info-prepare qt6base-all-legal-info qt6multimedia-all-legal-info qt6shadertools-all-legal-info host-qt6tools-all-legal-info weston-all-legal-info xkeyboard-config-all-legal-info > "$work/legal-info.log" 2>&1 || rc=$?
+          clean python3 -B "$qt/public-witness.py" legal "$src" "$GITHUB_SHA" "$work" "$rc"
+      - name: Preserve public metadata receipts only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qt6121-public-witness
+          path: ${{ runner.temp }}/duolite-public-qt/receipt/*.json
+          retention-days: 3
+          if-no-files-found: warn

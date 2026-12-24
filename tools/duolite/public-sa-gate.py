@@ -72,7 +72,8 @@ def stage(engine,intent,repo,commit,repo_name,work):
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
     g.need(c.returncode==1,'unsafe local credential config')
-    allowed={g.WORKFLOW,WORKFLOW};control={g.LOCK,*LOCKS.values(),*PLANS.values()}
+    allowed={g.WORKFLOW,WORKFLOW,g.QT_WORKFLOW};control={g.LOCK,*LOCKS.values(),*PLANS.values()}
+    g.need(allowed==g.WORKFLOW_PATHS,'unexpected public workflow admission map')
     if intent=='package-only':
         try:m=json.loads(g.git(repo,'show',commit+':'+LOCKS[engine]))
         except subprocess.CalledProcessError:raise ValueError('reviewed per-engine SA package lock missing')
@@ -125,6 +126,7 @@ def stage(engine,intent,repo,commit,repo_name,work):
                 target.chmod(int(mode,8)&0o777)
     finally:
         proc.stdin.close();proc.stdout.close();g.need(proc.wait()==0,'Git blob source read failed')
+    g.need(workflow_hashes.get(g.QT_WORKFLOW)==g.QT_WORKFLOW_SHA,'unexpected reviewed Qt workflow bytes')
     count=len(manifest);h=g.digest(g.canon(manifest))
     if intent in ('package-only','legal-witness-only'):
         g.need(count==m['source_entry_count'] and h==m['source_inventory_sha256'] and

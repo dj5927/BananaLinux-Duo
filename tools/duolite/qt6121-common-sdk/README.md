@@ -58,6 +58,21 @@ or device launch, no network request, no upstream translation copied here.
 A failure indicates SDK/API incompatibility requiring review, not permission to
 fall back to system Qt or to patch the legacy frontend blindly.
 
+## Public isolated hosted witness
+The separate manually dispatched public workflow records the actual Ubuntu
+runner capacity (at least 40 GiB free; no SDK removal) and exact Qt package
+metadata. The metadata-only intent downloads no package archives. The
+legal-witness-only intent is unavailable until the full observed source graph,
+declared archive SHA256 hashes, origins and recipe inventory are reviewed and an
+exact `public-graph-lock.json` is committed in a separate reviewed change.
+It cold-fetches only that graph, checks the actual archived bytes and Qt
+license files, runs Buildroot legal-info offline and records notice identities.
+Only public metadata JSON is uploaded, never archives, SDK binaries, firmware,
+or notice/source text files. Neither intent compiles packages or approves
+distribution. A later compile-only hosted lane requires separate review of
+actual notices, source and rights; do not use a metadata/notice witness as an
+SDK success or OTA permission. A local build remains independent.
+
 ## Rights, device qualification and release
 
 The source/notice receipt checks exact official selected archives and

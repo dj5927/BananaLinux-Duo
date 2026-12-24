@@ -7,7 +7,9 @@ from ipaddress import ip_address
 LOCK='tools/duolite/public-build-lock.json'
 WORKFLOW='.github/workflows/duolite-public-rootfs.yml'
 SA_WORKFLOW='.github/workflows/duolite-public-sa.yml'
-WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW))
+QT_WORKFLOW='.github/workflows/duolite-public-qt.yml'
+QT_WORKFLOW_SHA='fd572be24bed035a2330a5117f0d94a78c7eb06e231153f60eca3dcb0874cf43'
+WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW))
 KAIRO_PACKAGE='libretro-kairo98'
 KAIRO_ARCHIVE='kairo98-banana-native-1.6.3-1.tar.gz'
 KAIRO_DIRECTORY='system/kairo98'
@@ -53,6 +55,8 @@ def read_lock(meta,repo_name):
     need(isinstance(workflows,dict) and WORKFLOW in workflows and set(workflows)<=WORKFLOW_PATHS and
          all(isinstance(h,str) and DIGEST.fullmatch(h) for h in workflows.values()),
          'missing or unexpected exact public workflow hash map')
+    need(QT_WORKFLOW not in workflows or workflows[QT_WORKFLOW]==QT_WORKFLOW_SHA,
+         'unreviewed Qt workflow hash')
     for key in ('source_entry_count','package_count','download_count'):
         need(type(meta.get(key)) is int and meta[key]>0,'incomplete lock '+key)
     need(meta.get('rights_status')=='reviewed' and meta.get('rootfs_only') is True,

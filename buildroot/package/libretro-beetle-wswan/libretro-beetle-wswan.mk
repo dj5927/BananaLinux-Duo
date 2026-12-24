@@ -14,7 +14,8 @@ define LIBRETRO_BEETLE_WSWAN_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/lib/libretro/mednafen_wswan_libretro.so
 endef
 
-ifeq ($(BR2_BANANA_DUOLITE),y)
+# The same exact pinned COPYING accompanies both Duo family core builds.
+ifeq ($(BR2_BANANA_DUO_FAMILY),y)
 define LIBRETRO_BEETLE_WSWAN_DUOLITE_NOTICES
 	$(INSTALL) -D -m 0644 $(@D)/COPYING \
 		$(TARGET_DIR)/usr/share/licenses/duolite-portable/mednafen_wswan/COPYING

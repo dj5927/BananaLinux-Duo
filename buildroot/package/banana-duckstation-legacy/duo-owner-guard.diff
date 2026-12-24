@@ -1,0 +1,356 @@
+diff --git a/src/common/drm_display.cpp b/src/common/drm_display.cpp
+--- a/src/common/drm_display.cpp
++++ b/src/common/drm_display.cpp
+@@ -19,7 +19,7 @@
+ }
+ static int BananaDisplayFD()
+ {
+-  if (!HasBananaLease()) return -2;
++  if (!HasBananaLease()) return -1; // Duo candidate cannot open a DRM card.
+   const char* value = std::getenv("BANANA_DRM_LEASE_FD");
+   char* end = nullptr;
+   errno = 0;
+@@ -99,19 +99,13 @@
+ 
+ bool DRMDisplay::Initialize(u32 width, u32 height, float refresh_rate)
+ {
+-  if (HasBananaLease()) return TryOpeningCard(-1, 0, 0, 0.0f);
+-  if (m_card_id < 0)
+-  {
+-    for (int i = 0; i < MAX_CARDS_TO_TRY; i++)
+-    {
+-      if (TryOpeningCard(i, width, height, refresh_rate))
+-        return true;
+-    }
+-
+-    return false;
+-  }
+-
+-  return TryOpeningCard(m_card_id, width, height, refresh_rate);
++  if (!HasBananaLease() || !TryOpeningCard(-1, 0, 0, 0.0f))
++    return false;
++  // This package is intentionally inert. The native DSI-1 mode is portrait;
++  // our old RG DS EGL scanout is unrotated. No modeset or pageflip until a
++  // real upper-only 270-degree backend is implemented and qualified.
++  Log_ErrorPrint("Duo legacy DuckStation: portrait upper rotation not qualified; refusing scanout");
++  return false;
+ }
+ 
+ void DRMDisplay::RestoreBuffer()
+@@ -134,8 +128,6 @@
+   m_mode = nullptr;
+   m_crtc_id = 0;
+   m_card_fd = BananaDisplayFD();
+-  if (m_card_fd == -2)
+-    m_card_fd = open(TinyString::FromFormat("/dev/dri/card%d", card), O_RDWR | O_CLOEXEC);
+   if (m_card_fd < 0)
+   {
+     Log_ErrorPrintf("open(/dev/dri/card%d) failed: %d (%s)", card, errno, strerror(errno));
+@@ -149,14 +141,18 @@
+     return false;
+   }
+ 
++  if (resources->count_connectors != 1 || resources->count_crtcs != 1)
++  {
++    drmModeFreeResources(resources);
++    return false;
++  }
+   Assert(!m_connector);
+ 
+   for (int i = 0; i < resources->count_connectors; i++)
+   {
+     drmModeConnector* next_connector = drmModeGetConnector(m_card_fd, resources->connectors[i]);
+     if (next_connector && next_connector->connection == DRM_MODE_CONNECTED && next_connector->count_modes > 0 &&
+-        (HasBananaLease() || !std::getenv("BANANA_DUCK_READY_FILE") ||
+-         (next_connector->connector_type == DRM_MODE_CONNECTOR_DSI && next_connector->connector_type_id == 2)))
++        next_connector->connector_type == DRM_MODE_CONNECTOR_DSI && next_connector->connector_type_id == 1)
+     {
+       m_connector = next_connector;
+       break;
+@@ -204,7 +200,7 @@
+     }
+   }
+ 
+-  if (!m_mode)
++  if (!m_mode || m_mode->hdisplay != 1080 || m_mode->vdisplay != 1920)
+   {
+     Log_ErrorPrintf("No mode found");
+     drmModeFreeResources(resources);
+@@ -330,20 +326,6 @@
+ bool DRMDisplay::GetCurrentMode(u32* width, u32* height, float* refresh_rate, int card, int connector)
+ {
+   int card_fd = BananaDisplayFD();
+-  if (HasBananaLease() && card_fd < 0) return false;
+-  if (!HasBananaLease() && card < 0)
+-  {
+-    for (int try_card = 0; try_card < MAX_CARDS_TO_TRY; try_card++)
+-    {
+-      card_fd = open(TinyString::FromFormat("/dev/dri/card%d", try_card), O_RDWR);
+-      if (card_fd >= 0)
+-        break;
+-    }
+-  }
+-  else if (!HasBananaLease())
+-  {
+-    card_fd = open(TinyString::FromFormat("/dev/dri/card%d", card), O_RDWR);
+-  }
+ 
+   if (card_fd < 0)
+   {
+@@ -361,6 +343,7 @@
+   }
+ 
+   ScopedGuard resources_guard([resources]() { drmModeFreeResources(resources); });
++  if (resources->count_connectors != 1 || resources->count_crtcs != 1) return false;
+   drmModeConnector* connector_ptr = nullptr;
+   if (connector < 0)
+   {
+@@ -368,8 +351,7 @@
+     {
+       connector_ptr = drmModeGetConnector(card_fd, resources->connectors[i]);
+       if (connector_ptr && connector_ptr->connection == DRM_MODE_CONNECTED &&
+-          (HasBananaLease() || !std::getenv("BANANA_DUCK_READY_FILE") ||
+-           (connector_ptr->connector_type == DRM_MODE_CONNECTOR_DSI && connector_ptr->connector_type_id == 2)))
++          connector_ptr->connector_type == DRM_MODE_CONNECTOR_DSI && connector_ptr->connector_type_id == 1)
+         break;
+       drmModeFreeConnector(connector_ptr);
+       connector_ptr = nullptr;
+@@ -384,7 +366,8 @@
+     if (connector_ptr)
+       drmModeFreeConnector(connector_ptr);
+   });
+-  if (!connector_ptr || connector_ptr->connection != DRM_MODE_CONNECTED)
++  if (!connector_ptr || connector_ptr->connection != DRM_MODE_CONNECTED ||
++      connector_ptr->connector_type != DRM_MODE_CONNECTOR_DSI || connector_ptr->connector_type_id != 1)
+   {
+     Log_ErrorPrintf("No connector found");
+     return false;
+@@ -406,7 +389,7 @@
+     return false;
+   }
+ 
+-  if (!crtc->mode_valid)
++  if (!crtc->mode_valid || crtc->mode.hdisplay != 1080 || crtc->mode.vdisplay != 1920)
+   {
+     Log_ErrorPrint("CRTC mode not valid");
+     return false;
+diff --git a/src/duckstation-nogui/nogui_host.cpp b/src/duckstation-nogui/nogui_host.cpp
+--- a/src/duckstation-nogui/nogui_host.cpp
++++ b/src/duckstation-nogui/nogui_host.cpp
+@@ -887,6 +887,8 @@
+   if (!path || access(path, F_OK) != 0) return false;
+   return !consume || unlink(path) == 0;
+ }
++#include "banana_quick.h"
++#include "core/banana_duo_storage_guard.h"
+ static void BananaControls()
+ {
+   static auto last = std::chrono::steady_clock::time_point{};
+@@ -901,16 +903,25 @@
+     s_banana_paused = false;
+     if (System::IsPaused() && !FullscreenUI::HasActiveWindow()) System::PauseSystem(false);
+   }
+-  if (BananaMarker("BANANA_SA_MENU_FILE", true))
+-  {
+-    if (s_banana_paused)
+-    {
+-      s_banana_paused = false;
+-      if (System::IsPaused()) System::PauseSystem(false);
++  // Only the lower Banana owner renders the menu in the Duo candidate.
++  // It owns the separate pause marker; never show a top native fallback.
++  BananaMarker("BANANA_SA_MENU_FILE", true);
++  if (BananaMarker("BANANA_DUCK_RESET_FILE", true)) System::ResetSystem();
++  banana_quick::Request req;
++  if (banana_quick::read(req)) {
++    if ((!System::IsRunning() && !System::IsPaused()) || FullscreenUI::HasActiveWindow())
++      banana_quick::reply(req,"blocked");
++    else if (req.op=="fast") {
++      System::SetFastForwardEnabled(!System::IsFastForwardEnabled());
++      banana_quick::reply(req,System::IsFastForwardEnabled()?"fast_on":"fast_off");
++    } else if (System::GetGameSerial().empty()) banana_quick::reply(req,"blocked");
++    else {
++      auto file=System::GetGameSaveStateFileName(System::GetGameSerial(),req.slot);
++      if(req.op=="save") banana_quick::reply(req,System::SaveState(file.c_str(),true)?"ok":"failed");
++      else if(!System::GetSaveStateInfo(System::GetGameSerial().c_str(),req.slot)) banana_quick::reply(req,"empty");
++      else banana_quick::reply(req,System::LoadState(file.c_str())?"ok":"failed");
+     }
+-    FullscreenUI::OpenPauseMenu();
+-  }
+-  if (BananaMarker("BANANA_DUCK_RESET_FILE", true)) System::ResetSystem();
++  }
+   if (want && !s_banana_paused && System::IsRunning() && !FullscreenUI::HasActiveWindow())
+   {
+     s_banana_paused = true;
+@@ -1375,7 +1386,7 @@
+ 
+   s_base_settings_interface.reset();
+   g_nogui_window.reset();
+-  return s_banana_failure ? EXIT_FAILURE : EXIT_SUCCESS;
++  return (s_banana_failure || banana_duo_storage_guard::failed.load()) ? EXIT_FAILURE : EXIT_SUCCESS;
+ }
+ 
+ #ifdef _WIN32
+diff --git a/src/duckstation-nogui/banana_quick.h b/src/duckstation-nogui/banana_quick.h
+new file mode 100644
+--- /dev/null
++++ b/src/duckstation-nogui/banana_quick.h
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Per-launch, single-flight command bridge. No game/GPU state is shared with UI.
++#pragma once
++#include <cstdlib>
++#include <cstdio>
++#include <fstream>
++#include <string>
++#include <cstdint>
++
++namespace banana_quick {
++struct Request { uint64_t id=0; std::string op; int slot=0; };
++inline bool read(Request& r) {
++    const char* path=std::getenv("BANANA_QUICK_REQUEST");
++    if(!path) return false;
++    std::ifstream f(path);
++    if(!f) return false;
++    const bool valid=bool(f>>r.id>>r.op>>r.slot);
++    f.close();
++    if(std::remove(path)!=0) return false;
++    return valid && r.id && r.slot>=1 && r.slot<=5 &&
++           (r.op=="save" || r.op=="load" || r.op=="fast");
++}
++inline void reply(const Request& r,const char* result) {
++    const char* path=std::getenv("BANANA_QUICK_RESULT");
++    if(!path) return;
++    std::string tmp=std::string(path)+".tmp";
++    { std::ofstream f(tmp,std::ios::trunc); f<<r.id<<" "<<result<<"\n"; if(!f) return; }
++    std::rename(tmp.c_str(),path);
++}
++}
+diff --git a/src/core/system.cpp b/src/core/system.cpp
+--- a/src/core/system.cpp
++++ b/src/core/system.cpp
+@@ -48,6 +48,8 @@
+ #include "util/state_wrapper.h"
+ #include "xxhash.h"
+ #include <cctype>
++#include <cstdlib>
++#include <algorithm>
+ #include <cinttypes>
+ #include <cmath>
+ #include <cstdio>
+@@ -2466,6 +2468,9 @@
+   s_target_speed = s_turbo_enabled ?
+                      g_settings.turbo_speed :
+                      (s_fast_forward_enabled ? g_settings.fast_forward_speed : g_settings.emulation_speed);
++  // Banana standalone fast/turbo is always at most 200%, including native/per-game overrides.
++  if (std::getenv("BANANA_DUCK_RENDERER") && (s_fast_forward_enabled || s_turbo_enabled))
++    s_target_speed = (s_target_speed > 0.0f && s_target_speed <= 2.0f) ? s_target_speed : 2.0f;
+   s_throttler_enabled = (s_target_speed != 0.0f);
+   s_display_all_frames = !s_throttler_enabled || g_settings.display_all_frames;
+ 
+@@ -2524,7 +2529,15 @@
+ {
+   const bool video_sync_enabled = ShouldUseVSync();
+   const bool syncing_to_host_vsync = (s_syncing_to_host && video_sync_enabled && s_display_all_frames);
+-  const float max_display_fps = (s_throttler_enabled || s_syncing_to_host) ? 0.0f : g_settings.display_max_fps;
++  float max_display_fps = (s_throttler_enabled || s_syncing_to_host) ? 0.0f : g_settings.display_max_fps;
++  if (std::getenv("BANANA_DUCK_RENDERER") && (s_fast_forward_enabled || s_turbo_enabled) &&
++      (s_target_speed==0.0f || s_target_speed>1.05f) &&
++      g_host_display->GetRenderAPI()!=RenderAPI::Vulkan)
++  {
++    float refresh=60.0f;
++    if (!g_host_display->GetHostRefreshRate(&refresh) || refresh<30.0f || refresh>240.0f) refresh=60.0f;
++    max_display_fps=max_display_fps>0.0f?std::min(max_display_fps,refresh):refresh;
++  }
+   Log_VerbosePrintf("Using vsync: %s%s", video_sync_enabled ? "YES" : "NO",
+                     syncing_to_host_vsync ? " (for throttling)" : "");
+   Log_VerbosePrintf("Max display fps: %f (%s)", max_display_fps,
+diff --git a/src/core/banana_duo_storage_guard.h b/src/core/banana_duo_storage_guard.h
+new file mode 100644
+--- /dev/null
++++ b/src/core/banana_duo_storage_guard.h
+@@ -0,0 +1,6 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <atomic>
++namespace banana_duo_storage_guard {
++inline std::atomic<bool> failed{false};
++}
+diff --git a/src/core/memory_card.cpp b/src/core/memory_card.cpp
+--- a/src/core/memory_card.cpp
++++ b/src/core/memory_card.cpp
+@@ -2,6 +2,9 @@
+ // SPDX-License-Identifier: (GPL-3.0 OR CC-BY-NC-ND-4.0)
+ 
+ #include "memory_card.h"
++#include "banana_duo_storage_guard.h"
++#include <cerrno>
++#include <sys/stat.h>
+ #include "IconsFontAwesome5.h"
+ #include "common/byte_stream.h"
+ #include "common/file_system.h"
+@@ -275,12 +278,20 @@
+ {
+   std::unique_ptr<MemoryCard> mc = std::make_unique<MemoryCard>();
+   mc->m_filename = filename;
+-  if (!mc->LoadFromFile())
+-  {
+-    Log_InfoPrintf("Memory card at '%s' could not be read, formatting.", mc->m_filename.c_str());
+-    Host::AddFormattedOSDMessage(5.0f, TRANSLATE("OSDMessage", "Memory card at '%s' could not be read, formatting."),
+-                                 mc->m_filename.c_str());
++  if (!mc->LoadFromFile() || !MemoryCardImage::IsValid(mc->m_data))
++  {
++    // A new, genuinely absent private working card may be formatted. A
++    // damaged, unreadable, symlinked or otherwise existing card cannot.
++    struct stat st{};
++    const bool absent = (lstat(mc->m_filename.c_str(), &st) != 0 && errno == ENOENT);
+     mc->Format();
++    if (!absent)
++    {
++      Log_ErrorPrint("Duo legacy: unreadable or invalid working memory card; writes disabled");
++      banana_duo_storage_guard::failed.store(true);
++      mc->m_filename.clear();
++      mc->m_changed = false;
++    }
+   }
+ 
+   return mc;
+@@ -319,6 +330,8 @@
+ 
+   if (!MemoryCardImage::SaveToFile(m_data, m_filename.c_str()))
+   {
++    banana_duo_storage_guard::failed.store(true);
++    m_filename.clear(); // no later overwrite after a failure
+     if (display_osd_message)
+     {
+       Host::AddIconOSDMessage(
+diff --git a/src/scmversion/gen_scmversion.sh b/src/scmversion/gen_scmversion.sh
+--- a/src/scmversion/gen_scmversion.sh
++++ b/src/scmversion/gen_scmversion.sh
+@@ -10,10 +10,11 @@
+ fi
+ 
+ 
+-HASH=$(git rev-parse HEAD)
+-BRANCH=$(git rev-parse --abbrev-ref HEAD | tr -d '\r\n')
+-TAG=$(git describe --tags --dirty --exclude latest --exclude preview --exclude legacy --exclude previous-latest | tr -d '\r\n')
+-DATE=$(git log -1 --date=iso8601-strict --format=%cd)
++# Pinned upstream source revision, not the surrounding firmware repository.
++HASH=bfa792ddbff11c102521124f235ccb310cac6e6a
++BRANCH=banana-legacy-package-only
++TAG=bfa792d-legacy
++DATE=2023-08-20T10:49:00+00:00
+ 
+ cd $CURDIR
+ 
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -197,7 +197,4 @@
+   target_link_libraries(core PRIVATE discord-rpc)
+ endif()
+ 
+-# Copy the provided data directory to the output directory.
+-add_custom_command(TARGET core POST_BUILD
+-  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/data" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+-)
++# Package-only qualification: do not copy bundled runtime assets.

@@ -1,0 +1,14 @@
+config BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY
+	bool "DuckStation legacy (compile qualification only)"
+	depends on BR2_BANANA_DUOLITE && BR2_aarch64
+	depends on BR2_INSTALL_LIBSTDCPP && !BR2_STATIC_LIBS
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_PACKAGE_HAS_LIBEGL && BR2_PACKAGE_HAS_LIBGLES
+	depends on BR2_PACKAGE_HAS_LIBGBM
+	default n
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_LIBDRM
+	help
+	  Exact GPLv3 legacy source. Explicit engineering option only; never selected by defconfig.
+	  No runtime, display, ROM, OTA or image admission.

@@ -14,6 +14,7 @@ B={
  'kyuhachi':('banana-kyuhachi',{'BR2_PACKAGE_BANANA_KYUHACHI':'y'}),
  'gbads':('banana-gbads',{'BR2_PACKAGE_BANANA_GBADS':'y'}),
  'ppsspp-sa':('banana-ppsspp-sa202',{'BR2_PACKAGE_BANANA_PPSSPP_SA202':'y'}),
+ 'duckstation-legacy':('banana-duckstation-legacy',{'BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY':'y'}),
 }
 LOCKS={k:'tools/duolite/public-sa-locks/'+k+'.json' for k in B}
 PLANS={k:'tools/duolite/public-sa-source-plans/'+k+'.json' for k in B}
@@ -22,6 +23,7 @@ PKGS={
  'bananads':['bananads'],'easyrpg':['duo-easyrpg-player','duo-easyrpg-liblcf'],
  'kyuhachi':['banana-kyuhachi'],'gbads':['banana-gbads','banana-gbads-mgba'],
  'ppsspp-sa':['banana-ppsspp-sa202','banana-sdl3','banana-sdl3-ttf'],
+ 'duckstation-legacy':['banana-duckstation-legacy'],
 }
 # Archive bytes independently witnessed previously from exact public source.
 # Map package to exact download file -> (SHA256, normalized public URI).
@@ -36,12 +38,14 @@ PINS={
  'banana-gbads':{'banana-gbads-2b7130a3b9499c699ca67a2714766ed409339a89.tar.gz':('bee16a6c3dc394b8a3bdc0e1e35267dcf934fb9331d45f4bcdb975dbff791262','https://github.com/kyannon/gba-ds/archive/2b7130a3b9499c699ca67a2714766ed409339a89')},
  'banana-gbads-mgba':{'banana-gbads-mgba-143adf5aa2a60c6036810b0cd72445e13d74b0e6.tar.gz':('32d73531d0fe743cfb27c0e11fb4869d495f6fd6a0162353fb73e29c26af64a7','https://github.com/mgba-emu/mgba/archive/143adf5aa2a60c6036810b0cd72445e13d74b0e6')},
  'banana-ppsspp-sa202':{'libretro-ppsspp202-facf1f401c5fe1cf56c66463352c80ec1f2f7419-git4.tar.gz':('0f260850714f46721c0fa12322622b56698c774e1db7ec0dc4a5ecbbe307e5a7','https://github.com/hrydgard/ppsspp.git')},
+ 'banana-duckstation-legacy':{'banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a.tar.gz':('c11858203f30038f616e6a5927686d9e00c8bbd369523609cabc89f57a8d7434','https://github.com/stenzek/duckstation/archive/bfa792ddbff11c102521124f235ccb310cac6e6a')},
  'banana-sdl3':{'SDL3-3.4.10.tar.gz':('12b34280415ec8418c864408b93d008a20a6530687ee613d60bfbd20411f2785','https://www.libsdl.org/release')},
  'banana-sdl3-ttf':{'SDL3_ttf-3.2.2.tar.gz':('63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d','https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2')},
 }
 PROVIDERS={
  'bananads':{'libdrm.so.2','libasound.so.2'},'easyrpg':{'libSDL2-2.0.so.0'},
  'kyuhachi':{'libSDL2-2.0.so.0'},'gbads':{'libSDL2-2.0.so.0'},
+ 'duckstation-legacy':{'libSDL2-2.0.so.0'},
  'ppsspp-sa':{'libSDL3.so.0','libavcodec.so.60','libavformat.so.60','libavutil.so.58','libswscale.so.7'},
 }
 FORBIDDEN_CONFIG={'BR2_PACKAGE_LIBRETRO_PPSSPP202','BR2_PACKAGE_FFMPEG_GPL','BR2_PACKAGE_FFMPEG_NONFREE',
@@ -361,13 +365,19 @@ def elf(engine,work):
     prefix={
       'bananads':'bananads-b735f96b3acf8bfaba12004c7a7d53a3e95d5355','easyrpg':'duo-easyrpg-player-409a0bff37f0049f93286ee2019d851301eb7506',
       'kyuhachi':'banana-kyuhachi-0.8.1-banana-0.7.53','gbads':'banana-gbads-2b7130a3b9499c699ca67a2714766ed409339a89',
-      'ppsspp-sa':'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419'}[engine]
+      'ppsspp-sa':'banana-ppsspp-sa202-facf1f401c5fe1cf56c66463352c80ec1f2f7419',
+      'duckstation-legacy':'banana-duckstation-legacy-bfa792ddbff11c102521124f235ccb310cac6e6a'}[engine]
     names={'bananads':['bananads','bananads-tests'],'easyrpg':['easyrpg-player'],'kyuhachi':['kyuhachi-x'],
-           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL']}[engine]
+           'gbads':['gba-ds'],'ppsspp-sa':['PPSSPPSDL'],'duckstation-legacy':['duckstation-nogui']}[engine]
     if engine=='ppsspp-sa':
         cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
         for k,v in {'LIBRETRO':'OFF','VULKAN':'OFF','USING_GLES2':'ON','USE_SYSTEM_FFMPEG':'ON'}.items():
             g.need(re.search(r'^'+k+r':[^=]*='+v+r'$',cache,re.M),'standalone CMake flag mismatch '+k)
+    if engine=='duckstation-legacy':
+        cache=g.safe_file(build,prefix+'/buildroot-build/CMakeCache.txt').read_text()
+        expected={'BUILD_QT_FRONTEND':'OFF','BUILD_NOGUI_FRONTEND':'ON','ENABLE_CUBEB':'OFF','ENABLE_DISCORD_PRESENCE':'OFF','ENABLE_CHEEVOS':'OFF','ENABLE_OPENGL':'ON','ENABLE_VULKAN':'OFF','USE_X11':'OFF','USE_WAYLAND':'OFF','USE_EGL':'ON','USE_DRMKMS':'ON','USE_FBDEV':'OFF','USE_EVDEV':'OFF','USE_DBUS':'OFF','USE_SDL2':'ON'}
+        for k,v in expected.items():
+            g.need(re.search(r'^'+k+r':[^=]*='+v+r'$',cache,re.M),'legacy standalone CMake flag mismatch '+k)
     for i,name in enumerate(names):
         candidates=[]
         for p in (build/prefix).rglob(name):
@@ -386,7 +396,7 @@ def elf(engine,work):
     forbidden=['usr/bin/bananads','usr/lib/superdrastic','usr/share/drastic','etc/banana/update-enabled',
                'usr/share/banana/duolite/bananads-native-pilot','usr/share/banana/duolite/easyrpg-pilot',
                'usr/lib/banana/duolite-easyrpg/easyrpg/easyrpg-player','usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/trial-ready',
-               'usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x','usr/lib/libretro/ppsspp_libretro.so']
+               'usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x','usr/lib/libretro/ppsspp_libretro.so','usr/bin/duckstation-nogui','usr/bin/duckstation-qt','usr/lib/libretro/duckstation_libretro.so']
     g.need(not any(os.path.lexists(target/p) for p in forbidden),'unexpected SA install/runtime marker')
     for p in ('lib/firmware','usr/lib/firmware'):
         d=target/p;g.need(not d.is_symlink() and (not d.exists() or not any(d.rglob('*'))),'firmware created')

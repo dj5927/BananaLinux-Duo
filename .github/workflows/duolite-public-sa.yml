@@ -6,7 +6,7 @@ on:
         description: Exact source-only standalone package to compile
         required: true
         type: choice
-        options: [bananads, easyrpg, kyuhachi, gbads, ppsspp-sa]
+        options: [bananads, easyrpg, kyuhachi, gbads, ppsspp-sa, duckstation-legacy]
       intent:
         description: No firmware, game or installation
         required: true

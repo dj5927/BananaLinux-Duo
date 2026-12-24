@@ -1,0 +1,152 @@
+--- a/platforms/duolite/duo-layout.h
++++ b/platforms/duolite/duo-layout.h
+@@ -2,6 +2,7 @@
+ #pragma once
+ #include <stdint.h>
+ #include <stddef.h>
++#include <string.h>
+ 
+ struct duo_rect { int x,y,w,h; };
+ static inline struct duo_rect duo_fit(int w,int h,int sw,int sh,int fill,int edge) {
+@@ -26,9 +27,43 @@
+     // once per column, keeping divisions out of the full-resolution copy.
+     ptrdiff_t offset[1920];
+     if(r.w<=0 || r.h<=0 || r.w>1920 || r.x<0 || r.x+r.w>cols)return;
++    // Native lower-screen XRGB menu: exact row copy, preserving pitch.
++    if (!rotate && !rgba && stride>0 && r.x==0 && r.y==0 &&
++        r.w==cols && r.h==rows && from.w==r.w && from.h==r.h &&
++        from.x>=0 && from.y>=0 && stride>=from.x+from.w && pitch>=cols) {
++        for (int y=0;y<rows;y++)
++            memcpy(dest+(size_t)y*pitch,src+(ptrdiff_t)(from.y+y)*stride+from.x,
++                   (size_t)cols*sizeof(*dest));
++        return;
++    }
+     for(int x=0;x<r.w;x++) {
+         int index=(2*x+1)*(rotate?from.h:from.w)/(2*r.w);
+         offset[x]=rotate?(ptrdiff_t)(from.y+index)*stride:from.x+index;
++    }
++    // Tile the portrait XRGB menu's transposed source loads, retaining
++    // its exact nearest-neighbour indices. All other cases stay original.
++    if (rotate && !rgba && stride>0 && r.y>=0 && r.y+r.h<=rows && pitch>=cols) {
++        for (int y=0;y<rows;y++) {
++            uint32_t *row=dest+(size_t)y*pitch;
++            if (y<r.y || y>=r.y+r.h) {
++                for (int x=0;x<cols;x++) row[x]=background;
++            } else {
++                for (int x=0;x<r.x;x++) row[x]=background;
++                for (int x=r.x+r.w;x<cols;x++) row[x]=background;
++            }
++        }
++        enum { TILE=16 };
++        for (int yy=r.y;yy<r.y+r.h;yy+=TILE)
++            for (int xx=0;xx<r.w;xx+=TILE)
++                for (int y=yy;y<yy+TILE && y<r.y+r.h;y++) {
++                    uint32_t *row=dest+(size_t)y*pitch+r.x;
++                    int pos=r.h-1-y+r.y;
++                    int index=(2*pos+1)*from.w/(2*r.h);
++                    const uint32_t *line=src+from.x+index;
++                    for (int x=xx;x<xx+TILE && x<r.w;x++)
++                        row[x]=line[offset[x]];
++                }
++        return;
+     }
+     for(int y=0;y<rows;y++) {
+         uint32_t* row=dest+(size_t)y*pitch;
+--- a/test-device/front/peel.c
++++ b/test-device/front/peel.c
+@@ -1532,6 +1532,7 @@
+         pm_pick(l,"Vulkan did not start, using OpenGL","Vulkan을 켜지 못해 OpenGL로 실행","Vulkan 未能启动，使用 OpenGL","Vulkan 未能啟動，使用 OpenGL"));
+ }
+ static void menu_run(void) {
++    const double t_entry = now();
+     pm_light = !strcmp(envs("PEEL_THEME","dark"),"light");
+     int report = state_status, report_row = state_action;
+     state_status = state_action = 0;
+@@ -1542,27 +1543,35 @@
+     struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_sec += 1;
+     pthread_mutex_lock(&mx);
+     while (b_ready >= 0 || pending > 0) if (pthread_cond_timedwait(&cv, &mx, &ts)) break;
++    const int drain_pending = pending;
+     int src = b_front; b_ready = -1;
+     meter_break(&meter);
+     int trial=trial_available && !meter.invalid ? meter.phase+1 : 0;
+     pthread_mutex_unlock(&mx);
+-    if (pending > 0 || src < 0) { say("메뉴를 못 엶"); return; }
++    const double t_drain = now();
++    if (drain_pending > 0 || src < 0) { say("menu-open refused drain_ms=%.1f pending=%d", (t_drain-t_entry)*1000, drain_pending); return; }
+     // The PeeledOS-style menu at panel resolution; the old 16-pixel menu if the fonts, the buffer or the plane setup fail
+     // (or PEEL_MENU_STYLE=classic). Fonts and buffers exist only while the menu is open.
+     int hires = strcmp(envs("PEEL_MENU_STYLE", "os"), "classic") && PW > 0 && PH > 0 && !pm_fonts_open(envs("PEEL_MENU_FONTS", "/usr/share/banana"));
++    const double t_fonts = now();
+     uint32_t *back = NULL, *backdrop = NULL;
+     if (hires) {
+         back = malloc((size_t)PW * 2 * PH * 4); backdrop = malloc((size_t)PW * 2 * PH * 4);
+         if (!back || !backdrop || m_make_wh(PW, 2 * PH)) { say("menu: no panel-size buffer, classic menu"); m_free(); pm_fonts_close(); free(back); free(backdrop); back = backdrop = NULL; hires = 0; }
+     }
+     if (!hires && m_make()) { say("메뉴를 못 엶"); m_free(); return; }
++    const double t_alloc = now();
+     audio_pause(1);
++    const double t_audio = now();
+     // 배경: 지금 화면에 있는 게임 그림을 어둡게
+     unsigned char *bg = malloc((size_t)FW * FH * 4);
+     if (bg) read_frame(src, bg);
++    const double t_read = now();
+     int sel = 0, vol = volume(0), bri = bright(0), redraw = 1, shown_once = 0, done = 0;
+     int armed = -1;
++    const double t_controls = now();
+     refresh_slots();
++    const double t_slots = now();
+     have_picture=0;
+     if (report) sel = report_row;
+     uint16_t prev = pad_raw(); int ptouch = t_down;
+@@ -1570,7 +1579,6 @@
+     int tx, ty, tw, th, bx, by, bw, bh; screen_rect(0, &tx, &ty, &tw, &th); screen_rect(1, &bx, &by, &bw, &bh);
+     uint32_t *thumb = NULL; enum { THW = 244, THH = 147 };
+     struct pm_view pv; memset(&pv, 0, sizeof pv);
+-    double t_open = now();
+     if (hires) {
+         thumb = malloc((size_t)THW * THH * 4);
+         if (thumb && bg) pm_thumb_make(thumb, THW, THH, bg, FW, FH, tx, ty, tw, th);
+@@ -1649,6 +1657,7 @@
+     pthread_mutex_lock(&mx); int cut = top_cut(fit_shown); pthread_mutex_unlock(&mx);   // fit cannot change on screen while the menu is up
+     int hm = cut + 4 * k > 20 * k ? cut + 4 * k : 20 * k;    // side margin of the help box
+     menu_req = 0; pad_hit = 0; t_tap = 0;
++    const double t_ready = now();
+     say("메뉴 열림");
+     while (!done && !quit_req) {
+         if(tools.page==2 && !lobby.field && now()>=tools.next) {
+@@ -1808,7 +1817,9 @@
+             int64_t stamp=(int64_t)(now()*1000);
+             peel_aim(&motion,56+DISPLAY_TAB_WIDTH*card_tab_id(pv.page),card_row_y(pv.page,pv.n,sel)+(card_row_h(pv.page,pv.n,sel)-23)/2,stamp,card_animations_enabled());
+             animating=(mapping||tools.page||advice_open||vulkan.open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
++            const double t_copy = now();
+             platform_menu_pixels(1);
++            const double t_copied = now();
+             if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
+             if (!shown_once) {
+                 if (commit_menu_hires(m_fb)) {                   // the planes refused: classic menu from here on
+@@ -1817,7 +1828,14 @@
+                     if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
+                     redraw = 1; continue;
+                 }
+-                shown_once = 1; say("menu drawn at %dx%d in %.0f ms", PW, PH, (now() - t_open) * 1000);
++                shown_once = 1;
++                const double t_committed = now();
++                say("menu-open total_ms=%.1f drain_ms=%.1f fonts_ms=%.1f alloc_ms=%.1f audio_pause_ms=%.1f readback_ms=%.1f controls_ms=%.1f slots_ms=%.1f prepare_ms=%.1f paint_ms=%.1f copy_ms=%.1f commit_ms=%.1f",
++                    (t_committed-t_entry)*1000,(t_drain-t_entry)*1000,
++                    (t_fonts-t_drain)*1000,(t_alloc-t_fonts)*1000,(t_audio-t_alloc)*1000,
++                    (t_read-t_audio)*1000,(t_controls-t_read)*1000,(t_slots-t_controls)*1000,
++                    (t_ready-t_slots)*1000,(t_copy-t_ready)*1000,(t_copied-t_copy)*1000,
++                    (t_committed-t_copied)*1000);
+                 input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down;   // input from before the menu was visible is dropped
+             }
+             const char *dump = getenv("PEEL_MENU_DUMP");                 // 시험용: 메뉴 그림을 PNG 로 (두 패널, 위가 위)
+@@ -1865,7 +1883,7 @@
+                 m_ctext(bx + bw / 2, y + (rh - 16 * scale) / 2 + k, scale, i == sel ? 0x101010 : 0xF0F0F0, t);
+             }
+             platform_menu_pixels(0);
+-            if (!shown_once) { commit_fb(m_fb); shown_once = 1; input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
++            if (!shown_once) { commit_fb(m_fb); shown_once = 1; say("menu-open classic total_ms=%.1f", (now()-t_entry)*1000); input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
+             const char *dump = getenv("PEEL_MENU_DUMP");                 // 시험용: 메뉴 그림을 PNG 로
+             if (dump) {
+                 unsigned char *t = malloc((size_t)FW * FH * 4);

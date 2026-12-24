@@ -1,0 +1,16 @@
+config BR2_PACKAGE_BANANA_PEEL_NATIVE
+	bool "Peel Duo Lite source-only compile qualification"
+	depends on BR2_BANANA_DUOLITE && BR2_aarch64
+	depends on BR2_INSTALL_LIBSTDCPP && BR2_TOOLCHAIN_HAS_THREADS_NPTL
+	depends on BR2_PACKAGE_MESA3D_ADRENO && !BR2_STATIC_LIBS
+	select BR2_PACKAGE_LIBDRM
+	select BR2_PACKAGE_FREETYPE
+	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_ZSTD
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_ALSA_LIB_PCM
+	select BR2_PACKAGE_PYTHON3
+	default n
+	help
+	  Isolated source build qualification only. No install, runtime marker,
+	  device data, game media, BIOS, firmware, image or OTA admission.

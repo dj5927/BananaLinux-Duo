@@ -1,0 +1,26 @@
+name: Peel native legal witness
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Exact current main commit
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  witness:
+    name: Exact Peel source and legal notice witness
+    if: github.repository == 'dj5927/BananaLinux-Duo' && github.ref == 'refs/heads/main' && github.event.repository.private == false && inputs.commit == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Host prerequisites
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y build-essential git cmake ninja-build flex bison rsync file bc cpio unzip wget python3 libncurses-dev libssl-dev patch perl texinfo gawk
+      - name: Exact legal only
+        run: tools/duolite/qualify-peel-hosted.sh legal "$GITHUB_WORKSPACE" "$RUNNER_TEMP/peel-legal"

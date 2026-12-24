@@ -15,7 +15,11 @@ SM_COMMON_WORKFLOW='.github/workflows/sm7750-public-common-qualification.yml'
 SM_COMMON_WORKFLOW_SHA='72b5f9063f754aaaa73d3043eb6b61eb09d7a82a5e86ef143ba01516e5744fdc'
 SM_COMPILE_WORKFLOW='.github/workflows/sm7750-public-common-compile.yml'
 SM_COMPILE_WORKFLOW_SHA='9c169cf715a6c7058ba29124085ca97c9ef9621fe03edf09a05b0cfbe6fa74a1'
-WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW,SM_KERNEL_WORKFLOW,SM_COMMON_WORKFLOW,SM_COMPILE_WORKFLOW))
+PEEL_LEGAL_WORKFLOW='.github/workflows/duolite-public-peel-legal.yml'
+PEEL_LEGAL_WORKFLOW_SHA='7d6178513e38f4367aa8c007a3540ca1b2e14c7a6df9f463d32e0bc461e66777'
+PEEL_COMPILE_WORKFLOW='.github/workflows/duolite-public-peel-compile.yml'
+PEEL_COMPILE_WORKFLOW_SHA='b526bfb66224a39c2b1516ec8bd4dd1c3a14fa02fe595549ff85c41c0cff740e'
+WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW,QT_WORKFLOW,SM_KERNEL_WORKFLOW,SM_COMMON_WORKFLOW,SM_COMPILE_WORKFLOW,PEEL_LEGAL_WORKFLOW,PEEL_COMPILE_WORKFLOW))
 KAIRO_PACKAGE='libretro-kairo98'
 KAIRO_ARCHIVE='kairo98-banana-native-1.6.3-1.tar.gz'
 KAIRO_DIRECTORY='system/kairo98'
@@ -73,6 +77,10 @@ def read_lock(meta,repo_name):
          'unreviewed SM7750 common workflow hash')
     need(SM_COMPILE_WORKFLOW not in workflows or workflows[SM_COMPILE_WORKFLOW]==SM_COMPILE_WORKFLOW_SHA,
          'unreviewed SM7750 compile workflow hash')
+    need(PEEL_LEGAL_WORKFLOW not in workflows or workflows[PEEL_LEGAL_WORKFLOW]==PEEL_LEGAL_WORKFLOW_SHA,
+         'unreviewed Peel legal workflow hash')
+    need(PEEL_COMPILE_WORKFLOW not in workflows or workflows[PEEL_COMPILE_WORKFLOW]==PEEL_COMPILE_WORKFLOW_SHA,
+         'unreviewed Peel compile workflow hash')
     for key in ('source_entry_count','package_count','download_count'):
         need(type(meta.get(key)) is int and meta[key]>0,'incomplete lock '+key)
     need(meta.get('rights_status')=='reviewed' and meta.get('rootfs_only') is True,

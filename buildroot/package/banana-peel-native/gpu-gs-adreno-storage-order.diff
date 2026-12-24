@@ -1,0 +1,68 @@
+--- a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
++++ b/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
+@@ -107,6 +107,7 @@
+ #include "core/memory.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/renderer_opengl/gl_rasterizer.h"
++#include "video_core/renderer_opengl/peel_adreno_barrier.h"
+ #include "video_core/renderer_opengl/gl_vars.h"
+ #include "video_core/gl_render_thread.h"
+ #if defined(__linux__)
+@@ -302,6 +303,7 @@
+     GLuint state_buf = 0;
+     GLint ssbo_align = 16;
+     bool supported = false;
++    bool order_storage_reuse = false;
+     std::vector<u8> data; ///< raw vertex data of the draw
+     /// The geometry shader unit's state is in state_buf (a serial program ran last): the CPU's
+     /// copy is old until PeelGpuGsSyncState
+@@ -1020,6 +1022,11 @@
+         d.supported = (GLAD_GL_ES_VERSION_3_1 || GLAD_GL_VERSION_4_3) &&
+                       glDispatchCompute != nullptr && glMemoryBarrier != nullptr;
+         if (d.supported) {
++            const auto* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
++            d.order_storage_reuse = PeelGsAdrenoStorageOrder(
++                EnvInt("PEEL_GL_GPU_GS_ADRENO_BARRIER", 0) == 1, renderer);
++            LOG_INFO(Render_OpenGL, "PEEL_GL_GPU_GS: scoped storage reuse barrier {}",
++                     d.order_storage_reuse ? "enabled" : "off");
+             glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &d.ssbo_align);
+             d.ssbo_align = std::max<GLint>(d.ssbo_align, 16);
+             glGenBuffers(1, &d.state_buf);
+@@ -1727,8 +1734,15 @@
+     const GLuint draw_program = state.draw.shader_program;
+     state.draw.shader_program = d.dispatch_program;
+     state.ApplyProgram();
++    // The next compute dispatch can overwrite a slot still being fetched by
++    // the preceding draw. GLES 3.2 section 7.11: shader-storage barrier orders
++    // later SSBO writes after prior vertex fetches; vertex-attrib barrier alone
++    // only makes compute writes visible to the subsequent draw.
++    if (d.order_storage_reuse) {
++        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
++    }
+     glDispatchCompute(d.dispatch_groups, 1, 1);
+-    // The only barrier the draw needs (vertex fetch of the output); Mesa skips its flush
++    // Compute-to-vertex visibility; leave the existing path unchanged.
+     glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+     state.draw.shader_program = draw_program;
+     state.ApplyProgram();
+--- /dev/null
++++ b/src/video_core/renderer_opengl/peel_adreno_barrier.h
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <string_view>
++namespace OpenGL {
++// Only the explicitly selected SM6125 Adreno 610 qualification path.
++// Unknown and software renderer names are not treated as the device.
++inline bool PeelGsAdrenoStorageOrder(bool sm6125_profile, const char* renderer) {
++    if (!sm6125_profile || !renderer) return false;
++    std::string_view name(renderer);
++    const auto exact_prefix = [name](std::string_view tag) {
++        return name.substr(0, tag.size()) == tag &&
++               (name.size() == tag.size() || name[tag.size()] == ' ' ||
++                name[tag.size()] == '(');
++    };
++    return exact_prefix("FD610") || exact_prefix("Adreno (TM) 610") ||
++           exact_prefix("Adreno 610");
++}
++}

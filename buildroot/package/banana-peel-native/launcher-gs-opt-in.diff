@@ -1,0 +1,17 @@
+--- a/test-device/run-peel
++++ b/test-device/run-peel
+@@ -476,6 +476,14 @@
+             MESA_SHADER_CACHE_DIR=$state/mesa/$renderer
+             mkdir -p "$MESA_SHADER_CACHE_DIR" || exit 1
+             export MESA_SHADER_CACHE_DIR
++            if [ "$renderer" = opengl ]; then
++                export PEEL_GL_GPU_GS_ADRENO_BARRIER="${PEEL_GL_GPU_GS_ADRENO_BARRIER:-1}"
++                # Diagnostic only: compare GPU output with CPU output while
++                # the CPU draws. No global/per-title preference is changed.
++                [ "${PEEL_GL_GPU_GS_COMPARE:-0}" != 1 ] || export PEEL_GL_GPU_GS=2
++            else
++                unset PEEL_GL_GPU_GS_ADRENO_BARRIER
++            fi
+         fi
+         [ "$system_gpu" = 0 ] && [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
+         case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac

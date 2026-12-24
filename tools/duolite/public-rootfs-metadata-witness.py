@@ -36,6 +36,8 @@ def stage(repo,commit,repo_name,work):
                 need(name!=g['SM_KERNEL_WORKFLOW'] or h==g['SM_KERNEL_WORKFLOW_SHA'],'unreviewed SM7750 kernel workflow hash')
                 need(name!=g['SM_COMMON_WORKFLOW'] or h==g['SM_COMMON_WORKFLOW_SHA'],'unreviewed SM7750 common workflow hash')
                 need(name!=g['SM_COMPILE_WORKFLOW'] or h==g['SM_COMPILE_WORKFLOW_SHA'],'unreviewed SM7750 compile workflow hash')
+                need(name!=g['PEEL_LEGAL_WORKFLOW'] or h==g['PEEL_LEGAL_WORKFLOW_SHA'],'unreviewed Peel legal workflow hash')
+                need(name!=g['PEEL_COMPILE_WORKFLOW'] or h==g['PEEL_COMPILE_WORKFLOW_SHA'],'unreviewed Peel compile workflow hash')
                 workflows[name]=h;continue
             dest=src/name;dest.parent.mkdir(parents=True,exist_ok=True)
             need(not dest.exists() and not dest.is_symlink(),'duplicate metadata source')

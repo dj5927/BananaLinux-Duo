@@ -1,0 +1,674 @@
+{
+  "alsa-lib": {
+    "COPYING": [
+      [
+        "sha256",
+        "32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b"
+      ]
+    ],
+    "aserver/COPYING": [
+      [
+        "sha256",
+        "bfe16cf823bcff261fc6a062c07ee96660e3c39678f42f39a788a68dbc234ced"
+      ]
+    ]
+  },
+  "banana-peel-native": {
+    "notices/Duo-Lite-display-LICENSE": [
+      [
+        "sha256",
+        "48ad28a2cef4b65c06a68b318eb22f17affd8b186e0a43218b4f69dc88f38e9c"
+      ]
+    ],
+    "notices/GPL-2.0.txt": [
+      [
+        "sha256",
+        "8780e78a1a737e127f25a65f6d95269bffd36158dc261114de7859b490bfc5aa"
+      ]
+    ],
+    "notices/LICENSE": [
+      [
+        "sha256",
+        "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2"
+      ]
+    ],
+    "notices/THIRD-PARTY-NOTICES.txt": [
+      [
+        "sha256",
+        "6392d581801697170bc1185fc726b673eef78ccf89ee039e4c8cb5f39e6da9e6"
+      ]
+    ],
+    "notices/THIRD_PARTY.md": [
+      [
+        "sha256",
+        "82f593a2e42e15e440a7e16c6ee6f7f53ab3268ff4cebcf484cef344f3135ab2"
+      ]
+    ],
+    "opengl/LICENSE.txt": [
+      [
+        "sha256",
+        "52b66866c785f554207a4685d3d6f5f067938050f61c4cdc0a05b4bf20c6e037"
+      ]
+    ],
+    "opengl/externals/boost/LICENSE_1_0.txt": [
+      [
+        "sha256",
+        "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+      ]
+    ],
+    "opengl/externals/cryptopp/LICENSE": [
+      [
+        "sha256",
+        "5bb6b564ac9bb3663c0d76d18dea5a3bcd863476870a95dd3806068d65c3c4f0"
+      ]
+    ],
+    "opengl/externals/dds-ktx/LICENSE": [
+      [
+        "sha256",
+        "70c7fbd0f0df984c63a1ae6497b961745eb06672b8108d77c82af3498bf59d20"
+      ]
+    ],
+    "opengl/externals/dllwalker/LICENSE.txt": [
+      [
+        "sha256",
+        "9449028d45cc170c57a915677441f943a93b8b6862849f5373c771f38e798363"
+      ]
+    ],
+    "opengl/externals/dynarmic/LICENSE.txt": [
+      [
+        "sha256",
+        "14ef8e5ce8e564bbbe28bc7a306de80c786124de34955b2b4e868cb64bbe9faa"
+      ]
+    ],
+    "opengl/externals/dynarmic/externals/biscuit/LICENSE.md": [
+      [
+        "sha256",
+        "fab5d630b6474d7729a9cd8bff584e3c5d685259815228a12477015852a42596"
+      ]
+    ],
+    "opengl/externals/dynarmic/externals/robin-map/LICENSE": [
+      [
+        "sha256",
+        "11f2c685ba565a31aef1219f63a7a8845602c97bff70016b9e3278dfe51a2ec5"
+      ]
+    ],
+    "opengl/externals/enet/LICENSE": [
+      [
+        "sha256",
+        "a29cd246638974da7c6edf423a0a69d4a6f7d759940b7cfa9a2bc3442ac3834c"
+      ]
+    ],
+    "opengl/externals/faad2/faad2/COPYING": [
+      [
+        "sha256",
+        "d3baf3a54943cf12a994c85867a18dec84f810901b2f2878ddfd77efcc3c150f"
+      ]
+    ],
+    "opengl/externals/fmt/LICENSE": [
+      [
+        "sha256",
+        "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8"
+      ]
+    ],
+    "opengl/externals/gamemode/include/gamemode_client.h": [
+      [
+        "sha256",
+        "581cafc9711acc2b37d1e0e4b7366f613992bb703ea6ec31a47b58da50a79d09"
+      ]
+    ],
+    "opengl/externals/getopt/getopt.c": [
+      [
+        "sha256",
+        "d8cc4a4cefa880a2b8dd6c16dc3b0d6880717cf2a712d72adda94cfc75b604f7"
+      ]
+    ],
+    "opengl/externals/glad/include/KHR/khrplatform.h": [
+      [
+        "sha256",
+        "7b1e01aaa7ad8f6fc34b5c7bdf79ebf5189bb09e2c4d2e79fc5d350623d11e83"
+      ]
+    ],
+    "opengl/externals/glad/include/glad/glad.h": [
+      [
+        "sha256",
+        "f55bf0eb51934a582be196d0868024e1700330a9413f02d6fd7a737b85915209"
+      ]
+    ],
+    "opengl/externals/glslang/LICENSE.txt": [
+      [
+        "sha256",
+        "adb783e734e906d1f46db5df29991dbde84bdb0ceab502ac2febb44fe3c2b5f4"
+      ]
+    ],
+    "opengl/externals/httplib/httplib.h": [
+      [
+        "sha256",
+        "b30bcf19e5b5a7d34fe65d35ca3e65516d0ed35e04da1171d8ecf28b8a7bb639"
+      ]
+    ],
+    "opengl/externals/inih/inih/LICENSE.txt": [
+      [
+        "sha256",
+        "9ae3b39e83e9158e44b67733baa3bb2d84e80efdcfb14a5820210a42c7abdf7f"
+      ]
+    ],
+    "opengl/externals/json/json.hpp": [
+      [
+        "sha256",
+        "665fa14b8af3837966949e8eb0052d583e2ac105d3438baba9951785512cf921"
+      ]
+    ],
+    "opengl/externals/libressl/COPYING": [
+      [
+        "sha256",
+        "5c63613f008f16a9c0025c096bbd736cecf720494d121b5c5203e0ec6e5955b1"
+      ]
+    ],
+    "opengl/externals/libretro-common/libretro-common/include/libretro.h": [
+      [
+        "sha256",
+        "f53a52406daaa6536fa7490177ca0c4f798485073fc6823c8a7f8bfd9b76988f"
+      ]
+    ],
+    "opengl/externals/lodepng/lodepng/LICENSE": [
+      [
+        "sha256",
+        "bdafa318b8e637d600ca1b60545e894881977a16a16b74809c95e805701621e3"
+      ]
+    ],
+    "opengl/externals/microtar/LICENSE": [
+      [
+        "sha256",
+        "235ac8c3e43c67ced4a89fad8af65dc9f92a7627e5ce3e0016627b7505ead0ae"
+      ]
+    ],
+    "opengl/externals/nihstro/license.txt": [
+      [
+        "sha256",
+        "27506f579df456adae7c4cab1264c99c895177fa1c7aa9743ab1f3bf77a66ff5"
+      ]
+    ],
+    "opengl/externals/oaknut/LICENSE": [
+      [
+        "sha256",
+        "8b689195ab4141a20f92a525d1f268893a1e44d51adf2fb5b4caec8769a33dbd"
+      ]
+    ],
+    "opengl/externals/sirit/sirit/LICENSE.txt": [
+      [
+        "sha256",
+        "85037eeef55658177becb552477576a41bbc933705534b529c4c4818bb490480"
+      ]
+    ],
+    "opengl/externals/soundtouch/COPYING.TXT": [
+      [
+        "sha256",
+        "84c6d82dc7de80f5b73f231edfd3ddc5b53513908117452bfa37ea36bb4b7e0a"
+      ]
+    ],
+    "opengl/externals/spirv-headers/LICENSE": [
+      [
+        "sha256",
+        "ff04ae7e6a468587fe59434fee2e67c0e2a749b592c794b764ff80f30b94a084"
+      ]
+    ],
+    "opengl/externals/spirv-tools/LICENSE": [
+      [
+        "sha256",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      ]
+    ],
+    "opengl/externals/teakra/LICENSE": [
+      [
+        "sha256",
+        "84ac887a2ae105eacfb5aeb1921502ef91e0bd230bb2e6de3e8507f79177adf5"
+      ]
+    ],
+    "opengl/externals/vma/LICENSE.txt": [
+      [
+        "sha256",
+        "8d70e4cf2a9941f6454da71cd60e38484dd3e34810c824760d550e982af6d97a"
+      ]
+    ],
+    "opengl/externals/vulkan-headers/LICENSE.md": [
+      [
+        "sha256",
+        "ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc"
+      ]
+    ],
+    "opengl/externals/xxHash/LICENSE": [
+      [
+        "sha256",
+        "6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a"
+      ]
+    ],
+    "opengl/externals/zstd/COPYING": [
+      [
+        "sha256",
+        "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505"
+      ]
+    ],
+    "opengl/externals/zstd/LICENSE": [
+      [
+        "sha256",
+        "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+      ]
+    ]
+  },
+  "expat": {
+    "COPYING": [
+      [
+        "sha256",
+        "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+      ]
+    ]
+  },
+  "freetype": {
+    "LICENSE.TXT": [
+      [
+        "sha256",
+        "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b"
+      ]
+    ],
+    "docs/FTL.TXT": [
+      [
+        "sha256",
+        "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f"
+      ]
+    ],
+    "docs/GPLv2.TXT": [
+      [
+        "sha256",
+        "c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18"
+      ]
+    ]
+  },
+  "host-autoconf": {
+    "COPYING.EXCEPTION": [
+      [
+        "sha256",
+        "1f1cde9fb68b9b3cff18c420894bec5bd4defacd700b7d13df54a887301e5350"
+      ]
+    ],
+    "COPYINGv3": [
+      [
+        "sha256",
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      ]
+    ]
+  },
+  "host-autoconf-archive": {
+    "COPYING": [
+      [
+        "sha256",
+        "e6037104443f9a7829b2aa7c5370d0789a7bda3ca65a0b904cdc0c2e285d9195"
+      ]
+    ],
+    "COPYING.EXCEPTION": [
+      [
+        "sha256",
+        "23ed0b84fa023bfa33433b498192cd08a3bfb1f4864a8ed791a84f3eb48b2dd2"
+      ]
+    ]
+  },
+  "host-automake": {
+    "COPYING": [
+      [
+        "sha256",
+        "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+      ]
+    ]
+  },
+  "host-bison": {
+    "COPYING": [
+      [
+        "sha256",
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      ]
+    ]
+  },
+  "host-cmake": {
+    "LICENSE.rst": [
+      [
+        "sha256",
+        "1e0d48f16c60f400838a96989684ae12cec35cb96688db11e8cb0204058cf4b8"
+      ]
+    ]
+  },
+  "host-expat": {
+    "COPYING": [
+      [
+        "sha256",
+        "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+      ]
+    ]
+  },
+  "host-flex": {
+    "COPYING": [
+      [
+        "sha256",
+        "97fd685958d93be7f8dab939bb8161dbd6afb0718c63bfc337c24321aea44273"
+      ]
+    ]
+  },
+  "host-gettext-tiny": {
+    "LICENSE": [
+      [
+        "sha256",
+        "4c938aa3d8fa3c184bba5e87a8a2febc89560627c9d0567536879e3eca1a7b4f"
+      ]
+    ],
+    "extra/COPYING": [
+      [
+        "sha256",
+        "e79e9c8a0c85d735ff98185918ec94ed7d175efc377012787aebcf3b80f0d90b"
+      ]
+    ]
+  },
+  "host-libffi": {
+    "LICENSE": [
+      [
+        "sha256",
+        "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195"
+      ]
+    ]
+  },
+  "host-libtool": {
+    "COPYING": [
+      [
+        "sha256",
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+      ]
+    ],
+    "libltdl/COPYING.LIB": [
+      [
+        "sha256",
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+      ]
+    ]
+  },
+  "host-libyaml": {
+    "License": [
+      [
+        "sha256",
+        "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
+      ]
+    ]
+  },
+  "host-libzlib": {
+    "LICENSE": [
+      [
+        "sha256",
+        "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+      ]
+    ]
+  },
+  "host-m4": {
+    "COPYING": [
+      [
+        "sha256",
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      ]
+    ]
+  },
+  "host-meson": {
+    "COPYING": [
+      [
+        "sha256",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      ]
+    ]
+  },
+  "host-ninja": {
+    "COPYING": [
+      [
+        "sha256",
+        "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea"
+      ]
+    ]
+  },
+  "host-pkgconf": {
+    "COPYING": [
+      [
+        "sha256",
+        "07ee94b50a41ee3fc4e13a9b9c60b26fc28488494c465639f7e5f07a3952ec04"
+      ]
+    ]
+  },
+  "host-python-cython": {
+    "COPYING.txt": [
+      [
+        "sha256",
+        "e1eb1c49a8508e8173dac30157e4a6439a44ad8846194746c424fbc3fc2b95d7"
+      ]
+    ],
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "9568a2b155e66ac3e0ba1fd80b52b827b9460e6cf6f233125e7cbca8e206ddc3"
+      ]
+    ]
+  },
+  "host-python-flit-core": {
+    "LICENSE": [
+      [
+        "sha256",
+        "35b4f1dec512e617077fd6980dbb43ef8c2887adc5d0185edb4c04da175dd816"
+      ]
+    ]
+  },
+  "host-python-glslang": {
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "17e70c676e1521ff3e4686f04a2053d93a7e28a33be8de7ec37ab0ff72feb677"
+      ]
+    ]
+  },
+  "host-python-installer": {
+    "LICENSE": [
+      [
+        "sha256",
+        "37b8b9f2569892fa54406383d431169dbb2115980d78b7efba6eeae5664c484f"
+      ]
+    ]
+  },
+  "host-python-mako": {
+    "LICENSE": [
+      [
+        "sha256",
+        "68d7064e53e3ffa8e9f420a9e604bd2e2059d9c330492fa6ebd4eb3d48111689"
+      ]
+    ]
+  },
+  "host-python-markupsafe": {
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "489a8e1108509ed98a37bb983e11e0f7e1d31f0bd8f99a79c8448e7ff37d07ea"
+      ]
+    ]
+  },
+  "host-python-packaging": {
+    "LICENSE": [
+      [
+        "sha256",
+        "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
+      ]
+    ],
+    "LICENSE.APACHE": [
+      [
+        "sha256",
+        "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      ]
+    ],
+    "LICENSE.BSD": [
+      [
+        "sha256",
+        "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+      ]
+    ]
+  },
+  "host-python-pypa-build": {
+    "LICENSE": [
+      [
+        "sha256",
+        "aaf9a29ca5907971ccf07de025375db34539a8d5eeebce20b46099805722106f"
+      ]
+    ]
+  },
+  "host-python-pyproject-hooks": {
+    "LICENSE": [
+      [
+        "sha256",
+        "1b22b049b5267d6dfc23a67bf4a84d8ec04b9fdfb1a51d360e42b4342c8b4154"
+      ]
+    ]
+  },
+  "host-python-pyyaml": {
+    "LICENSE": [
+      [
+        "sha256",
+        "8d3928f9dc4490fd635707cb88eb26bd764102a7282954307d3e5167a577e8a4"
+      ]
+    ]
+  },
+  "host-python-setuptools": {
+    "LICENSE": [
+      [
+        "sha256",
+        "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
+      ]
+    ]
+  },
+  "host-python-wheel": {
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654"
+      ]
+    ]
+  },
+  "host-python3": {
+    "LICENSE": [
+      [
+        "sha256",
+        "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231"
+      ]
+    ]
+  },
+  "host-spirv-headers": {
+    "LICENSE": [
+      [
+        "sha256",
+        "ea43b1de38a6f90c488800d66dec1ed671e68cda530266bc96951fb5b6307613"
+      ]
+    ]
+  },
+  "host-spirv-tools": {
+    "LICENSE": [
+      [
+        "sha256",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      ]
+    ]
+  },
+  "libdrm": {
+    "data/meson.build": [
+      [
+        "sha256",
+        "d0a616a9020dc0271e36e6dd4bad174b4e2c2a42636f13785f8e18dd5f85fd83"
+      ]
+    ]
+  },
+  "libffi": {
+    "LICENSE": [
+      [
+        "sha256",
+        "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195"
+      ]
+    ]
+  },
+  "libpng": {
+    "LICENSE": [
+      [
+        "sha256",
+        "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526"
+      ]
+    ]
+  },
+  "libpthread-stubs": {
+    "COPYING": [
+      [
+        "sha256",
+        "78c20706e799f2b8f445e71d3d2ade6ba23b3388fd6cbeed7d71796623febde8"
+      ]
+    ]
+  },
+  "libzlib": {
+    "LICENSE": [
+      [
+        "sha256",
+        "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+      ]
+    ]
+  },
+  "mesa3d-adreno": {
+    "docs/license.rst": [
+      [
+        "sha256",
+        "0d1a0472ecc81830e75c20d59b0ea02841e3db21255e0ebad97ab682c54d6615"
+      ]
+    ],
+    "licenses/MIT": [
+      [
+        "sha256",
+        "323c587d0ccf10e376f8bf9a7f31fb4ca6078105194b42e0b1e0ee2bc9bde71f"
+      ]
+    ],
+    "licenses/SGI-B-2.0": [
+      [
+        "sha256",
+        "686bf035a1fd22076416fd3b90370ac67771e884bf57f55693d51f8ce7c710a7"
+      ]
+    ]
+  },
+  "python3": {
+    "LICENSE": [
+      [
+        "sha256",
+        "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231"
+      ]
+    ]
+  },
+  "vulkan-headers": {
+    "LICENSE.md": [
+      [
+        "sha256",
+        "ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc"
+      ]
+    ]
+  },
+  "vulkan-loader": {
+    "LICENSE.txt": [
+      [
+        "sha256",
+        "43c0a37e6a0fa7ff3c843b3ec5a4fac84b712558ddac103fbd4c1649662a9ece"
+      ]
+    ]
+  },
+  "zstd": {
+    "COPYING": [
+      [
+        "sha256",
+        "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505"
+      ]
+    ],
+    "LICENSE": [
+      [
+        "sha256",
+        "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+      ]
+    ]
+  }
+}

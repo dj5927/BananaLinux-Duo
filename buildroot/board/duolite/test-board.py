@@ -6,6 +6,8 @@ import importlib.util
 import struct
 import os
 import stat
+import shutil
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -25,12 +27,85 @@ def test_overlay_executables():
                    isinstance(t, ast.Name) and t.id == "required_exec" for t in n.targets)]
     assert len(entries) == 1 and entries[0]
     overlays = (b / "rootfs", b.parents[2] / "system/rootfs")
+    feed = "usr/libexec/banana/duolite-ota-feed"
+    manifest = b.parents[2] / "tools/duolite/public-source-omissions.json"
+    if manifest.exists():
+        assert all(not os.path.lexists(overlay / feed) for overlay in overlays)
+    else:
+        entries[0] += (feed,)
     for name in entries[0]:
         source = next((overlay / name for overlay in overlays
                        if os.path.lexists(overlay / name)), None)
         assert source is not None and source.is_file() and not source.is_symlink(), name
         assert source.stat().st_mode & stat.S_IXUSR, f"overlay executable mode missing: {source}"
     print("Overlay executable inventory: all required staged-root shell helpers executable")
+
+def test_public_owner_clean_ota_feed():
+    # Exercise the actual complete validator in isolated regular-file roots.
+    # Public omission is exact; a private owner-clean and ordinary root
+    # still require the original executable and all their existing checks.
+    validator = b / "check-board-root.py"
+    tree = ast.parse(validator.read_text())
+    def literal(name):
+        return next(ast.literal_eval(n.value) for n in tree.body
+                    if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets))
+    feed = literal("private_feed")
+    repo = b.parents[2]
+    with tempfile.TemporaryDirectory(prefix="duolite-ota-omission-") as temp:
+        t = Path(temp); staging = t / "target"
+        fixture_repo = t / "source"; fixture_board = fixture_repo / "buildroot/board/duolite"
+        fixture_board.mkdir(parents=True)
+        shutil.copy2(validator, fixture_board / validator.name)
+        shutil.copy2(b / "owner-clean-stage.py", fixture_board / "owner-clean-stage.py")
+        tools = fixture_repo / "tools/duolite"; tools.mkdir(parents=True)
+        policy = repo / "tools/duolite/owner-alpha6-firmware-policy.json"
+        shutil.copy2(policy, tools / policy.name)
+        manifest = tools / "public-source-omissions.json"
+        actual_manifest = repo / "tools/duolite/public-source-omissions.json"
+        if actual_manifest.exists():
+            manifest_data = actual_manifest.read_bytes()
+        else:
+            manifest_data = json.dumps({"schema":"duolite-public-source-omissions-v1","omitted":[
+                {"path":"system/rootfs/"+feed},{"path":"buildroot/board/duolite/rootfs/"+feed}]}).encode()
+        manifest.write_bytes(manifest_data)
+        def put(rel, data=b"fixture", executable=False):
+            p = staging / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
+            p.chmod(0o755 if executable else 0o644); return p
+        put("etc/banana/board", b"duolite\n")
+        put("etc/banana/update-family", b"duolite-rgds-v1\n")
+        marker = put("etc/banana/owner-root-incomplete", b"duolite-owner-clean-root-not-bootable-v1\n")
+        for name in literal("required_exec"): put(name, executable=True)
+        for name in literal("required_paths"): put(name)
+        for entry in json.loads(policy.read_bytes())["firmware"]:
+            (staging / entry["path"]).parent.mkdir(parents=True, exist_ok=True)
+        for rel, dest in (("var/lib/alsa","/run/banana/alsa"),("var/lib/tqftpserv","/run/banana/tqftpserv"),
+                          ("var/lib/bluetooth","/run/banana/bluetooth"),("var/lib/bluealsa","/run/banana/bluealsa"),
+                          ("etc/resolv.conf","../run/resolv.conf")):
+            p=staging/rel;p.parent.mkdir(parents=True,exist_ok=True);p.symlink_to(dest)
+        def check(owner, error=None):
+            args=["python3","-B",str(fixture_board/validator.name),str(staging)]
+            if owner:args.append("--owner-clean")
+            p=subprocess.run(args,capture_output=True,text=True)
+            assert (p.returncode==0) == (error is None),p.stdout+p.stderr
+            if error is not None:assert error in p.stderr,p.stderr
+        check(True)
+        p=put(feed,executable=True);check(True,"private OTA feed forbidden");p.unlink()
+        p.symlink_to("/nonexistent");check(True,"private OTA feed forbidden");p.unlink()
+        source_feed=fixture_repo/"system/rootfs"/feed;source_feed.parent.mkdir(parents=True);source_feed.write_bytes(b"fixture")
+        check(True,"private OTA feed present in public source overlay");source_feed.unlink()
+        manifest.write_text('{"schema":"duolite-public-source-omissions-v1","omitted":[]}')
+        check(True,"missing exact OTA feed omission record");manifest.write_bytes(manifest_data)
+        enabled=put("etc/banana/update-enabled");check(True,"development image must not enable OTA");enabled.unlink()
+        # Private owner-clean retains acceptance only with its real helper.
+        manifest.unlink();check(True,"missing executable: "+feed)
+        p=put(feed,executable=True);check(True)
+        # Ordinary profile still requires executable AND firmware, no owner marker.
+        marker.unlink()
+        for name in literal("firmware_paths"):put(name)
+        p.unlink();check(False,"missing executable: "+feed)
+        p=put(feed,executable=True);check(False)
+        (staging/literal("firmware_paths")[0]).unlink();check(False,"missing board component")
+    print("Public OTA omission guard: 3 accepted and 7 refused root fixtures")
 
 def test_gate():
     with tempfile.TemporaryDirectory(prefix="duolite-sd-") as temp:
@@ -245,6 +320,7 @@ def test_registry():
 
 if __name__ == "__main__":
     test_overlay_executables()
+    test_public_owner_clean_ota_feed()
     test_gate()
     test_genimage()
     test_registry()

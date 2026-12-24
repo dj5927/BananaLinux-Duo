@@ -50,6 +50,10 @@
       "reason": "Private and other-device ordinary image targets excluded; public wrapper uses pinned Buildroot make directly"
     },
     {
+      "path": "buildroot/board/duolite/rootfs/usr/libexec/banana/duolite-ota-feed",
+      "reason": "Private OTA feed helper must be absent from both public source overlays and the incomplete owner-clean staged root; ordinary private profile retains required helper."
+    },
+    {
       "path": "buildroot/board/rgds/rkbin/rk3568_bl31_v1.45.elf",
       "reason": "Proprietary prebuilt RGDS BL31; not required by Duo owner-clean profile"
     },
@@ -136,6 +140,10 @@
     {
       "path": "system/native3ds/menu-skin-v51.tar.gz",
       "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
+    },
+    {
+      "path": "system/rootfs/usr/libexec/banana/duolite-ota-feed",
+      "reason": "Private OTA feed helper must be absent from both public source overlays and the incomplete owner-clean staged root; ordinary private profile retains required helper."
     },
     {
       "path": "system/rootfs/usr/share/banana/themes/glass-dark.json",
@@ -366,7 +374,7 @@
       "reason": "Initial public source snapshot excludes prebuilt/packed/generated opaque payload; reconstruct from reviewed source if needed"
     }
   ],
-  "public_seed_sha256": "ba2550f5b398c841160b727a8500527e5295066ee74eec8ead662cb48ce77c1c",
+  "public_seed_sha256": "d58ecece20d439a6ab207388e2d6e766bf724b2c3e1892253b5e6014cb926280",
   "reviewed_kairo98_repack": {
     "omitted_optional_asset_count": 24,
     "path": "system/kairo98/kairo98-banana-native-1.6.3-1.tar.gz",

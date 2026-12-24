@@ -97,6 +97,10 @@ duo_ra_environment() {
     # A port can leave these set for offscreen SDL; native RetroArch does not
     # use the port's offscreen/readback path, but still uses its SDL pad ABI.
     unset EGL_PLATFORM SDL_VIDEODRIVER SDL_BANANA_PANELS SDL_BANANA_READBACK
+    # The ordinary launcher remains GLES. No stale port/Android/Mali Vulkan
+    # environment or engineering admission request may be inherited.
+    unset BANANA_RA_VULKAN_LEASE_ONLY VK_DRIVER_FILES VK_ICD_FILENAMES VK_ADD_DRIVER_FILES
+    unset VK_LOADER_DRIVERS_SELECT VK_LOADER_DRIVERS_DISABLE VK_LAYER_PATH VK_ADD_LAYER_PATH
     export BANANA_NATIVE_MENU_ROTATION=1 BANANA_DUO_OZONE_PORTRAIT_TRIAL=1
     export BANANA_DUO_OSD_PORTRAIT=1
     export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt

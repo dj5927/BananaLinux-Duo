@@ -6,7 +6,7 @@ on:
         description: Exact source-only standalone package to compile
         required: true
         type: choice
-        options: [bananads, easyrpg, kyuhachi, gbads, ppsspp-sa, duckstation-legacy, armsx2, superdrastic]
+        options: [bananads, easyrpg, kyuhachi, gbads, ppsspp-sa, ppsspp-sa-vulkan, duckstation-legacy, armsx2, superdrastic]
       intent:
         description: No firmware, game or installation
         required: true
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.event.repository.fork == false && (inputs.intent == 'source-witness-only' || inputs.intent == 'legal-witness-only' || inputs.intent == 'package-only') && (inputs.engine != 'ppsspp-sa-vulkan' || inputs.intent == 'source-witness-only')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:

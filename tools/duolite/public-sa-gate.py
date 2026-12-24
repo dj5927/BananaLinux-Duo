@@ -14,6 +14,7 @@ B={
  'kyuhachi':('banana-kyuhachi',{'BR2_PACKAGE_BANANA_KYUHACHI':'y'}),
  'gbads':('banana-gbads',{'BR2_PACKAGE_BANANA_GBADS':'y'}),
  'ppsspp-sa':('banana-ppsspp-sa202',{'BR2_PACKAGE_BANANA_PPSSPP_SA202':'y'}),
+ 'ppsspp-sa-vulkan':('banana-ppsspp-sa202',{'BR2_PACKAGE_BANANA_PPSSPP_SA202':'y','BR2_PACKAGE_BANANA_PPSSPP_SA202_VULKAN':'y'}),
  'duckstation-legacy':('banana-duckstation-legacy',{'BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY':'y'}),
  'armsx2':('banana-armsx2',{'BR2_PACKAGE_BANANA_ARMSX2':'y','BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN':'y','BR2_PACKAGE_BANANA_ARMSX2_SHADERC':'y'}),
  'superdrastic':('duo-superdrastic-witness',{'BR2_PACKAGE_DUO_SUPERDRASTIC_WITNESS':'y'}),
@@ -25,6 +26,7 @@ PKGS={
  'bananads':['bananads'],'easyrpg':['duo-easyrpg-player','duo-easyrpg-liblcf'],
  'kyuhachi':['banana-kyuhachi'],'gbads':['banana-gbads','banana-gbads-mgba'],
  'ppsspp-sa':['banana-ppsspp-sa202','banana-sdl3','banana-sdl3-ttf'],
+ 'ppsspp-sa-vulkan':['banana-ppsspp-sa202','banana-sdl3','banana-sdl3-ttf'],
  'duckstation-legacy':['banana-duckstation-legacy'],
  'armsx2':['banana-armsx2','banana-armsx2-shaderc','banana-sdl3'],
  'superdrastic':['duo-superdrastic-witness'],
@@ -37,7 +39,7 @@ ARMSX2_ARCHIVE='armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.
 ARMSX2_SHA='7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3'
 ARMSX2_ORIGIN='derived:armsx2-reviewed-filtered-source'
 SOURCE_FIRST={'armsx2','superdrastic'}
-SOURCE_ONLY={'superdrastic'}  # explicit companion-only lock required
+SOURCE_ONLY={'superdrastic','ppsspp-sa-vulkan'}  # distinct Vulkan source-only lane; no compile lock
 SUPERDRASTIC_ARCHIVE='superdrastic-38ddea84-source-only.tar.gz'
 SUPERDRASTIC_SHA='ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9'
 SUPERDRASTIC_DIRECTORY='system/superdrastic-source'
@@ -97,6 +99,7 @@ def scope(engine,work):
     m=json.loads((work/'lock.json').read_text())
     g.need(m.get('engine')==engine and m.get('intent') in ('source-witness-only','legal-witness-only','package-only'),'wrong SA scope')
     superdrastic_compile_admission(engine,m['intent'],m)
+    g.need(engine!='ppsspp-sa-vulkan' or m['intent']=='source-witness-only','Vulkan PPSSPP is source-witness-only pending separate legal and compile admission')
     return m
 def rights(engine,work,meta):
     p=g.safe_file(work/'source',RIGHTS[engine])
@@ -112,6 +115,7 @@ def rights(engine,work,meta):
 def stage(engine,intent,repo,commit,repo_name,work):
     repo=repo.resolve();work=work.resolve()
     g.need(repo_name==REPO and intent in ('source-witness-only','legal-witness-only','package-only'),'wrong public repo/intent')
+    g.need(engine!='ppsspp-sa-vulkan' or intent=='source-witness-only','Vulkan PPSSPP is source-witness-only pending separate legal and compile admission')
     g.need(g.git(repo,'rev-parse','HEAD').decode().strip()==commit,'wrong checked-out commit')
     c=subprocess.run(['git','-C',str(repo),'config','--local','--name-only','--get-regexp',
                       r'^(http\..*\.extraheader|credential\..*|url\..*\.insteadof)$'],capture_output=True)
@@ -204,7 +208,10 @@ def config_check(engine,work):
     if engine=='superdrastic':
         g.need(not any(k+'=y' in lines for k in ('BR2_PACKAGE_SUPERDRASTIC','BR2_PACKAGE_DRASTIC')),
                'proprietary DraStic runtime is not admitted')
-    g.need(not any(k+'=y' in lines for lane,(_,choices) in B.items() if lane!=engine for k in choices),'another SA selected')
+    # Exactly one shared base selector belongs to the two PPSSPP lanes.
+    # Vulkan itself stays denied in the existing GLES lane and all other SA.
+    shared={'BR2_PACKAGE_BANANA_PPSSPP_SA202'} if engine in ('ppsspp-sa','ppsspp-sa-vulkan') else set()
+    g.need(not any(k+'=y' in lines for lane,(_,choices) in B.items() if lane!=engine for k in choices if k not in shared),'another SA selected')
     g.need(p.configured_cores(cfg)==p.configured_cores((work/'baseline-config').read_text()),'portable core profile changed')
     print('PASS resolved strict scoped SA configuration',engine)
 def raw_graph(engine,work):
@@ -360,7 +367,7 @@ def witness_downloads(engine,work):
             tar_notices(path,licenses,raw_dot_root=row['package']=='banana-kyuhachi')
             print(json.dumps({'engine':engine,'source':name,'sha256':h,'bytes':path.stat().st_size,
                               'license_sha256s':licenses,'scope':'public source and notice witness only'},sort_keys=True))
-    if engine=='ppsspp-sa':
+    if engine in ('ppsspp-sa','ppsspp-sa-vulkan'):
         ev=work/'upstream-source-proof';ev.mkdir(exist_ok=True)
         v=work/'dl/libretro-ppsspp202'
         (ev/'sources-vars.txt').write_text('LIBRETRO_PPSSPP202_DL_DIR='+str(v)+'\nLIBRETRO_PPSSPP202_SOURCE=libretro-ppsspp202-facf1f401c5fe1cf56c66463352c80ec1f2f7419-git4.tar.gz\n')
@@ -392,7 +399,7 @@ def closure_witness(engine,work):
     a=raw_graph(engine,work);closure=resolved_closure(engine,work,a)
     plan={}
     for k in sorted(closure):
-        if engine in SOURCE_FIRST:
+        if engine in SOURCE_FIRST or engine=='ppsspp-sa-vulkan':
             g.need(not re.fullmatch(r'(linux|linux-firmware.*|qcom-adreno-firmware|rocknix-extra-firmware|wireless-regdb|host-genimage|rootfs-.*|banana-ui|retroarch|libretro-.*|bananafront|drastic|superdrastic)',k) and
                    not (k in {v[0] for v in B.values()} and k!=B[engine][0]),'unexpected source-only SA closure '+k)
         v=a[k];d=[]

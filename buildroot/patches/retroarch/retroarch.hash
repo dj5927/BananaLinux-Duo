@@ -36,3 +36,10 @@ sha256  eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f  ozone-
 
 # Exact notice bytes from the verified primary source archive; actual legal-info must match.
 sha256  8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  COPYING
+
+# Exact RetroArch v1.22.2 bundled compiler/header notice bytes for guarded Vulkan qualification.
+sha256  871609359962bf18ed91c44d75225ed0e27a75b322b5b9bc21ae8608b55968a6  deps/glslang/glslang/glslang/MachineIndependent/ShaderLang.cpp
+sha256  01c6b9571d77ba891e361afffafbc37cf14fd995cac8d30c668b1ffa2284b562  deps/glslang/glslang/SPIRV/spirv.hpp
+sha256  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  deps/SPIRV-Cross/LICENSE
+sha256  268d91c9f422c302a9de2f7fe609b3e9de6a262cd093919e6143a4b021807a9c  gfx/include/vulkan/vulkan.h
+sha256  c6c11e4c4e792c0466e494bcfc8c10fa3d83f9b1d70e0fbf6307720d9f79823e  libretro-common/include/libretro_vulkan.h

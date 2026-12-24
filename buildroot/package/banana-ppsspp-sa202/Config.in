@@ -22,6 +22,17 @@ config BR2_PACKAGE_BANANA_PPSSPP_SA202
 	  save/config isolation must be fixed and physically qualified
 	  before a separate runtime-admission change.
 
+config BR2_PACKAGE_BANANA_PPSSPP_SA202_VULKAN
+	bool "PPSSPP Vulkan standalone source qualification (no runtime)"
+	depends on BR2_PACKAGE_BANANA_PPSSPP_SA202
+	select BR2_PACKAGE_VULKAN_HEADERS
+	select BR2_PACKAGE_VULKAN_LOADER
+	default n
+	help
+	  Isolated SDL3 Vulkan source qualification variant only. No installed
+	  runtime or full-card display path is admitted. Native KMS upper lease,
+	  rotation, Vulkan driver and fallback must be qualified separately.
+
 config BR2_PACKAGE_BANANA_SDL3
 	bool
 	select BR2_PACKAGE_ALSA_LIB

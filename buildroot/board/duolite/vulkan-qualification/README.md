@@ -1,8 +1,9 @@
 # Engineering-only RetroArch native Vulkan candidate
 
-The Lite default remains OpenGL ES/kms. Do not enable or ship this flag
-or advertise Vulkan in Settings until the pending physical proof and
-asset work. Ordinary RetroArch 1.22.2 KHR_display doesn't acquire the
+The Lite ordinary runtime remains OpenGL ES/kms. The next separately
+reviewed owner-clean compile profile may enable this build flag to
+qualify the Vulkan code; do not ship the runtime, create its protected
+marker or advertise Vulkan operation until physical proof and asset work. Ordinary RetroArch 1.22.2 KHR_display doesn't acquire the
 existing DRM lease; its display iterator can retry any monitor and mistakes
 the supported-display index for the plane index. The candidate changes
 only the separately configured Lite Vulkan backend: exact live DSI-1

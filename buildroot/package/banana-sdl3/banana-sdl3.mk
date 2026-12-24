@@ -15,9 +15,9 @@ BANANA_SDL3_CONF_OPTS = -DSDL_SHARED=ON -DSDL_STATIC=OFF \
 	-DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_ALSA=ON \
 	-DSDL_ALSA_SHARED=OFF -DSDL_LIBUDEV=ON -DSDL_HIDAPI=OFF \
 	-DSDL_PULSEAUDIO=OFF -DSDL_PIPEWIRE=OFF -DSDL_JACK=OFF
-# This hidden capability may only be selected by the isolated ARMSX2 profile.
-# Preserve PPSSPP and all other builds' prior Vulkan-OFF behavior.
-ifeq ($(BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN),y)
+# Only explicit isolated ARMSX2 or PPSSPP Vulkan qualification profiles
+# enable Vulkan. Preserve the existing PPSSPP GLES/default behavior.
+ifneq ($(filter y,$(BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN) $(BR2_PACKAGE_BANANA_PPSSPP_SA202_VULKAN)),)
 BANANA_SDL3_DEPENDENCIES += vulkan-headers vulkan-loader
 BANANA_SDL3_CONF_OPTS += -DSDL_VULKAN=ON
 else
@@ -31,7 +31,7 @@ define BANANA_SDL3_VERIFY_KMS_CONFIG
 	grep -qx '#define SDL_VIDEO_DRIVER_KMSDRM 1' $(@D)/buildroot-build/CMakeFiles/SDL_build_config.h.intermediate
 	grep -qx '#define SDL_VIDEO_OPENGL_ES2 1' $(@D)/buildroot-build/CMakeFiles/SDL_build_config.h.intermediate
 	grep -qx '#define SDL_AUDIO_DRIVER_ALSA 1' $(@D)/buildroot-build/CMakeFiles/SDL_build_config.h.intermediate
-	if [ "$(BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN)" = y ]; then \
+	if [ "$(BR2_PACKAGE_BANANA_ARMSX2_SDL3_VULKAN)" = y ] || [ "$(BR2_PACKAGE_BANANA_PPSSPP_SA202_VULKAN)" = y ]; then \
 		grep -Eq '^SDL_VULKAN:[^=]*=ON$$' $(@D)/buildroot-build/CMakeCache.txt && \
 		grep -qx '#define SDL_VIDEO_VULKAN 1' $(@D)/buildroot-build/CMakeFiles/SDL_build_config.h.intermediate; \
 	fi

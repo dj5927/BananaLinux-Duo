@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate the staged SD-only Duo board. No installed data/partitions are accessed."""
+import json
 import os
 import runpy
 import stat
@@ -21,7 +22,6 @@ if os.path.lexists(root / "etc/banana/update-enabled"):
 required_exec = (
     "etc/init.d/rcS", "usr/libexec/banana/update", "usr/libexec/banana/update-duolite-boot",
     "usr/libexec/banana/update-duolite-rgds", "usr/libexec/banana/duolite-ota-preflight",
-    "usr/libexec/banana/duolite-ota-feed",
     "usr/libexec/banana/duolite-launch-hardware", "usr/libexec/banana/duolite-audio",
     "usr/libexec/banana/volume-duolite",
     "usr/libexec/banana/duolite-sd-profile", "usr/libexec/banana/duolite-service",
@@ -43,6 +43,28 @@ firmware_paths = (
     "lib/firmware/ath10k/WCN3990/hw1.0/retroid-duolite/firmware-5.bin",
     "lib/firmware/qca/cmbtfw13.tlv", "lib/firmware/qca/retroid-duolite/cmnv13.bin",
 )
+private_feed = "usr/libexec/banana/duolite-ota-feed"
+source_root = Path(__file__).resolve().parents[3]
+public_manifest = source_root / "tools/duolite/public-source-omissions.json"
+
+def public_feed_is_omitted():
+    # A private owner-clean checkout without the public manifest retains
+    # its existing required helper. A public owner-clean export must prove
+    # both exact overlay paths were excluded and reject the staged helper.
+    if not os.path.lexists(public_manifest):
+        return False
+    if public_manifest.is_symlink() or not public_manifest.is_file():
+        raise ValueError("unsafe public source omission manifest")
+    meta = json.loads(public_manifest.read_text())
+    expected = {"system/rootfs/" + private_feed,
+                "buildroot/board/duolite/rootfs/" + private_feed}
+    omitted = [e.get("path") for e in meta.get("omitted", [])]
+    if meta.get("schema") != "duolite-public-source-omissions-v1" or any(omitted.count(p) != 1 for p in expected):
+        raise ValueError("public owner-clean missing exact OTA feed omission record")
+    if any(os.path.lexists(source_root / p) for p in expected):
+        raise ValueError("private OTA feed present in public source overlay")
+    return True
+
 errors = []
 owner_marker=root/"etc/banana/owner-root-incomplete"
 if owner_clean:
@@ -57,6 +79,14 @@ if owner_clean:
 else:
     if os.path.lexists(owner_marker):errors.append("owner-clean marker present in ordinary private image")
     required_paths+=firmware_paths
+try:
+    if owner_clean and public_feed_is_omitted():
+        if os.path.lexists(root / private_feed):
+            errors.append("private OTA feed forbidden in public owner-clean root")
+    else:
+        required_exec += (private_feed,)
+except (OSError, ValueError, TypeError, AttributeError) as exc:
+    errors.append(str(exc))
 for name in required_exec:
     fp = root / name
     if not fp.is_file() or fp.is_symlink() or not fp.stat().st_mode & stat.S_IXUSR:

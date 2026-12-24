@@ -19,12 +19,14 @@ config BR2_BANANA_DUOLITE_OWNER_CLEAN_ROOT
 
 config BR2_BANANA_DUOLITE_RA_VULKAN_QUALIFICATION
 	bool "Duo Lite RetroArch Vulkan engineering build only"
-	depends on BR2_BANANA_DUOLITE
+	depends on BR2_BANANA_DUOLITE && BR2_PACKAGE_MESA3D_ADRENO
+	depends on BR2_PACKAGE_VULKAN_LOADER && BR2_PACKAGE_RETROARCH
 	default n
 	help
-	  Build the experimental DRM lease selector. Not an enabled runtime
-	  option; requires independent physical proof and a protected marker.
-	  Do not ship or change the default driver based on this build alone.
+	  Compile the experimental DRM lease selector and shader backend in
+	  an explicitly selected qualification profile, keeping runtime GLES.
+	  Vulkan display requires independent physical proof and protected marker.
+	  Do not activate Vulkan or ship based on compile evidence alone.
 
 source "$BR2_EXTERNAL_BANANA_PATH/package/mesa3d-adreno/Config.in"
 source "$BR2_EXTERNAL_BANANA_PATH/package/qcom-adreno-firmware/Config.in"

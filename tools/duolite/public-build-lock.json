@@ -18,8 +18,8 @@
   "rootfs_only": true,
   "schema": "duolite-public-build-lock-v2",
   "scope": "public-source-and-owner-clean-rootfs-build-only",
-  "source_entry_count": 3722,
-  "source_inventory_sha256": "34438ffe2c2d5277fc2cb46704a55f717d2f582c5ac50d09b59a991b1ac551d6",
+  "source_entry_count": 3724,
+  "source_inventory_sha256": "7814aa745a4a42608cdb1ea7a1dcd9b67267a44a55d5331cb4b39d05a6ffbf98",
   "workflow_sha256": {
     ".github/workflows/duolite-public-qt.yml": "2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff",
     ".github/workflows/duolite-public-rootfs.yml": "15b8c9ac84ea9d8d56184b5278504942aa8527bd344aa25d1dc9fd5aaaf3cb6e",

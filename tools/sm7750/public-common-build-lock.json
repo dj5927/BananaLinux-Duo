@@ -1,0 +1,47 @@
+{
+  "actual_legal_witness": {
+    "archive_map_sha256": "2385a5646d2c765f4eddc27b31c7fc9d269fd571937d0816696215723c783eb1",
+    "errors": {
+      "log": [],
+      "readme": []
+    },
+    "exit_code": 0,
+    "graph_sha256": "35c6c0f3e1c23917db4014e1cbd855ea3c51c631d01adc7ce4ab0ad042a9f300",
+    "job": 159478645891,
+    "legal_result_sha256": "331c1443622702d6033c0e94e199b469bf918df6f0add50a54ea11fcdd869c63",
+    "manifest_rows": {
+      "host-manifest.csv": 51,
+      "manifest.csv": 98
+    },
+    "notices_count": 351,
+    "notices_sha256": "808d3ffa494cc90b75a82fa72c575cf8700b591934a59372ebfa63fb8e4f9f86",
+    "run": 51597759623,
+    "source_head": "634fd3f5885c44dd04d1a40ce1656f32b05ece0f",
+    "source_tree": "f2246e7ca558c04a179922e76d2e247bcc1f9a76",
+    "warnings_sha256": "bb4bdf495f6464ec4348502c5760d78f123b55e3f4f667d03c70cee3e07ff06d"
+  },
+  "archive_count": 144,
+  "archive_map_sha256": "2385a5646d2c765f4eddc27b31c7fc9d269fd571937d0816696215723c783eb1",
+  "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "config_sha256": "2fe3874dc0979f4cf7c25ddef6f2c7dd5372ee3e562dff0a6605a1c28390531e",
+  "firmware_allowed": false,
+  "graph_sha256": "35c6c0f3e1c23917db4014e1cbd855ea3c51c631d01adc7ce4ab0ad042a9f300",
+  "package_count": 166,
+  "redistribution_allowed": false,
+  "repository": "dj5927/BananaLinux-Duo",
+  "rights_sha256": "d8ad20d70da6d3c8e1640c3a50fbefb8901db51b93585a7bdbf1f9bfc8afd484",
+  "rights_status": "reviewed-development-only",
+  "schema": "sm7750-public-common-build-lock-v1",
+  "scope": "sm7750-owner-clean-common-target-finalize-only",
+  "source_entry_count": 3705,
+  "source_inventory_sha256": "3c6347a6a509a640510a7a204eed0f08f7627219e74ca981813c190fd1fe0689",
+  "target_finalize_only": true,
+  "workflow_sha256": {
+    ".github/workflows/duolite-public-qt.yml": "2e94e776f8075be9386f7e43eaaea15eada97caf8ecba108ff7ec3d2d3ecd1ff",
+    ".github/workflows/duolite-public-rootfs.yml": "15b8c9ac84ea9d8d56184b5278504942aa8527bd344aa25d1dc9fd5aaaf3cb6e",
+    ".github/workflows/duolite-public-sa.yml": "30df077353177899aa180b3dafe26e84eaae87103b8e3f2b4917286015f5fca9",
+    ".github/workflows/sm7750-public-common-compile.yml": "9c169cf715a6c7058ba29124085ca97c9ef9621fe03edf09a05b0cfbe6fa74a1",
+    ".github/workflows/sm7750-public-common-qualification.yml": "72b5f9063f754aaaa73d3043eb6b61eb09d7a82a5e86ef143ba01516e5744fdc",
+    ".github/workflows/sm7750-public-kernel-qualification.yml": "8a3e900a9bcfb937bf2a08bf8f902eff3620bb92d007fb794d1403ad5e1666ed"
+  }
+}

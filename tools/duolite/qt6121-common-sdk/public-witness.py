@@ -14,8 +14,10 @@ HERE = Path(__file__).resolve().parent
 BASE = '679b9ead7620bbf193620d1ebf56f53c1764d37a'
 QT_DIR = 'tools/duolite/qt6121-common-sdk'
 WORKFLOW = '.github/workflows/duolite-public-qt.yml'
-WORKFLOW_SHA = 'fd572be24bed035a2330a5117f0d94a78c7eb06e231153f60eca3dcb0874cf43'
+WORKFLOW_SHA = '53cc18429c059779c91040de4f3d8e7005290dcc72ba049cd6765bdddcaa4422'
 LOCK = QT_DIR + '/public-graph-lock.json'
+COMPILE_LOCK = QT_DIR + '/public-compile-lock.json'
+COMPILE_SCOPE = 'isolated SDK compile/link only; no binary distribution, firmware or device activation'
 ROOTS = ('qt6base','qt6multimedia','qt6shadertools','host-qt6tools','weston','xkeyboard-config')
 g = runpy.run_path(str(HERE.parent/'public-build-gate.py'))
 need,canon,digest,git = (g[x] for x in ('need','canon','digest','git'))
@@ -34,7 +36,7 @@ def identity(repo,commit):
         if not row:continue
         mt,p=row.split(b'\t',1);mode,kind,oid=mt.decode().split();name=p.decode()
         need(g['path_ok'](name) and kind=='blob' and mode in ('100644','100755','120000'),'invalid recipe source entry')
-        if name==LOCK:continue
+        if name in (LOCK,COMPILE_LOCK):continue
         inventory.append([name,mode,oid])
     wf=g['safe_file'](repo,WORKFLOW)
     need(g['file_digest'](wf)==WORKFLOW_SHA,'unexpected Qt workflow bytes')
@@ -200,6 +202,41 @@ def legal(repo,commit,work,rc):
          not (missing_packages or extra_packages or missing_notices or extra_notices),
          'incomplete named legal witness; no approvals')
 
+
+def compile_admit(repo,commit,work):
+    result=admitted(repo,commit,work)
+    ident=result['identity']
+    legal=json.loads(g['safe_file'](work,'receipt/legal.json').read_text())
+    source=json.loads(g['safe_file'](work,'receipt/qt-source-licenses.json').read_text())
+    actual=json.loads(g['safe_file'](work,'receipt/archives.json').read_text())
+    need(legal['graph_sha256']==result['graph_sha256']==actual['graph_sha256'] and legal['exit_code']==0 and not legal['errors'],'actual legal witness did not succeed')
+    need(legal['compile_approved'] is False and legal['distribution_approved'] is False and source['distribution_qualified'] is False,'invalid witness scope')
+    need(legal['notice_sha256']==digest(canon(legal['notices'])) and legal['notices'] and len(legal['manifests'])==2,'incomplete legal receipt')
+    need(legal['scope']=='named package legal-info, not global image finalization' and
+         legal['expected_manifest_packages']==sum(len(x['rows'])-1 for x in legal['manifests'].values()) and
+         legal['expected_notice_paths']==len(legal['notices']) and not legal['duplicate_packages'] and
+         not any(legal[k] for k in ('missing_packages','extra_packages','missing_notices','extra_notices')) and
+         re.fullmatch('[0-9a-f]{64}',legal['warning_file_sha256']) and legal['pinned_legal_headers_sha256'],
+         'actual named legal warning/coverage evidence incomplete')
+    need({a['key']:a['sha256'] for a in actual['archives']}==result['archives'],'actual archive receipt changed')
+    for a in actual['archives']:
+        p=g['safe_file'](work/'dl',a['key'])
+        need(p.stat().st_size==a['bytes'] and g['file_digest'](p)==a['sha256'],'actual archive changed before compile')
+    # Complete actual witness including warnings, manifest rows and license notices.
+    lock=json.loads(g['safe_file'](repo,COMPILE_LOCK).read_text())
+    reviewed=lock.get('legal_witness',{})
+    need(set(reviewed)=={'run_id','artifact_sha256'} and re.fullmatch('[0-9]+',reviewed['run_id']) and re.fullmatch('[0-9a-f]{64}',reviewed['artifact_sha256']),'missing reviewed legal witness identity')
+    expected={'schema':1,'scope':COMPILE_SCOPE,'recipe_inventory_sha256':ident['recipe_inventory_sha256'],
+        'workflow_sha256':ident['workflow_sha256'],'buildroot_commit':BASE,
+        'graph_sha256':result['graph_sha256'],'package_count':result['package_count'],
+        'archive_receipt_sha256':digest(canon(actual)),'legal_receipt_sha256':digest(canon(legal)),
+        'qt_source_license_receipt_sha256':digest(canon(source)),'legal_witness':reviewed,
+        'rights_review':'Open-source and host toolchain inputs for isolated compilation only; preserve license obligations; no source archives, binaries or firmware redistributed.'}
+    need(lock==expected,'actual notices or reviewed compile-only rights lock mismatch')
+    receipt(work,'compile-admission.json',{'scope':COMPILE_SCOPE,'commit':commit,'graph_sha256':result['graph_sha256'],
+        'lock_sha256':digest(canon(lock)),'legal_witness':reviewed,'distribution_approved':False})
+    print('QT_PUBLIC_COMPILE_LINK_ONLY_ADMITTED',result['graph_sha256'])
+
 if __name__=='__main__':
     try:
         op,source,commit,work,*extra=sys.argv[1:]
@@ -209,6 +246,7 @@ if __name__=='__main__':
         elif op=='admit':admit(source,commit,work)
         elif op=='archives':archives(source,commit,work)
         elif op=='legal' and len(extra)==1:legal(source,commit,work,int(extra[0]))
+        elif op=='compile-admit' and not extra:compile_admit(source,commit,work)
         else:raise ValueError('unknown witness command')
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:
         sys.exit('Qt witness blocked: '+str(e))

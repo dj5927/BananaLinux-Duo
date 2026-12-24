@@ -1,0 +1,17 @@
+{
+  "archive_receipt_sha256": "526be26bcedc8c0ce0545d5640e5973c76a316cbb1a11377c73dfe529e34bd57",
+  "buildroot_commit": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "graph_sha256": "3614b83dc9b9475c301e2f6ae44cedca8d1f501debe82a404718cfbeafcd3275",
+  "legal_receipt_sha256": "e4c2749503cda9b7e071913b244a49b02451fe27b9679b3032e1a64a802f5955",
+  "legal_witness": {
+    "artifact_sha256": "8eee1f622d8e2928ef0dd57de956ec71e51e8aea93a22e11881b8f5a37b32a3f",
+    "run_id": "51532091730"
+  },
+  "package_count": 120,
+  "qt_source_license_receipt_sha256": "aab9c02e427af89267fc764725127616619b51c531c4d62ebbb3924febe862ed",
+  "recipe_inventory_sha256": "113800a65b8603f37546633c0f60e6c7c7262abd1252bc4ce2da6120deb29edb",
+  "rights_review": "Open-source and host toolchain inputs for isolated compilation only; preserve license obligations; no source archives, binaries or firmware redistributed.",
+  "schema": 1,
+  "scope": "isolated SDK compile/link only; no binary distribution, firmware or device activation",
+  "workflow_sha256": "53cc18429c059779c91040de4f3d8e7005290dcc72ba049cd6765bdddcaa4422"
+}

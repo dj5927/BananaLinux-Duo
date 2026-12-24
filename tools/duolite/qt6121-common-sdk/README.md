@@ -68,10 +68,16 @@ exact `public-graph-lock.json` is committed in a separate reviewed change.
 It cold-fetches only that graph, checks the actual archived bytes and Qt
 license files, runs Buildroot legal-info offline and records notice identities.
 Only public metadata JSON is uploaded, never archives, SDK binaries, firmware,
-or notice/source text files. Neither intent compiles packages or approves
-distribution. A later compile-only hosted lane requires separate review of
-actual notices, source and rights; do not use a metadata/notice witness as an
-SDK success or OTA permission. A local build remains independent.
+or notice/source text files. The first two intents never compile packages or
+approve distribution. The third intent, compile-link-only, requires separate
+review of the actual successful legal witness and an exact public compile lock.
+Every archive is rehashed and the complete legal receipt, notices, manifest
+rows, warnings and Qt source-license receipt must match it. SDK packages are
+then compiled into disposable target staging without network access. Only
+compile-receipt JSON is exported; no device image, installer or SDK archive.
+The smoke client links ARM64 Qt/Wayland; the synthetic Korean .qm test uses
+QEMU without a compositor or network connection. No physical claims or OTA
+permission follow from any diagnostic. A local build remains independent.
 
 ## Rights, device qualification and release
 

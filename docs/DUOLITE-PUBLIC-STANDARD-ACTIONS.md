@@ -71,3 +71,7 @@ cold compile nor a public Actions result proves boot, hardware, save migration,
 display, input, sound, or any authorization for OTA.
 
 The Ozone subset is an explicit separate source graph change, not the original full media archive. It excludes all audio/BGM and obsolete source Spoqa fallback (the existing exact Nanum Gothic install supplies the same target path). Selected visual assets preserve upstream bytes and font-specific notices. The final rights and legal-info review remain pending.
+
+## Metadata-only runner witness
+
+Manual owner-clean-source-metadata is independent of the locked rootfs job. It stages only the exact public Git source, excludes workflow/OTA and rootfs lock files, clones pinned Buildroot, resolves the real Ubuntu graph with explicit apt cmake and checks the actual BR2_HOST_CMAKE_AT_LEAST requirement. The witness emits canonical package metadata and graph hash to the Actions log; it downloads no package archives, runs no legal-info or rootfs build, creates no lock and uploads no artifact. owner-clean-rootfs-only remains locked and now checks the same exact CMake prerequisite before graph validation. Metadata agreement is not a rights or build approval.

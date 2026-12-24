@@ -1,0 +1,24 @@
+{
+  "buildroot": "679b9ead7620bbf193620d1ebf56f53c1764d37a",
+  "distribution_qualified": false,
+  "donor_revision": "f2fa613cef61297281fd3e69523f71dde0ef3729",
+  "package_closure_count": 116,
+  "package_closure_sha256": "82970561c853906d6a73e641f8a2277636f5e40cbc699a885dc655b5137f8ce8",
+  "qt_archive_site": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/",
+  "schema": 1,
+  "scope": "local package QA only; no binary distribution or firmware activation",
+  "unchanged_donor_git_blobs": {
+    "buildroot-qt6121.patch": "9d240b4377d59e2c32acb5073afabe9a1e48c000",
+    "buildroot-qtbase-wayland.patch": "e57253cab98e349d616c896cd05c80c045c4e5f1",
+    "check-sdk.py": "f15f1998db808f295e0a2f5279509062d3603a63",
+    "check-xkb-target.py": "49aa8445d8b007f2cf9c21078e53c3b290fb2289",
+    "qt-source-cache.py": "cb80d84a44ca4940f4d03f3d1495aa9c8e80dec6",
+    "smoke/CMakeLists.txt": "95e9acb5cdf1e2dd0810e1b06de95ef0e663fe42",
+    "smoke/fixture.txt": "01ebd35251a6ee5f05a32155f8a54f6ffea92272",
+    "smoke/main.cpp": "15d33782e0c89b432c0a5bcc9731f63ffa3a07b0",
+    "socket-preflight.c": "bcffdad6eff13529ee0ded996053aab446bbc45e",
+    "test-sdk-path.py": "9b772a0b1a05a56d06c177a4d96919b684db0910",
+    "test-xkb-target.py": "302d8dbf4f5b56a6844f6c945ed2d36b43bbd895"
+  },
+  "upstream_pr_head": "b5e43bd5a2c62d64a4ab042441d155031801e8be"
+}

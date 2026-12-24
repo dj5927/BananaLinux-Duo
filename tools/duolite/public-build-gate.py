@@ -6,6 +6,12 @@ from urllib.parse import urlsplit
 from ipaddress import ip_address
 LOCK='tools/duolite/public-build-lock.json'
 WORKFLOW='.github/workflows/duolite-public-rootfs.yml'
+SA_WORKFLOW='.github/workflows/duolite-public-sa.yml'
+WORKFLOW_PATHS=frozenset((WORKFLOW,SA_WORKFLOW))
+KAIRO_PACKAGE='libretro-kairo98'
+KAIRO_ARCHIVE='kairo98-banana-native-1.6.3-1.tar.gz'
+KAIRO_DIRECTORY='system/kairo98'
+KAIRO_SHA256='021ec5c90847c8cd5732bb048728b17f5043176932de7232d4e27da6d0050843'
 RIGHTS='docs/DUOLITE-PUBLIC-SOURCE-RIGHTS.json'
 BUILDROOT='679b9ead7620bbf193620d1ebf56f53c1764d37a'
 SCOPE='public-source-and-owner-clean-rootfs-build-only'
@@ -34,11 +40,15 @@ def safe_file(root,rel):
     need(p.is_file() and not p.is_symlink() and p.resolve(strict=True)==p,'missing/unsafe file '+rel)
     return p
 def read_lock(meta,repo_name):
-    need(meta.get('schema')=='duolite-public-build-lock-v1' and meta.get('scope')==SCOPE and
+    need(meta.get('schema')=='duolite-public-build-lock-v2' and meta.get('scope')==SCOPE and
          meta.get('repository')==repo_name and meta.get('buildroot_commit')==BUILDROOT,
          'wrong public build lock identity')
-    for key in ('source_inventory_sha256','workflow_sha256','download_graph_sha256','rights_sha256','legal_warnings_sha256'):
+    for key in ('source_inventory_sha256','download_graph_sha256','rights_sha256','legal_warnings_sha256'):
         need(isinstance(meta.get(key),str) and DIGEST.fullmatch(meta[key]),'incomplete lock '+key)
+    workflows=meta.get('workflow_sha256')
+    need(isinstance(workflows,dict) and WORKFLOW in workflows and set(workflows)<=WORKFLOW_PATHS and
+         all(isinstance(h,str) and DIGEST.fullmatch(h) for h in workflows.values()),
+         'missing or unexpected exact public workflow hash map')
     for key in ('source_entry_count','package_count','download_count'):
         need(type(meta.get(key)) is int and meta[key]>0,'incomplete lock '+key)
     need(meta.get('rights_status')=='reviewed' and meta.get('rootfs_only') is True,
@@ -62,10 +72,10 @@ def inventory(repo,commit,src,meta):
         need(path_ok(name) and name not in rows and kind=='blob' and mode in ('100644','100755','120000'),
              'unexpected Git entry '+name)
         need(not name.startswith('ota/') and name!='ota' and
-             (not name.startswith('.github/workflows/') or name==WORKFLOW),
+             (not name.startswith('.github/workflows/') or name in meta['workflow_sha256']),
              'private feed or extra workflow present')
         rows[name]=(mode,oid)
-    for k in (LOCK,RIGHTS,WORKFLOW):
+    for k in (LOCK,RIGHTS,*meta['workflow_sha256']):
         need(k in rows and rows[k][0]=='100644','missing reviewed metadata '+k)
     # Read every blob from the exact Git object; checkout bytes or tar symlinks
     # cannot redirect a source file. Source hash binds both mode and content.
@@ -79,8 +89,8 @@ def inventory(repo,commit,src,meta):
             data=proc.stdout.read(int(n));need(proc.stdout.read(1)==b'\n','truncated Git blob')
             need(hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==oid,'wrong Git blob bytes')
             if name==LOCK:continue
-            if name==WORKFLOW:
-                need(digest(data)==meta['workflow_sha256'],'unreviewed public workflow');continue
+            if name in meta['workflow_sha256']:
+                need(digest(data)==meta['workflow_sha256'][name],'unreviewed public workflow '+name);continue
             review.append([name,mode,digest(data)])
             if name==RIGHTS:need(digest(data)==meta['rights_sha256'],'rights digest mismatch')
             target=src/name
@@ -151,6 +161,20 @@ def origin(u):
         need('.' in host and not host.endswith(('.local','.localhost','.internal','.test','.invalid')) and
              re.fullmatch(r'[a-z0-9.-]+',host),'non-public origin hostname')
     else:need(addr.is_global,'non-public IP origin')
+def repo_file_download(k,name,sub,urls,v,br,src):
+    # Only the reviewed source-only Kairo98 archive. Buildroot's file backend
+    # copies basename from a directory; it is not an arbitrary local-file grant.
+    need(k==KAIRO_PACKAGE and sub==KAIRO_PACKAGE and name==KAIRO_ARCHIVE and len(urls)==1,
+         'unexpected repository file archive identity')
+    expected=src/KAIRO_DIRECTORY
+    # The recipe sets SITE=$(BR2_EXTERNAL_BANANA_PATH)/../system/kairo98.
+    # Accept exactly that spelling or canonical directory from show-info.
+    allowed={'file+'+expected.as_posix(),'file+'+(src/'buildroot').as_posix()+'/../'+KAIRO_DIRECTORY}
+    need(urls[0] in allowed,'unexpected Kairo98 repository file origin')
+    archive=safe_file(src,KAIRO_DIRECTORY+'/'+KAIRO_ARCHIVE)
+    h=hash_declarations(v,name,br,src)
+    need(h==KAIRO_SHA256 and file_digest(archive)==KAIRO_SHA256,'Kairo98 repository archive differs from reviewed source')
+    return {'source':name,'uris':['repo-file:'+KAIRO_DIRECTORY],'sha256':h}
 def verify_materialized(work):
     src=work/'source';meta=json.loads((work/'lock.json').read_text())
     review=json.loads((work/'source-inventory.json').read_text())
@@ -190,12 +214,15 @@ def graph(work):
                 need(local is not None and Path(urls[0][6:]).resolve()==(src/local).resolve(),'unexpected local source')
                 d.append({'source':name,'uris':['local:'+local],'sha256':None})
             else:
-                for u in urls:origin(u)
-                h=hash_declarations(v,name,br,src)
-                key=sub+'/'+name
+                if any(u.startswith('file+') for u in urls):
+                    entry=repo_file_download(k,name,sub,urls,v,br,src)
+                else:
+                    for u in urls:origin(u)
+                    entry={'source':name,'uris':urls,'sha256':hash_declarations(v,name,br,src)}
+                h=entry['sha256'];key=sub+'/'+name
                 need(key not in downloads or downloads[key]==h,'conflicting shared download')
                 downloads[key]=h
-                d.append({'source':name,'uris':urls,'sha256':h})
+                d.append(entry)
         q=r['packages'].get(k)
         need(isinstance(q,dict) and q.get('status')=='reviewed' and isinstance(q.get('basis'),str) and q['basis'].strip()
              and isinstance(q.get('obligations'),str) and q['obligations'].strip(),

@@ -1,0 +1,14 @@
+# Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
+# Source-only evidence; not a complete legal-info rights review. No build lock is approved.
+sha256  76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31  NanumGothic-Regular.ttf
+sha256  eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f  OFL.txt
+sha256  d55f791e41cff9c1d7f677492693a663f9035a30db9a65b5fef32da74092411b  bitmap10x10_chn.bin
+sha256  152725f53903df1b36d1aaec34bf3ccaa38eb3bcee1dd357e067681cb7a81f5c  bitmap10x10_eng.bin
+sha256  bc12ed570c42bb4bb38068d97364387540e16440e3889df20ee161565354d298  bitmap10x10_jpn.bin
+sha256  cc35beebf520d9292fe3773e6c009a0fbbc37fa047107a19d34abf1c4fa8771d  bitmap10x10_kor.bin
+sha256  c954323c5eae4993239431eb7bfbce7525c095982c738a7af1badec90ef32dc7  bitmap10x10_rus.bin
+sha256  3b49c3fd9703257a45c6652e870e77b746d2b3d817ce74104679a24af7ac9a87  bitmap6x10_eng.bin
+sha256  4b0707782153a74db27dfcd629f3e282b726fbf9e9452befefa442bbff524617  bitmap6x10_lse.bin
+sha256  ae16282179bc6c10f8e791349d06415ea94304525f5501a3b4e6aed5444d1865  d9f969054dc7fbb6fa89519036d2b971e0855b51.tar.gz
+sha256  5eef390b74fe568d5c1f9106a04e8a22f6e38eb5a0750babb66dbf6acd21489d  f3b62b847ed21939b668b897b18bbc1defbaae05.tar.gz
+sha256  245ef18c8fa8fbd9fbb5eb25cf43e17c6aace2f95c1ed99873cbd794012bb232  retroarch-v1.22.2.tar.gz

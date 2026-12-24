@@ -1,0 +1,3 @@
+# Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
+# Source-only evidence; not a complete legal-info rights review. No build lock is approved.
+sha256  09e2ff033d39baa8b388a2d7fbc5390bfde99ae3b7c67c7daaf7433fbcf0f01e  elfutils-0.194.tar.bz2

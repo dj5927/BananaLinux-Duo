@@ -17,20 +17,20 @@ digest, and verify the actual resolved owner-clean configuration. Do not
 override the generator or force option from a workflow command line.
 
 Required checked-in lock: tools/duolite/public-build-lock.json
-(schema duolite-public-build-lock-v1). It must contain:
+(schema duolite-public-build-lock-v2). It must contain:
 
 - scope: public-source-and-owner-clean-rootfs-build-only
 - repository: exact new public owner/repository
 - buildroot_commit: 679b9ead7620bbf193620d1ebf56f53c1764d37a
 - source_inventory_sha256 and source_entry_count: canonical JSON array of
   [path, Git mode, SHA256(blob bytes)] for every Git blob sorted by path except
-  the lock itself and the sole public workflow; includes the rights document
+  the lock itself and every exact listed public workflow; includes the rights document
   and all materialized source/notice inputs. Canonical JSON is UTF-8,
   sorted keys, compact separators and ASCII escapes. No changes without review.
-- workflow_sha256: SHA256 of the exact public workflow Git blob
+- workflow_sha256: exact map of workflow path to SHA256 of its Git blob. The rootfs path is mandatory; the only additional allowed path is .github/workflows/duolite-public-sa.yml, if separately reviewed and present. Both are excluded from materialized rootfs build input. Any unnamed workflow, omitted expected workflow or hash mismatch fails closed.
 - download_graph_sha256, package_count, download_count: canonical graph of
   actual resolved Buildroot show-info (normalized local sources; exact external
-  URI lists, source SHA256 declarations, package versions, licenses, license
+  URI lists (including the single exact reviewed repository-local Kairo98 source tarball, normalized as repo-file:system/kairo98 and verified by immutable SHA256 before and after staging), source SHA256 declarations, package versions, licenses, license
   files, redistributable flags and dependencies), using the gate's exact schema.
   Download count counts distinct remote download directory/file keys. Local
   UI/daemon input is covered by immutable Git inventory, not a remote archive.

@@ -1,0 +1,3 @@
+# Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
+# Source-only evidence; not a complete legal-info rights review. No build lock is approved.
+sha256  5cbf639e527fb586bf33e14d59037eab35f78f45154e0b79c784fff474c3bc37  libretro-mgba-7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6.tar.gz

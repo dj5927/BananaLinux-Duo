@@ -1,0 +1,3 @@
+# Candidate source archive SHA256 from independently witnessed HTTPS bytes or pre-existing exact pinned digest.
+# Source-only evidence; not a complete legal-info rights review. No build lock is approved.
+sha256  6521587c3baaba2913cc7445800eea8eac3e6a7db7d47d69ab138778fca7876f  retroarch-glsl-shaders-ce9a41242e27f41e16bc35c28943466cee3e8ff8.tar.gz

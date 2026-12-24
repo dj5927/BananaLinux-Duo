@@ -1,0 +1,24 @@
+# BananaOS Duo family — development handoff / work log
+
+This branch is documentation-only. Build from **main** and pin its exact commit; never build from `dot/worklog`. Each recorded successful source/compile check is scoped to its exact source, configuration and test. Development-only receipts are not boot, emulator runtime, redistribution or OTA activation evidence. The source/donor and board/owner rights gates remain in force. Do not edit earlier reports to claim success retroactively; append the next dated checkpoint with the exact source/build outcomes and remaining conditions.
+
+## 2026-12-25 KST — overnight development
+
+### Source timeline (verified public main)
+
+| Commit | Change |
+| --- | --- |
+| `c1eaf22e1aa4c5c2f98a2e269abb8a9a0cd2f6a9` | Inherited seven-SA source baseline. |
+| `df82f1f642e7dfb42c16bc89cee8289f75b90679` | Correct NGP/WonderSwan exact license installation on both Duo family paths; admit missing exact zlib/libchdr text inputs for Saturn. |
+| `3607381f824eb18ec0b32e483d5fba011e2d9600` | Recognize exact generated Mesa Cortex-A73 ICD; current-project Lite OTA feed/model/checksum/preflight support. |
+| `d8644a8cd6908faec62b049360c3ac474c1bc8e3` | Admit exact declaration-only VDP2 interface; distinct seven-SA private composition route; offline SM7750 persistent SD / boot-count admission predicates. Source inventory locks refreshed after review, no runtime admission changes. |
+
+### 04:10 KST checkpoint
+
+- Lite: [seven-SA integrated owner-clean CI on 3607381](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51641623777) in progress. New exact local native build on d8644a8 launched; pinned Buildroot/source admission, 9 signed LLVM17 packages, 213-package/182-archive graph, exact ARMSX2 source selection verified; cold archive acquisition ongoing. Owner-local seven-SA composer tests passed; actual fresh root and boot component build not yet finished.
+- SM7750: [common target-finalize CI on df82f1f](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51640641773) in progress; exact notice installation correction and regression fixtures passed. Local separately pinned kernel build has both model DTBs verified and real Image/modules still compiling. New exact owner-clean local target-finalize run on d8644a8 preparing. Model-specific data, boot, owner inputs and A/B admission remain independent gates. No final persistent SM7750 image.
+- Saturn: [legal witness on d8644a8](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51647674579) PASS, [exact hosted ARM64 compile](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51648505178) in progress. Prior zlib and VDP2 failures corrected; independent ARM64 auxiliary full compile + executable metadata verification PASS. Package remains compile-only, not an admitted runtime.
+- Flycast: [exact compile witness on c1eaf22](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51622043661) PASS; source/runtime release admission not inferred.
+- OTA: Lite current public feed parser, 11 new + 18 existing offline fixtures passed. SM two distinct model IDs and offline storage/counter tests passed; current single-root carrier is not automatically A/B. No image, OTA, or distribution authorization asserted by synthetic tests.
+- Local build capacity established on a separate native Ubuntu 24.04 WSL workspace; prior work/builds preserved. No private assets, binary payloads, credentials, private logs, physical device data or owner firmware copied to this public worklog.
+- Finish state: **0/2 current final owner-local SD images**. Local builds, actual root/static seals, model-specific boot/firmware inputs and independent composition receipts still required; physical device and OTA activation qualification remain separate. Keep the prior builds running; do not duplicate by restarting them solely because main advances.

@@ -101,7 +101,7 @@ class Family(unittest.TestCase):
     def release(version, *, foreign=False, draft=False, prerelease=True, duplicate=False):
         tag="v"+version
         root=("https://github.com/other/foreign/releases/download/" if foreign else
-              "https://github.com/dj5927/BananaLinux-DuoLite/releases/download/")+tag+"/"
+              "https://github.com/dj5927/BananaLinux-Duo/releases/download/")+tag+"/"
         names=["banana-duolite-rgds-"+version+".update.tar","SHA256SUMS-duolite-rgds.txt"]
         assets=[dict(name=n,state="uploaded",size=100,browser_download_url=root+n) for n in names]
         if duplicate: assets.append(assets[0].copy())
@@ -113,7 +113,7 @@ class Family(unittest.TestCase):
         (self.d/"etc/update-enabled").write_bytes(FAMILY)
         # Fixture-only immutable markers, never system state.
         (self.d/"forbidden").write_text(":\n")
-        for name in ("duolite-ota-feed","duolite-ota-preflight"):
+        for name in ("duo-ota-feed-policy","duolite-ota-preflight"):
             shutil.copy2(LIB/name,self.d/name)
         bin=self.d/"bin";bin.mkdir()
         curl=bin/"curl"
@@ -146,7 +146,12 @@ printf 200
         self.assertIn("latest=0.8.0.41-beta1\n",result.stdout)
         self.assertIn("file=banana-duolite-rgds-0.8.0.41-beta1.update.tar\n",result.stdout)
         self.assertNotIn("\nstate=forged",result.stdout)
-        cached=data/"updates/.feed-duolite-rgds.json"; old=cached.read_bytes()
+        cached=data/"updates/.feed-duolite-rgds-public-v1.json"; old=cached.read_bytes()
+        verified=subprocess.run(["python3",str(self.d/"duo-ota-feed-policy"),str(cached),
+                                 "--board","duolite","--current","0.8.0.41-duo-alpha.6","--prerelease","on",
+                                 "--selection",str(data/"updates/.check-duolite-rgds")],capture_output=True,text=True)
+        self.assertEqual(verified.returncode,0,verified.stderr)
+        self.assertIn("file=banana-duolite-rgds-0.8.0.41-beta1.update.tar",verified.stdout)
         source.write_text("[{ invalid json }]")
         result=check()
         self.assertNotEqual(result.returncode,0,result.stdout)

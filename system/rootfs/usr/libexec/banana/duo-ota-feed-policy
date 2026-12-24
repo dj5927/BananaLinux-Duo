@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Read-only public release selection for the current BananaLinux-Duo source.
+
+No network access, package extraction, disk I/O beyond regular input files, or
+activation. Each board is explicit; a valid release is not permission to apply
+it. SM7750 models remain unqualified and cannot select any package.
+"""
+import argparse
+import json
+import os
+import re
+import stat
+import sys
+from pathlib import Path
+
+REPOSITORY = "dj5927/BananaLinux-Duo"
+RELEASES = "https://github.com/" + REPOSITORY + "/releases/download/"
+MAX_ARCHIVE = 1024 * 1024 * 1024 + 128 * 1024 * 1024
+MAX_FEED = 8 * 1024 * 1024
+MAX_SELECTION = 16 * 1024
+LITE = "duolite"
+VERSION = re.compile(r"([0-9]+(?:\.[0-9]+){2,3})(?:-duo-(alpha|beta)\.([0-9]+)|-beta([0-9]+))")
+BOARDS = {
+    LITE: {
+        "board": LITE, "model": "retroid-duo-lite", "soc": "SM6125",
+        "family": "duolite-rgds-v1", "package_prefix": "banana-duolite-rgds-",
+        "checksum": "SHA256SUMS-duolite-rgds.txt",
+        "device_tree": "sm6125-retroid-pocket-duo-lite.dtb",
+        "layout": "removable GPT / FAT16 / 1 GiB A/B / exFAT data",
+        "selection_supported": True,
+        "runtime_enabled": False,
+        "remaining": ["independent current image and physical boot/rollback qualification",
+                      "permitted firmware distribution or verified owner-local reconstruction",
+                      "explicit immutable release-policy enable marker"],
+    },
+    "duo": {
+        "board": "duo", "model": "retroid-duo", "soc": "SM7750",
+        "family": "retroid-duo-rgds-v1", "device_tree": "sm7750-retroidpocket-duo.dtb",
+        "current_mbr_stamp": "42453331", "selection_supported": False,
+        "runtime_enabled": False,
+        "remaining": ["distinct persistent external SD boot/data admission",
+                      "verified independent inactive root and recoverable boot-entry transaction",
+                      "model-specific firmware rights and physical interrupted-write/rollback evidence"],
+    },
+    "duolite-plus": {
+        "board": "duolite-plus", "model": "retroid-duo-lite-plus", "soc": "SM7750",
+        "family": "retroid-duo-lite-plus-rgds-v1", "device_tree": "sm7750-retroidpocket-duo-lite-plus.dtb",
+        "current_mbr_stamp": "42453332", "selection_supported": False,
+        "runtime_enabled": False,
+        "remaining": ["distinct persistent external SD boot/data admission",
+                      "verified independent inactive root and recoverable boot-entry transaction",
+                      "model-specific firmware rights and physical interrupted-write/rollback evidence"],
+    },
+}
+
+
+def need(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def board_policy(board):
+    need(board in BOARDS, "unknown immutable board")
+    policy = BOARDS[board]
+    need(policy["selection_supported"], "model OTA selection is not qualified")
+    return policy
+
+
+def version_key(value):
+    # Match the existing Lite archive verifier's normalized alpha/beta ordering.
+    need(isinstance(value, str) and len(value) <= 64, "invalid Duo version")
+    match = VERSION.fullmatch(value)
+    need(match is not None, "invalid Duo version")
+    base = tuple(int(n) for n in match.group(1).split("."))
+    stage = 0 if match.group(2) == "alpha" else 1
+    ordinal = int(match.group(3) or match.group(4))
+    need(ordinal > 0, "invalid prerelease ordinal")
+    return base + (0,) * (4 - len(base)), stage, ordinal
+
+
+def regular_text(path, limit):
+    # A local feed/check file is treated as untrusted. Refuse links and oversized
+    # files before reading; do not dereference arbitrary removable-media paths.
+    info = path.lstat()
+    need(stat.S_ISREG(info.st_mode) and info.st_size <= limit, "unsafe or oversized feed/check file")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+                 | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        need(stat.S_ISREG(opened.st_mode) and opened.st_size <= limit
+             and (opened.st_dev, opened.st_ino) == (info.st_dev, info.st_ino),
+             "feed/check changed or is not regular")
+        data = stream.read(limit + 1)
+    need(len(data) <= limit, "oversized feed/check file")
+    return data.decode("utf-8-sig")
+
+
+def unique_object(items):
+    obj = {}
+    for key, value in items:
+        need(key not in obj, "duplicate JSON member")
+        obj[key] = value
+    return obj
+
+
+def invalid_constant(value):
+    raise ValueError("invalid JSON constant: " + value)
+
+
+def load_feed(path):
+    value = json.loads(regular_text(path, MAX_FEED),
+                       object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    need(isinstance(value, list), "not a release list")
+    for release in value:
+        need(isinstance(release, dict), "invalid release object")
+        assets = release.get("assets", [])
+        need(isinstance(assets, list) and all(isinstance(a, dict) for a in assets),
+             "invalid release asset list")
+    return value
+
+
+def release_candidate(release, policy):
+    # Only prerelease versions admitted by the existing archive verifier exist
+    # for this source. A source-only tag or non-prerelease beta must not
+    # masquerade as a firmware release.
+    tag = release.get("tag_name")
+    if (not isinstance(tag, str) or not tag.startswith("v")
+            or release.get("draft") is not False or release.get("prerelease") is not True):
+        return None
+    version = tag[1:]
+    try:
+        key = version_key(version)
+    except ValueError:
+        return None
+    package = policy["package_prefix"] + version + ".update.tar"
+    checksum = policy["checksum"]
+    expected = {package: MAX_ARCHIVE, checksum: MAX_SELECTION}
+    admitted = {}
+    for asset in release.get("assets", []):
+        name = asset.get("name")
+        if not isinstance(name, str) or name not in expected:
+            continue
+        size = asset.get("size")
+        url = asset.get("browser_download_url")
+        if (name in admitted or type(size) is not int or not 0 < size <= expected[name]
+                or asset.get("state") != "uploaded" or url != RELEASES + tag + "/" + name):
+            return None
+        admitted[name] = (size, url)
+    if set(admitted) != set(expected):
+        return None
+    body = release.get("body")
+    # The shell/UI protocol is one key per line. Never emit release-body lines
+    # as new records, control characters, or unbounded content.
+    notes = ""
+    if isinstance(body, str):
+        notes = " ".join("".join(ch if ch.isprintable() else " " for ch in body).split())[:1024]
+    return key, {"state": "newer", "latest": version, "tag": tag, "prerelease": "1",
+                 "file": package, "url": admitted[package][1], "size": str(admitted[package][0]),
+                 "sums": admitted[checksum][1], "notes": notes}
+
+
+def select(releases, board, current, prerelease):
+    policy = board_policy(board)
+    current_key = version_key(current)
+    need(prerelease in ("on", "off"), "invalid prerelease setting")
+    if prerelease == "off":
+        return {"state": "none"}
+    ranked = {}
+    ambiguous = set()
+    for release in releases:
+        candidate = release_candidate(release, policy)
+        if candidate is None:
+            continue
+        key, fields = candidate
+        if key in ranked:
+            ambiguous.add(key)
+        else:
+            ranked[key] = fields
+    for key in ambiguous:
+        ranked.pop(key, None)
+    if not ranked:
+        return {"state": "none"}
+    key = max(ranked)
+    if key <= current_key:
+        return {"state": "current"}
+    return ranked[key]
+
+
+def read_selection(path):
+    pairs = {}
+    for line in regular_text(path, MAX_SELECTION).splitlines():
+        key, delim, value = line.partition("=")
+        need(delim and re.fullmatch(r"[a-z_]+", key) and key not in pairs,
+             "duplicate or invalid check field")
+        pairs[key] = value
+    return pairs
+
+
+def validate_selection(releases, board, current, prerelease, check_path):
+    selection = read_selection(check_path)
+    expected = select(releases, board, current, prerelease)
+    need(expected.get("state") == "newer", "no exact current release selected")
+    valid_state = selection.get("state") == "newer" or (
+        selection.get("state") == "error" and selection.get("last_state") == "newer")
+    need(valid_state and selection.get("board") == board and selection.get("current") == current
+         and selection.get("prerelease_setting") == prerelease and selection.get("channel") == "github",
+         "stale or foreign check context")
+    for key in ("latest", "tag", "prerelease", "file", "url", "size", "sums"):
+        need(selection.get(key) == expected[key], "release metadata mismatch: " + key)
+    return expected
+
+
+def checksum_for(data, board, asset):
+    policy = board_policy(board)
+    prefix = policy["package_prefix"]
+    suffix = ".update.tar"
+    need(asset.startswith(prefix) and asset.endswith(suffix), "foreign checksum asset")
+    version_key(asset[len(prefix):-len(suffix)])
+    need(len(data) <= MAX_SELECTION, "oversized checksum list")
+    matches = []
+    for line in data.decode("ascii").splitlines():
+        if not line:
+            continue
+        match = re.fullmatch(r"([0-9A-Fa-f]{64}) [ *]([A-Za-z0-9_.+-]+)", line)
+        need(match is not None, "malformed checksum list")
+        if match.group(2) == asset:
+            matches.append(match.group(1).lower())
+    need(len(matches) == 1, "checksum list must contain one exact asset digest")
+    return matches[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("feed", type=Path, nargs="?")
+    parser.add_argument("--board", required=True, choices=BOARDS)
+    parser.add_argument("--current")
+    parser.add_argument("--prerelease", choices=("on", "off"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--validate", action="store_true")
+    mode.add_argument("--selection", type=Path)
+    mode.add_argument("--contract", action="store_true")
+    mode.add_argument("--checksum-for")
+    args = parser.parse_args()
+    if args.contract:
+        need(args.feed is None and args.current is None and args.prerelease is None,
+             "model contract takes no feed or version")
+        print(json.dumps(BOARDS[args.board], sort_keys=True))
+        return
+    if args.checksum_for is not None:
+        need(args.feed is None and args.current is None and args.prerelease is None,
+             "checksum check takes no feed or version")
+        print(checksum_for(sys.stdin.buffer.read(MAX_SELECTION+1), args.board, args.checksum_for))
+        return
+    board_policy(args.board)
+    need(args.feed is not None, "release feed required")
+    releases = load_feed(args.feed)
+    if args.validate:
+        return
+    need(args.current is not None and args.prerelease is not None, "current version and prerelease setting required")
+    fields = (validate_selection(releases, args.board, args.current, args.prerelease, args.selection)
+              if args.selection else select(releases, args.board, args.current, args.prerelease))
+    for key, value in fields.items():
+        print(key + "=" + value)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, UnicodeError, TypeError) as exc:
+        print("update feed: rejected: " + str(exc), file=sys.stderr)
+        raise SystemExit(1)

@@ -22,6 +22,7 @@ if os.path.lexists(root / "etc/banana/update-enabled"):
 required_exec = (
     "etc/init.d/rcS", "usr/libexec/banana/update", "usr/libexec/banana/update-duolite-boot",
     "usr/libexec/banana/update-duolite-rgds", "usr/libexec/banana/duolite-ota-preflight",
+    "usr/libexec/banana/duo-ota-feed-policy",
     "usr/libexec/banana/duolite-launch-hardware", "usr/libexec/banana/duolite-audio",
     "usr/libexec/banana/volume-duolite",
     "usr/libexec/banana/duolite-sd-profile", "usr/libexec/banana/duolite-service",

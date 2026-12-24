@@ -21,11 +21,11 @@ SLOT=$(cat "$RUN/slot" 2>/dev/null)
 BOARD=$(cat /etc/banana/board 2>/dev/null)
 VERSION=$(cat /etc/banana/release 2>/dev/null)
 FAMILY=duolite-rgds-v1
-FEED_PARSER="$(dirname "$0")/duolite-ota-feed"
+FEED_PARSER="$(dirname "$0")/duo-ota-feed-policy"
 STATUS=$RUN/update-status
 UPDATES=$DATA/updates
 CHECK=$UPDATES/.check-duolite-rgds
-FEED=https://api.github.com/repos/dj5927/BananaLinux-DuoLite/releases?per_page=20
+FEED=https://api.github.com/repos/dj5927/BananaLinux-Duo/releases?per_page=20
 CHANNEL=github; SRC=GitHub
 BETA_FEED=; BETA_USER=; BETA=; CHOSEN=
 # The on-card and installed family must both belong to the new port before
@@ -121,7 +121,7 @@ dfail() { dl "failed: $*"; echo "update: $*" >&2; rm -f $DL.pid; unawake; exit 1
 # only when no one alive holds it, and given back only when it is still this one's)
 awake() { _p=$(cat $RUN/awake.pid 2>/dev/null); { [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null; } || echo $$ > $RUN/awake.pid; }
 unawake() { [ "$(cat $RUN/awake.pid 2>/dev/null)" = "$$" ] && rm -f $RUN/awake.pid; :; }
-CURL="curl -sS --connect-timeout 20 --speed-limit 1024 --speed-time 60"
+CURL="curl -q -sS --connect-timeout 20 --speed-limit 1024 --speed-time 60"
 # the beta channel's password, for its requests only (curl doesn't send it on to another host a redirect leads to)
 AUTH=; [ $CHANNEL = beta ] && AUTH="-K $BETA"
 # a request, tried a second time 3 s later when the name didn't resolve, the connection failed or timed out (the
@@ -149,7 +149,7 @@ net_error() {
 # Same download, checksum and inactive-root writer; OpenABL uses BLS instead
 # of the RG DS extlinux boot entries.
 if [ "$BOARD" = duolite ]; then
-    . "${BANANA_UPDATE_BOOT_HELPER:-/usr/libexec/banana/update-duolite-boot}"
+    . /usr/libexec/banana/update-duolite-boot
 fi
 
 case $1 in
@@ -304,7 +304,7 @@ check)
     # (the beta channel's builds are all test versions: counted whatever Test versions says)
     [ $CHANNEL = beta ] && pre=on
     feed=$UPDATES/.feed.json; etag=$UPDATES/.feed.etag; hdr=$RUN/update-feed.hdr
-    [ "$BOARD" != duolite ] || { feed=$UPDATES/.feed-duolite-rgds.json; etag=$UPDATES/.feed-duolite-rgds.etag; }
+    [ "$BOARD" != duolite ] || { feed=$UPDATES/.feed-duolite-rgds-public-v1.json; etag=$UPDATES/.feed-duolite-rgds-public-v1.etag; }
     [ $CHANNEL = beta ] && { feed=$UPDATES/.feed-beta.json; etag=$UPDATES/.feed-beta.etag; }
     now=$(date +%s); fetched=$(num "$(field fetched)"); checked=$(num "$(field checked)"); err=
     attempt="$now-$$"; check_source=cache; code=; rc=; previous=0
@@ -328,7 +328,7 @@ check)
         [ "$BOARD" != duolite ] || set -- "$@" --max-time 30 -H "Cache-Control: no-cache"
         [ -s "$feed" ] && [ -s "$etag" ] && set -- "$@" -H "If-None-Match: $(cat "$etag")"
         rm -f "$feed.new" "$hdr"
-        code=$(net $CURL $AUTH $BANANA_UPDATE_CURL "$@" "$FEED"); rc=$?
+        code=$(net $CURL $AUTH "$@" "$FEED"); rc=$?
         code=$(printf '%s' "$code" | tail -c 3)     # (a second try: both tries' codes)
         if [ $rc != 0 ]; then
             err=$(net_error $rc "$SRC")
@@ -336,7 +336,7 @@ check)
             case $code in
             000|200)   # (000: a file:// feed)
                 if [ -s "$feed.new" ]; then
-                    if ! "$FEED_PARSER" "$feed.new" --validate; then
+                    if ! "$FEED_PARSER" "$feed.new" --board "$BOARD" --validate; then
                         err="$SRC returned an invalid release list"
                     elif mv -f "$feed.new" "$feed"; then
                         sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$hdr" 2>/dev/null | tr -d '\r' > "$etag"
@@ -378,7 +378,7 @@ check)
         fi
         rm -f "$feed.new" "$hdr"
     fi
-    if [ -z "$err" ] && ! "$FEED_PARSER" "$feed" --validate; then
+    if [ -z "$err" ] && ! "$FEED_PARSER" "$feed" --board "$BOARD" --validate; then
         err="$SRC returned an invalid cached release list"
     fi
     if [ -n "$err" ]; then
@@ -408,47 +408,64 @@ check)
     {
         printf 'checked=%s\nfetched=%s\nboard=%s\ncurrent=%s\nprerelease_setting=%s\nchannel=%s\n' "$now" "$fetched" "$BOARD" "$VERSION" "$preset" "$CHANNEL"
         printf 'attempted=%s\nattempt=%s\ncheck_source=%s\nhttp_code=%s\ncurl_code=%s\n' "$now" "$attempt" "$check_source" "$(num "$code")" "$(num "$rc")"
-        "$FEED_PARSER" "$feed" --current "$VERSION" --prerelease "$pre"
+        "$FEED_PARSER" "$feed" --board "$BOARD" --current "$VERSION" --prerelease "$pre"
     } > "$CHECK.new" && mv -f "$CHECK.new" "$CHECK" || {
         rm -f "$CHECK.new"; echo "update: can't select or write release check" >&2; exit 1;
     }
     cat $CHECK
     ;;
 download)
-    mkdir -p $RUN $PARTIAL 2>/dev/null
-    exec 9> $RUN/update-download.lock
+    # The archive cache must be on the same proved external SD as the
+    # running root, not an unmounted data path or internal storage.
+    [ "$RUN" = /run/banana ] && [ "$DATA" = /data/banana ] || { echo "update: real SD runtime paths required" >&2; exit 1; }
+    [ "$DISK" = /dev/mmcblk0 ] && [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
+    duolite_guard
+    for dir in "$DATA" "$UPDATES" "$PARTIAL"; do
+        [ ! -L "$dir" ] && { [ ! -e "$dir" ] || [ -d "$dir" ]; } ||
+            { echo "update: unsafe archive cache path" >&2; exit 1; }
+    done
+    mkdir -p "$RUN" "$PARTIAL" 2>/dev/null || { echo "update: cannot create external SD cache" >&2; exit 1; }
+    exec 9> "$RUN/update-download.lock"
     flock -n 9 || { echo "update: a download is already running" >&2; exit 1; }
-    echo $$ > $DL.pid
+    echo $$ > "$DL.pid"
     cpid=
-    F=$(field file); URL=$(field url); SUMS=$(field sums); TOTAL=$(num "$(field size)"); TOTAL=${TOTAL:-0}
-    [ "$(field state)" = newer ] || [ "$(field last_state)" = newer ] || dfail "there is no newer version to download: Check for updates first"
-    [ "$(field board)" = "$BOARD" ] || dfail "that check was for the $(field board), this is the $BOARD"
-    case $F in banana-duolite-rgds-*.update.tar) ;; *) dfail "the release's package has an odd name ($F)" ;; esac
-    case "$URL" in https://github.com/dj5927/BananaLinux-DuoLite/releases/download/*/"$F") ;; *) dfail "foreign release URL" ;; esac
-    case "$SUMS" in https://github.com/dj5927/BananaLinux-DuoLite/releases/download/*/SHA256SUMS-duolite-rgds.txt) ;; *) dfail "foreign checksum URL" ;; esac
-    case $F in */*|.*) dfail "the release's package has an odd name ($F)" ;; esac
+    # Validate the entire cached selection against the exact release/tag and
+    # currently installed board/version/prerelease context. Use only the
+    # validated values emitted by the parser (do not reread mutable .check).
+    selected=$("$FEED_PARSER" "$UPDATES/.feed-duolite-rgds-public-v1.json" --board "$BOARD" --current "$VERSION" --prerelease "$(conf_get update_prerelease on)" --selection "$CHECK") ||
+        dfail "the release check changed or is not valid: Check for updates first"
+    F=$(printf '%s\n' "$selected" | sed -n 's/^file=//p')
+    URL=$(printf '%s\n' "$selected" | sed -n 's/^url=//p')
+    SUMS=$(printf '%s\n' "$selected" | sed -n 's/^sums=//p')
+    TOTAL=$(num "$(printf '%s\n' "$selected" | sed -n 's/^size=//p')")
+    [ -n "$F" ] && [ -n "$URL" ] && [ -n "$SUMS" ] && [ -n "$TOTAL" ] || dfail "invalid release metadata"
     # what an earlier download of another version left goes
     for f in "$PARTIAL"/*; do [ -e "$f" ] && [ "${f##*/}" != "$F" ] && rm -f "$f"; done
+    for file in "$PARTIAL/$F" "$UPDATES/$F"; do
+        [ ! -L "$file" ] && { [ ! -e "$file" ] || [ -f "$file" ]; } ||
+            dfail "unsafe update archive path"
+    done
     T=$PARTIAL/$F
     [ -f "$UPDATES/$F" ] && T=$UPDATES/$F      # already here (a download that finished, or copied over): checked again
     have=$(size_of "$T"); have=${have:-0}
     [ "$TOTAL" -gt 0 ] && [ "$have" -gt "$TOTAL" ] && { rm -f "$T"; have=0; }
     # room for the rest of it, and for the copy apply unpacks beside it while it installs, and 32 MB to spare
-    free=${BANANA_UPDATE_FREE_KB:-$(df -Pk "$UPDATES" 2>/dev/null | awk 'NR == 2 { print $4 }')}
+    free=$(num "$(df -Pk "$UPDATES" 2>/dev/null | awk 'NR == 2 { print $4 }')")
+    [ -n "$free" ] || dfail "cannot verify free space on the SD"
     need=$(( (TOTAL - have + TOTAL) / 1024 + 32768 ))
     [ -n "$free" ] && [ "$free" -lt "$need" ] &&
         dfail "not enough space on the card: the update needs $(( need / 1024 )) MB free (the download, and its unpacked copy while it installs); there are $(( free / 1024 )) MB"
     dl "downloading $have $TOTAL"
     # the release's checksum first (small): the package isn't fetched if it can't be checked
     [ "$(lastchan)" = $CHANNEL ] || dfail "the update channel changed since the check: Check for updates again"
-    sum=$(net $CURL -fL $AUTH $BANANA_UPDATE_CURL "$SUMS") || dfail "$(net_error $? "$SRC") (fetching SHA256SUMS-duolite-rgds.txt)"
-    sum=$(printf '%s\n' "$sum" | awk -v f="$F" '$2 == f || $2 == "*" f { print $1; exit }')
-    [ ${#sum} = 64 ] || dfail "the release's SHA256SUMS-duolite-rgds.txt doesn't list $F"
+    sum=$(net $CURL -fL $AUTH --max-time 30 --max-filesize 16384 "$SUMS") || dfail "$(net_error $? "$SRC") (fetching SHA256SUMS-duolite-rgds.txt)"
+    sum=$(printf '%s\n' "$sum" | "$FEED_PARSER" --board "$BOARD" --checksum-for "$F") ||
+        dfail "the release's SHA256SUMS-duolite-rgds.txt has no unique valid digest for $F"
     trap 'trap - TERM INT HUP; [ -n "$cpid" ] && kill $cpid 2>/dev/null; dl "cancelled $(size_of "$T") $TOTAL"; rm -f $DL.pid; unawake; exit 130' TERM INT HUP
     if [ "$TOTAL" = 0 ] || [ "$have" -lt "$TOTAL" ]; then
         for again in 1 2; do
             # resumed from what is there (-C -): GitHub's file host answers ranges
-            $CURL -fL $AUTH $BANANA_UPDATE_CURL -C - -o "$T" "$URL" 2>/dev/null &
+            $CURL -fL $AUTH -C - -o "$T" "$URL" 2>/dev/null &
             cpid=$!
             while kill -0 $cpid 2>/dev/null; do dl "downloading $(size_of "$T") $TOTAL"; awake; sleep 1; done
             wait $cpid; rc=$?; cpid=
@@ -469,6 +486,8 @@ download)
         rm -f "$T"
         dfail "the download is damaged: its SHA-256 doesn't match the release's SHA256SUMS, so it was deleted. Download it again"
     fi
+    /usr/libexec/banana/duolite-ota-preflight "$T" --newer-than "$VERSION" >/dev/null ||
+        dfail "downloaded archive failed exact family/version/member verification"
     [ "$T" = "$UPDATES/$F" ] || mv -f "$T" "$UPDATES/$F" || dfail "can't move the download into banana/updates"
     trap - TERM INT HUP
     mkdir -p $DATA/logs; echo "$(date '+%Y-%m-%d %H:%M:%S') downloaded $F (SHA-256 checked)" >> $DATA/logs/updates.log

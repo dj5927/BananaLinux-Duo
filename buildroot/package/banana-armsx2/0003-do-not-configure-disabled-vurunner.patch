@@ -1,0 +1,17 @@
+Subject: [PATCH] Do not configure the disabled VU test runner
+
+# Upstream EXCLUDE_FROM_ALL still configures missing filtered test harness
+# files. The native SDL build retains its VU recompiler; this optional test
+# executable is admitted only when both explicit upstream switches are on.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -104,8 +104,6 @@
+ 		message(FATAL_ERROR "ENABLE_VURUNNER requires ENABLE_RECOMPILER_TEST_HOOKS=ON.")
+ 	endif()
+ 	add_subdirectory(pcsx2-vurunner)
+-else()
+-	add_subdirectory(pcsx2-vurunner EXCLUDE_FROM_ALL)
+ endif()
+ 
+ # SDL3 / kmsdrm frontend (handheld target)

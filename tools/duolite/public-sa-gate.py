@@ -796,7 +796,11 @@ def superdrastic_compiled_checks(work,p,deps):
     # Static readelf only: ET_DYN, AArch64, SDL exports, no runtime path.
     # Never dlopen, execute, or test an upstream DRM-master constructor.
     verifier=g.safe_file(work/'source','buildroot/package/duo-superdrastic-witness/verify-elf.py')
-    subprocess.run([sys.executable,'-B',str(verifier),str(q),'/usr/bin/readelf'],check=True)
+    host,triple,stage=ppsspp_sdk_metadata(work,engine='superdrastic')
+    g.need(host.is_dir() and host.resolve(strict=True)==host and host.is_relative_to(work) and
+           stage.is_dir() and stage.resolve(strict=True)==stage and stage.is_relative_to(host),
+           'unexpected SuperDraStic SDK path')
+    subprocess.run([sys.executable,'-B',str(verifier),str(q),'/usr/bin/readelf',str(stage)],check=True)
     headers=subprocess.check_output(['/usr/bin/readelf','-W','-l',str(q)],text=True)
     g.need('INTERP' not in headers and 'Requesting program interpreter:' not in headers,
            'companion must not be an executable')

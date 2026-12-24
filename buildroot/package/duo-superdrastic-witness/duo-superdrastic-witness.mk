@@ -36,7 +36,7 @@ define DUO_SUPERDRASTIC_WITNESS_BUILD_CMDS
 				-I$(STAGING_DIR)/usr/include/libdrm -I$(DUO_SUPERDRASTIC_WITNESS_RC)/include -I$(DUO_SUPERDRASTIC_WITNESS_RC)/src -Isrc/third_party/stb \
 				-c "$$1" -o "$$out"' _ {} && \
 		$(TARGET_CC) $(DUO_SUPERDRASTIC_WITNESS_CFLAGS) -O2 -shared -fPIC -o libsuperdrastic-witness.so obj/*.o $(TARGET_LDFLAGS) -ldrm -lpthread -ldl -lm
-	$(HOST_DIR)/bin/python3 $(BR2_EXTERNAL_BANANA_PATH)/package/duo-superdrastic-witness/verify-elf.py $(@D)/libsuperdrastic-witness.so $(TARGET_CROSS)readelf
+	$(HOST_DIR)/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/package/duo-superdrastic-witness/verify-elf.py $(@D)/libsuperdrastic-witness.so $(TARGET_CROSS)readelf "$(STAGING_DIR)"
 endef
 
 $(eval $(generic-package))

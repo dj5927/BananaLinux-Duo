@@ -278,6 +278,9 @@ jobs:
           fi
           # Package build target only; no package install, rootfs, or all.
           if ! offline make -j2 "${make_args[@]}" "$pkg-build" > "$work/build.log" 2>&1; then
+            if [[ "$SA_ENGINE" == superdrastic ]]; then
+              grep -E '^SUPERDRASTIC_(LINK_RECEIPT|SDK_LOADER) \{' "$work/build.log" | tail -n 2 || true
+            fi
             grep -Ei -B 3 -A 14 '(fatal error:|error:|CMake Error|Error [0-9]|No space|hash mismatch)' "$work/build.log" | tail -n 120 | sed "s#$work#<work>#g" || true
             exit 1
           fi

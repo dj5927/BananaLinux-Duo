@@ -22,3 +22,7 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - OTA: Lite current public feed parser, 11 new + 18 existing offline fixtures passed. SM two distinct model IDs and offline storage/counter tests passed; current single-root carrier is not automatically A/B. No image, OTA, or distribution authorization asserted by synthetic tests.
 - Local build capacity established on a separate native Ubuntu 24.04 WSL workspace; prior work/builds preserved. No private assets, binary payloads, credentials, private logs, physical device data or owner firmware copied to this public worklog.
 - Finish state: **0/2 current final owner-local SD images**. Local builds, actual root/static seals, model-specific boot/firmware inputs and independent composition receipts still required; physical device and OTA activation qualification remain separate. Keep the prior builds running; do not duplicate by restarting them solely because main advances.
+
+### 04:11 KST update
+
+- Exact SM7750 d8644a8 local controller launched on separate native ext4 work directory. Initial reviewed public source staging produced its exact build-scope receipt; offline legal and common target-finalize remain pending. Both Lite and SM local builds now have independent work directories, process/resource guards and private output plans. No public binary release.

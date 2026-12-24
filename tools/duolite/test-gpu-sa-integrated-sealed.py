@@ -23,4 +23,13 @@ class Test(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             r=Path(d);(r/'source').mkdir()
             self.assertRaises(ValueError,m['reviewed'],r)
+    def test_turnip_exact_cpu_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);p=root/'usr/share/vulkan/icd.d';p.mkdir(parents=True)
+            correct=p/'freedreno_icd.cortex-a73.json';correct.write_text('{}')
+            self.assertEqual(m['select_turnip_icd'](root),correct)
+            wrong=p/'freedreno_icd.cortex-a53.json';correct.rename(wrong)
+            self.assertRaises(ValueError,m['select_turnip_icd'],root)
+            wrong.rename(correct);(p/'freedreno_icd.json').write_text('{}')
+            self.assertRaises(ValueError,m['select_turnip_icd'],root)
 if __name__=='__main__':unittest.main()

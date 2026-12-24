@@ -21,9 +21,17 @@ with tempfile.TemporaryDirectory(prefix="turnip-metadata-fixture-") as td:
         except (ValueError,OSError):return
         raise AssertionError("unsafe test fixture accepted")
     write();assert m.verify(root)["icd"]["path"].endswith("freedreno_icd.aarch64.json")
+    # Exercise the actual pinned Mesa/Buildroot filename as well as the
+    # generic forms; a different board CPU must not pass by wildcard.
+    p.rename(icd/"freedreno_icd.cortex-a73.json");p=icd/"freedreno_icd.cortex-a73.json"
+    assert m.verify(root)["icd"]["path"].endswith(p.name)
+    p.rename(icd/"freedreno_icd.cortex-a53.json");p=icd/"freedreno_icd.cortex-a53.json";deny()
+    p.rename(icd/"freedreno_icd.cortex-a73.json");p=icd/"freedreno_icd.cortex-a73.json"
+    p.rename(icd/"freedreno_icd.json");p=icd/"freedreno_icd.json";assert m.verify(root)["icd"]["path"].endswith(p.name)
+    p.rename(icd/"freedreno_icd.cortex-a73.json");p=icd/"freedreno_icd.cortex-a73.json"
     write("/usr/lib/libMali.so");deny();write()
     extra=icd/"freedreno_icd.json";extra.write_text("{}");deny();extra.unlink()
     (lib/"libvulkan_freedreno.so").write_bytes(b"not ELF");deny();(lib/"libvulkan_freedreno.so").write_bytes(header)
     marker=root/"etc/banana/duolite-ra-vulkan-qualified";marker.parent.mkdir(parents=True);marker.touch();deny();marker.unlink()
     (lib/"libvulkan.so.1").unlink();(lib/"libvulkan.so.1").symlink_to("/etc/passwd");deny()
-print("PASS synthetic Turnip metadata parser: valid shape and 5 denials (no compiled/hardware claim)")
+print("PASS synthetic Turnip metadata parser: 3 exact manifest names and 6 denials (no compiled/hardware claim)")

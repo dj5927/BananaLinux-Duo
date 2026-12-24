@@ -6,6 +6,20 @@ from pathlib import Path
 def need(ok,msg):
     if not ok: raise ValueError(msg)
 
+def select_icd(root):
+    """One real Lite manifest, including the pinned Mesa 26.3.1 CPU suffix."""
+    root=root.resolve(strict=True)
+    icddir=root/"usr/share/vulkan/icd.d"
+    need(icddir.resolve(strict=True).is_relative_to(root),"escaping ICD dir")
+    icds=list(icddir.glob("freedreno_icd*.json"))
+    need(len(icds)==1 and not icds[0].is_symlink() and icds[0].is_file(),"missing/ambiguous generated Turnip ICD")
+    p=icds[0]
+    # Mesa 26.3.1 uses host_machine.cpu(), not cpu_family(), for the
+    # architecture-specific manifest suffix. The pinned Lite Buildroot
+    # cross configuration is AArch64 Cortex-A73, not generic AArch64.
+    need(p.name in ("freedreno_icd.aarch64.json","freedreno_icd.json","freedreno_icd.cortex-a73.json"),"unexpected ICD filename "+p.name)
+    return p
+
 def verify(root):
     root=root.resolve(strict=True)
     def target(rel):
@@ -19,11 +33,7 @@ def verify(root):
              "not little-endian AArch64 ELF "+rel)
         with p.open("rb") as f: h=hashlib.file_digest(f,"sha256").hexdigest()
         return {"path":rel,"bytes":p.stat().st_size,"sha256":h}
-    icddir=root/"usr/share/vulkan/icd.d"
-    need(icddir.resolve(strict=True).is_relative_to(root),"escaping ICD dir")
-    icds=list(icddir.glob("freedreno_icd*.json"))
-    need(len(icds)==1 and not icds[0].is_symlink() and icds[0].is_file(),"missing/ambiguous generated Turnip ICD")
-    p=icds[0]; need(p.name in ("freedreno_icd.aarch64.json","freedreno_icd.json"),"unexpected ICD filename")
+    p=select_icd(root)
     raw=p.read_bytes(); need(len(raw)<4096,"oversized ICD")
     obj=json.loads(raw); info=obj.get("ICD",{})
     need(info.get("library_path") in ("/usr/lib/libvulkan_freedreno.so","libvulkan_freedreno.so"),

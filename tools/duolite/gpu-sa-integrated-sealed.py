@@ -7,6 +7,7 @@ installer=runpy.run_path(str(HERE.parent.parent/'buildroot/board/duolite/gpu-sa-
 need=installer['need']; root=installer['root']; staged_path=installer['staged_path']
 PREFIX=installer['PREFIX']; MARK=installer['MARK']; MARK_BYTES=installer['MARK_BYTES']
 ENGINES=installer['ENGINES']
+select_turnip_icd=runpy.run_path(str(HERE.parent.parent/'buildroot/board/duolite/vulkan-qualification/verify-turnip-build.py'))['select_icd']
 def digest(b):return hashlib.sha256(b).hexdigest()
 def canon(v):return json.dumps(v,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode()
 def regular(p,base):return installer['regular'](p,base)
@@ -144,9 +145,7 @@ def seal(work):
             need('volatile const bool private_install_disabled = true;' in source.read_text() and 'if (private_install_disabled) return EXIT_FAILURE;' in source.read_text(),'DuckStation actual build guard missing')
         records[n]={'path':rel,'sha256':match(p),'bytes':p.stat().st_size,'closure':closure(p),'execution_admitted':False}
         print('GPU_SA_SEALED_ENGINE '+canon({'engine':n,**records[n]}).decode(),flush=True)
-    icddir=target/'usr/share/vulkan/icd.d' ;icds=list(icddir.glob('freedreno_icd*.json'))
-    need(len(icds)==1 and icds[0].name in ('freedreno_icd.aarch64.json','freedreno_icd.json'),'missing/ambiguous Turnip ICD')
-    icd=regular(icds[0],target);raw=icd.read_bytes();need(len(raw)<4096,'oversized ICD')
+    icd=regular(select_turnip_icd(target),target);raw=icd.read_bytes();need(len(raw)<4096,'oversized ICD')
     inf=json.loads(raw)['ICD'];need(inf['library_path'] in ('/usr/lib/libvulkan_freedreno.so','libvulkan_freedreno.so'),'wrong ICD driver path')
     driver_aliases=[];driver=staged_path(target,'usr/lib/libvulkan_freedreno.so',driver_aliases)
     for rel,value in driver_aliases:

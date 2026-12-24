@@ -92,7 +92,10 @@ RETROARCH_CONF_OPTS = --prefix=/usr \
 
 ifeq ($(BR2_BANANA_DUOLITE_RA_VULKAN_QUALIFICATION),y)
 RETROARCH_DEPENDENCIES += vulkan-loader vulkan-headers host-python3
-RETROARCH_CONF_OPTS += --enable-vulkan --enable-vulkan_display --enable-glslang --enable-builtinglslang --enable-slang --enable-spirv_cross
+# Quickbuild's explicit --enable-glslang forces a system-header probe and
+# aborts before its bundled fallback. Keep that probe auto, explicitly enable
+# builtin glslang, Vulkan and Slang, and require the existing compiled receipts.
+RETROARCH_CONF_OPTS += --enable-vulkan --enable-vulkan_display --enable-builtinglslang --enable-slang --enable-spirv_cross
 # Builtin glslang and SPIRV-Cross are compiled from the same pinned RetroArch
 # archive. The source files carry their upstream notices; do not fetch shaders/assets.
 RETROARCH_LICENSE += , BSD-3-Clause (glslang), MIT (SPIR-V and libretro Vulkan API headers), Apache-2.0 (Vulkan headers, SPIRV-Cross)

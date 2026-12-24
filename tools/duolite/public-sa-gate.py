@@ -704,27 +704,28 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
         return p,candidates[p]
     fixed={staged_path(d) for d in libdirs}-{None}
     violations=[]
+    # Exact package-only staging evidence, never a runtime search rule.
+    diagnostic_prefix='PPSSPP' if engine in PPSSPP_ENGINES else 'ARMSX2'
     def path_violation(n,p,sha,value,reason):
-        if engine not in PPSSPP_ENGINES:g.need(False,reason+' '+n+' '+value)
         # This is evidence, never an input to provider lookup. Continue only
         # through the fixed canonical SDK directories; final result refuses.
         row={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
              'rpath':value,'reason':reason,'scope':'not admitted'}
         violations.append(row)
-        print('PPSSPP_SDK_RPATH_VIOLATION '+g.canon(row).decode(),flush=True)
+        print(diagnostic_prefix+'_SDK_RPATH_VIOLATION '+g.canon(row).decode(),flush=True)
     def paths(text,p,n,sha):
         found=[]
         staging_only=[]
         for _,raw in re.findall(r'\((RPATH|RUNPATH)\).*?\[([^\]]*)\]',text):
             for value in raw.split(':'):
-                # Actual PPSSPP package-only link produced this exact absolute
+                # Actual PPSSPP and ARMSX2 (libcurl.so.4) package-only links produced this exact absolute
                 # staging RPATH in a provider. It is never a sealed-runtime path.
-                if engine in PPSSPP_ENGINES and value==str(stage/'usr/lib'):
+                if engine in PPSSPP_ENGINES|{'armsx2'} and value==str(stage/'usr/lib'):
                     if staged_path('usr/lib')!=stage/'usr/lib' or stage/'usr/lib' not in fixed:
                         path_violation(n,p,sha,value,'unexpected canonical staging-only SDK library directory');found.append(value);continue
                     evidence={'soname':n,'path':p.relative_to(stage).as_posix(),'sha256':sha,
                               'rpath':value,'scope':'staging-only; not sealed-root or runtime approved'}
-                    print('PPSSPP_SDK_STAGING_RPATH '+g.canon(evidence).decode(),flush=True)
+                    print(diagnostic_prefix+'_SDK_STAGING_RPATH '+g.canon(evidence).decode(),flush=True)
                     staging_only.append(value);found.append(value);continue
                 m=re.fullmatch(r'(?:\$ORIGIN|\$\{ORIGIN\})(?:/([A-Za-z0-9._/+~-]+))?',value)
                 if not m:
@@ -781,8 +782,8 @@ def ppsspp_sdk_closure(work,binary,direct,engine='ppsspp-sa'):
     if violations:
         result.update(scope='matching Buildroot target staging SDK diagnostic only; RPATH not qualified; no sealed-root or runtime proof',
                       rpath_policy_violations=violations,rpath_policy_violations_sha256=g.digest(g.canon(violations)))
-    print(('PPSSPP_SDK_CLOSURE ' if engine in PPSSPP_ENGINES else 'ARMSX2_SDK_CLOSURE ')+g.canon(result).decode(),flush=True)
-    g.need(not violations,'PPSSPP SDK RPATH policy violations: '+(violations[0]['reason'] if violations else ''))
+    print(diagnostic_prefix+'_SDK_CLOSURE '+g.canon(result).decode(),flush=True)
+    g.need(not violations,diagnostic_prefix+' SDK RPATH policy violations: '+(violations[0]['reason'] if violations else ''))
     return result
 def ppsspp_vulkan_compiled_checks(work,build,binary):
     """Native Vulkan + GLES fallback compile/link witness; never execute SDL."""

@@ -14,9 +14,14 @@ def regular(p,base):return installer['regular'](p,base)
 def readelf(p,*flags):
     r=subprocess.run(['/usr/bin/readelf','-W',*flags,str(p)],capture_output=True,text=True,timeout=30,check=True)
     need(not r.stderr,'readelf diagnostics '+p.name);return r.stdout
-def parse(text,shared=False):
+def parse(text,shared=False,relative='<unidentified>'):
     need(re.search(r'Class:\s+ELF64',text) and re.search(r'Machine:\s+AArch64',text) and re.search(r'Type:\s+'+('DYN' if shared else '(EXEC|DYN)'),text),'not exact AArch64 ELF')
-    need(not re.search(r'\((?:RPATH|RUNPATH)\)',text),'sealed ELF contains RPATH/RUNPATH')
+    # Same unconditional denial, with target-relative identity and bounded
+    # escaped readelf dynamic tags so the failing provider is actionable.
+    forbidden=re.findall(r'\((RPATH|RUNPATH)\)',text)
+    if forbidden:
+        lines=[l.strip()[:512] for l in text.splitlines() if re.search(r'\((?:RPATH|RUNPATH)\)',l)][:4]
+        need(False,'sealed ELF contains RPATH/RUNPATH '+canon({'path':relative,'tags':sorted(set(forbidden)),'entries':lines}).decode())
     if not shared:
         need(re.findall(r'Requesting program interpreter:\s*([^\]]+)\]',text)==['/lib/ld-linux-aarch64.so.1'],'unexpected sealed interpreter')
     needed=sorted(set(re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',text)))
@@ -95,13 +100,13 @@ def seal(work):
         need(candidates and len(set(candidates.values()))==1,'missing/ambiguous sealed provider '+n)
         p=sorted(candidates)[0];return p,candidates[p]
     def closure(binary,extra=(),shared=False):
-        direct=parse(readelf(binary,'-h','-l','-d'),shared)
+        direct=parse(readelf(binary,'-h','-l','-d'),shared,binary.relative_to(target).as_posix())
         todo=set(direct)|set(extra)|{'ld-linux-aarch64.so.1'};seen={}
         while todo:
             need(len(todo|set(seen))<=256,'sealed closure exceeds bound')
             n=min(todo);todo.remove(n)
             if n in seen:continue
-            p,h=provider(n);t=readelf(p,'-h','-l','-d');deps=parse(t,True)
+            p,h=provider(n);t=readelf(p,'-h','-l','-d');deps=parse(t,True,p.relative_to(target).as_posix())
             sons=re.findall(r'\(SONAME\).*?\[([^\]]+)\]',t)
             need(sons==[n] or (n=='ld-linux-aarch64.so.1' and not sons),'sealed SONAME mismatch '+n)
             if n=='libvulkan.so.1':export(p,'vkGetInstanceProcAddr')

@@ -1,0 +1,350 @@
+Subject: [PATCH] Admit exact private owner leased GLES test only
+
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -1434,6 +1434,11 @@
+ }
+ 
+ void UpdateWindowState(SDL_Window *window) {
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    g_Config.bFullScreen = true;
++    g_windowState.update = false;
++    return;
++#endif
+ 	SDL_SetWindowTitle(window, g_windowState.title.c_str());
+ 	if (g_windowState.applyFullScreenNextFrame) {
+ 		g_windowState.applyFullScreenNextFrame = false;
+@@ -1601,8 +1606,12 @@
+ 	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+ 		{
+ 			INFO_LOG(Log::UI, "SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: %d x %d", event.window.data1, event.window.data2);
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            const int new_width = 1920, new_height = 1080;
++#else
+ 			const int new_width = event.window.data1;
+ 			const int new_height = event.window.data2;
++#endif
+ 
+ 			Native_NotifyWindowHidden(false);
+ 
+@@ -1638,6 +1647,9 @@
+ 			int pixelWidth = 0;
+ 			int pixelHeight = 0;
+ 			SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            pixelWidth = 1920; pixelHeight = 1080;
++#endif
+ 			System_RunOnMainThread([pixelWidth, pixelHeight]() {
+ 				Native_UpdateScreenScale(pixelWidth, pixelHeight, UIScaleFactorToMultiplier(g_Config.iUIScaleFactor));
+ 			});
+@@ -1767,6 +1779,9 @@
+ #if !PPSSPP_PLATFORM(MAC)
+ 	case SDL_EVENT_FINGER_MOTION:
+ 		{
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            break; // do not consume either panel's touch in the controller-only diagnostic
++#endif
+ 			int w, h;
+ 			SDL_GetWindowSize(window, &w, &h);
+ 			TouchInput input{};
+@@ -1780,6 +1795,9 @@
+ 		}
+ 	case SDL_EVENT_FINGER_DOWN:
+ 		{
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            break; // do not consume either panel's touch in the controller-only diagnostic
++#endif
+ 			int w, h;
+ 			SDL_GetWindowSize(window, &w, &h);
+ 			TouchInput input{};
+@@ -1799,6 +1817,9 @@
+ 		}
+ 	case SDL_EVENT_FINGER_UP:
+ 		{
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            break; // do not consume either panel's touch in the controller-only diagnostic
++#endif
+ 			int w, h;
+ 			SDL_GetWindowSize(window, &w, &h);
+ 			TouchInput input{};
+@@ -2076,11 +2097,55 @@
+ #ifdef _WIN32
+ #undef main
+ #endif
++#if defined(BANANA_DUOLITE_GPU_DEV_INSTALL) && defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++#include <dlfcn.h>
++#include <sys/stat.h>
++static bool BananaOwnerGlesDiagnostic() {
++    const char *mode = getenv("BANANA_OWNER_GPU_SA_LEASE");
++    const char *fd = getenv("BANANA_DRM_LEASE_FD");
++    struct stat st;
++    Dl_info info{};
++    const char *marker = "/etc/banana/owner-gpu-test";
++    const char *work = getenv("BANANA_OWNER_GPU_WORKDIR");
++    if (!work || strncmp(work, "/run/banana/owner-ppsspp-", 25) ||
++        strchr(work + 25, '/') || !work[25] || lstat(work, &st) ||
++        !S_ISDIR(st.st_mode) || st.st_uid || (st.st_mode & 077)) return false;
++    if (!mode || strcmp(mode, "duolite-gles-v1") || !fd || !*fd ||
++        lstat(marker, &st) || !S_ISREG(st.st_mode) || st.st_uid || (st.st_mode & 022)) {
++        return false;
++    }
++    FILE *mf = fopen(marker, "r");
++    if (!mf) return false;
++    char line[64]{};
++    bool ok = fgets(line, sizeof(line), mf) && !strcmp(line, "duolite-owner-gpu-test-v1\n") && fgetc(mf) == EOF;
++    fclose(mf);
++    if (!ok || !dladdr(reinterpret_cast<void *>(SDL_Init), &info) || !info.dli_fname ||
++        strcmp(info.dli_fname, "/usr/lib/banana/owner-gpu-test/libSDL3.so.0") != 0) {
++        return false;
++    }
++    // The private SDL library checks the kernel lease object set and connector;
++    // this must pass before any config, game, audio or Vulkan initialization.
++    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "kmsdrm", SDL_HINT_OVERRIDE);
++    if (!SDL_Init(SDL_INIT_VIDEO)) return false;
++    const char *driver = SDL_GetCurrentVideoDriver();
++    int count = 0;
++    SDL_DisplayID *ids = SDL_GetDisplays(&count);
++    ok = driver && !strcmp(driver, "kmsdrm") && ids && count == 1;
++    SDL_free(ids);
++    if (!ok) SDL_Quit();
++    return ok;
++}
++#endif
++
+ int main(int argc, char *argv[]) {
+ #if defined(BANANA_DUOLITE_GPU_DEV_INSTALL)
+ 	// Retain all link references but refuse every normal invocation before
+ 	// arguments, Vulkan/SDL, DRM, audio or any user-data operations.
+-	static volatile bool banana_runtime_admitted = false;
++	#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    static const bool banana_runtime_admitted = BananaOwnerGlesDiagnostic();
++#else
++    static volatile bool banana_runtime_admitted = false;
++#endif
+ 	if (!banana_runtime_admitted) {
+ 		fprintf(stderr, "PPSSPP Duo GPU development candidate; runtime not admitted.\n");
+ 		return 1;
+@@ -2146,7 +2211,11 @@
+ 	}
+ 
+ 	bool vulkanMayBeAvailable = false;
+-	if (VulkanMayBeAvailable()) {
++	if (
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        false &&
++#endif
++        VulkanMayBeAvailable()) {
+ 		fprintf(stderr, "DEBUG: Vulkan might be available.\n");
+ 		vulkanMayBeAvailable = true;
+ 	} else {
+@@ -2221,6 +2290,10 @@
+ 	}
+ 	g_DesktopWidth = displayMode->w;
+ 	g_DesktopHeight = displayMode->h;
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    if (g_DesktopWidth != 1080 || g_DesktopHeight != 1920) return 1;
++    std::swap(g_DesktopWidth, g_DesktopHeight);
++#endif
+ 	g_RefreshRate = displayMode->refresh_rate;
+ 	SDL_free(displayIDs);
+ 
+@@ -2304,6 +2377,10 @@
+ 	// After NativeInit, code should no longer look at cmdLineOptions, they should have been translated
+ 	// into g_Config settings. This is because NativeInit may modify g_Config settings based on the command line options.
+ 	NativeInit(argc, (const char **)argv, cmdLineOptions, path, external_dir, nullptr);
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    g_Config.iGPUBackend = (int)GPUBackend::OPENGL;
++    g_Config.bFullScreen = true;
++#endif
+ 
+ 	// Use the setting from the config when initing the window.
+ 	if (g_Config.bFullScreen) {
+@@ -2356,11 +2433,21 @@
+ 
+ 	SDL_Window *window = nullptr;
+ 	WindowDesc windowDesc;
+-	auto initializeBackend = [&](GPUBackend backend, GraphicsContext **graphicsContext, std::string *errorMessage) -> bool {
++	#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    fallbackGPUBackend = -1; // never try card-wide Vulkan WSI
++#endif
++    auto initializeBackend = [&](GPUBackend backend, GraphicsContext **graphicsContext, std::string *errorMessage) -> bool {
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        if (backend != GPUBackend::OPENGL) return false;
++#endif
+ 		GraphicsContext *ctx = nullptr;
+ 		if (backend == GPUBackend::OPENGL) {
+ 			SDL_GLContext glContext = nullptr;
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            window = CreateSDLGLWindowAndContext(x, y, 1080, 1920, mode, 30, &glContext, errorMessage);
++#else
+ 			window = CreateSDLGLWindowAndContext(x, y, w, h, mode, cmdLineOptions.force_gl_version, &glContext, errorMessage);
++#endif
+ 
+ 			windowDesc.winsys = WINDOWSYSTEM_SDL;
+ 			windowDesc.data1 = (void *)window;
+@@ -2493,6 +2580,9 @@
+ 	// otherwise the first frames can render with dp_xres/dp_yres still at their defaults.
+ 	int initialPixelWidth = 0, initialPixelHeight = 0;
+ 	SDL_GetWindowSizeInPixels(window, &initialPixelWidth, &initialPixelHeight);
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    initialPixelWidth = 1920; initialPixelHeight = 1080;
++#endif
+ 	Native_UpdateScreenScale(initialPixelWidth, initialPixelHeight, UIScaleFactorToMultiplier(g_Config.iUIScaleFactor));
+ 
+ 	SDL_SetWindowTitle(window, (app_name_nice + " " + PPSSPP_GIT_VERSION).c_str());
+@@ -2652,6 +2742,13 @@
+ 		});
+ 		while (true) {
+ 			// OpenGL mode uses this.
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            std::string work(getenv("BANANA_OWNER_GPU_WORKDIR"));
++            if (access((work + "/quit").c_str(), F_OK) == 0) {
++                g_QuitRequested = true;
++                break;
++            }
++#endif
+ 			{
+ 				SDL_Event event;
+ 				while (SDL_PollEvent(&event)) {
+@@ -2729,7 +2826,10 @@
+ 
+ 	// If a restart was requested (and supported on this platform), respawn the executable.
+ 	if (g_RestartRequested) {
+-#if PPSSPP_PLATFORM(MAC)
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        // Return to Banana menu; never respawn without the original ROM arguments.
++        return 0;
++#elif PPSSPP_PLATFORM(MAC)
+ 		RestartMacApp();
+ #elif PPSSPP_PLATFORM(LINUX)
+ 		// Hackery from https://unix.stackexchange.com/questions/207935/how-to-restart-or-reset-a-running-process-in-linux,
+--- a/SDL/SDLGLGraphicsContext.cpp
++++ b/SDL/SDLGLGraphicsContext.cpp
+@@ -482,6 +482,77 @@
+ 	return window;
+ }
+ 
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++ // Rotated scanout uses a virtual landscape default FBO and one final GPU
++ // textured triangle. The kernel still owns the actual portrait mode.
++extern GLuint g_defaultFBO;
++namespace {
++GLuint owner_fbo=0, owner_color=0, owner_depth=0, owner_prog=0, owner_vao=0;
++GLuint owner_compile(GLenum kind, const char *source) {
++    GLuint shader=glCreateShader(kind);
++    glShaderSource(shader,1,&source,nullptr);glCompileShader(shader);
++    GLint ok=0;glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
++    if(!ok){glDeleteShader(shader);return 0;}return shader;
++}
++void owner_destroy() {
++    g_defaultFBO=0;
++    if(owner_fbo)glDeleteFramebuffers(1,&owner_fbo);
++    if(owner_color)glDeleteTextures(1,&owner_color);
++    if(owner_depth)glDeleteRenderbuffers(1,&owner_depth);
++    if(owner_prog)glDeleteProgram(owner_prog);
++    if(owner_vao)glDeleteVertexArrays(1,&owner_vao);
++    owner_fbo=owner_color=owner_depth=owner_prog=owner_vao=0;
++}
++bool owner_init(SDL_Window *window) {
++    int width=0,height=0;
++    SDL_GetWindowSizeInPixels(window,&width,&height);
++    if(!gl_extensions.GLES3 || width!=1080 || height!=1920)return false;
++    const char *vs="#version 300 es\n out vec2 uv; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.0-1.0,0,1); uv=vec2(p.y,1.0-p.x); }";
++    const char *fs="#version 300 es\n precision mediump float; in vec2 uv; uniform sampler2D screenTex; out vec4 col; void main(){ col=texture(screenTex,uv); }";
++    GLuint v=owner_compile(GL_VERTEX_SHADER,vs), f=owner_compile(GL_FRAGMENT_SHADER,fs);
++    if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return false;}
++    owner_prog=glCreateProgram();glAttachShader(owner_prog,v);glAttachShader(owner_prog,f);glLinkProgram(owner_prog);glDeleteShader(v);glDeleteShader(f);
++    GLint linked=0;glGetProgramiv(owner_prog,GL_LINK_STATUS,&linked);
++    if(!linked){owner_destroy();return false;}
++    glGenVertexArrays(1,&owner_vao);
++    glGenFramebuffers(1,&owner_fbo);glBindFramebuffer(GL_FRAMEBUFFER,owner_fbo);
++    glGenTextures(1,&owner_color);glBindTexture(GL_TEXTURE_2D,owner_color);
++    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,1920,1080,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
++    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
++    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,owner_color,0);
++    glGenRenderbuffers(1,&owner_depth);glBindRenderbuffer(GL_RENDERBUFFER,owner_depth);
++    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,1920,1080);
++    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,owner_depth);
++    if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE || glGetError()!=GL_NO_ERROR){owner_destroy();return false;}
++    glBindTexture(GL_TEXTURE_2D,0);glBindRenderbuffer(GL_RENDERBUFFER,0);glBindFramebuffer(GL_FRAMEBUFFER,0);
++    g_defaultFBO=owner_fbo;
++    return true;
++}
++void owner_present() {
++    GLint draw=0,read=0,prog=0,vao=0,active=0,tex=0,sampler=0,vp[4]={};
++    GLboolean mask[4]={};
++    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);
++    glGetIntegerv(GL_CURRENT_PROGRAM,&prog);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);
++    glGetIntegerv(GL_VIEWPORT,vp);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
++    glGetIntegerv(GL_ACTIVE_TEXTURE,&active);glActiveTexture(GL_TEXTURE0);
++    glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);glGetIntegerv(GL_SAMPLER_BINDING,&sampler);
++    const GLenum caps[]={GL_BLEND,GL_CULL_FACE,GL_DEPTH_TEST,GL_STENCIL_TEST,GL_SCISSOR_TEST,GL_RASTERIZER_DISCARD};
++    GLboolean enabled[6];for(int i=0;i<6;i++){enabled[i]=glIsEnabled(caps[i]);glDisable(caps[i]);}
++    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
++    glBindFramebuffer(GL_FRAMEBUFFER,0);glViewport(0,0,1080,1920);
++    glUseProgram(owner_prog);glUniform1i(glGetUniformLocation(owner_prog,"screenTex"),0);
++    glBindVertexArray(owner_vao);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,owner_color);
++    glDrawArrays(GL_TRIANGLES,0,3);
++    glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sampler);glActiveTexture(active);
++    glBindVertexArray(vao);glUseProgram(prog);
++    glBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
++    glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
++    for(int i=0;i<6;i++){if(enabled[i])glEnable(caps[i]);else glDisable(caps[i]);}
++}
++}
++#endif
++
+ bool SDLGLGraphicsContext::InitSurface(WindowSystem winsys, void *data1, void *data2, std::string *error_message) {
+ 	SDL_Window *window = (SDL_Window *)data1;
+ 	SDL_GLContext glContext = (SDL_GLContext)data2;
+@@ -493,6 +564,9 @@
+ 
+ 	// Finally we can do the regular initialization.
+ 	CheckGLExtensions();
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    if (!owner_init(window)) { *error_message = "Owner diagnostic: GLES3 rotated FBO unavailable"; return false; }
++#endif
+ 	draw_ = Draw::T3DCreateGLContext(true);
+ 	renderManager_ = (GLRenderManager *)draw_->GetNativeObject(Draw::NativeObject::RENDER_MANAGER);
+ 	renderManager_->SetInflightFrames(g_Config.iInflightFrames);
+@@ -500,13 +574,29 @@
+ 	bool success = draw_->CreatePresets();
+ 	_assert_(success);
+ 	renderManager_->SetSwapFunction([&]() {
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        owner_present();
++#endif
+ #ifdef USING_EGL
+ 		if (useEGLSwap)
+ 			eglSwapBuffers(g_eglDisplay, g_eglSurface);
+ 		else
+ 			SDL_GL_SwapWindow(window_);
+ #else
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        if (!SDL_GL_SwapWindow(window_)) {
++            SDL_Event ev{};ev.type=SDL_EVENT_QUIT;SDL_PushEvent(&ev);
++        } else {
++            static bool ready=false;
++            if(!ready){
++                std::string p=std::string(getenv("BANANA_OWNER_GPU_WORKDIR"))+"/ready";
++                FILE *r=fopen(p.c_str(),"wx");
++                if(r){fclose(r);ready=true;}
++            }
++        }
++#else
+ 		SDL_GL_SwapWindow(window_);
++#endif
+ #endif
+ 	});
+ 	renderManager_->SetSwapIntervalFunction([&](int interval) {
+@@ -532,6 +622,9 @@
+ #ifdef USING_EGL
+ 	EGL_Close();
+ #endif
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    owner_destroy();
++#endif
+ 	SDL_GL_DestroyContext(glContext_);
+ 	glContext_ = nullptr;
+ 	window_ = nullptr;

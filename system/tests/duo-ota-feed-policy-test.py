@@ -70,6 +70,21 @@ class Feed(unittest.TestCase):
         self.assertNotIn("\r", fields["notes"])
         self.assertNotIn("\x00", fields["notes"])
 
+    def test_rgds_compact_index(self):
+        item = release("0.8.0.41")
+        item["prerelease"] = False
+        expected = self.selected([item], pre="off")
+        for asset in item["assets"]:
+            del asset["state"], asset["name"]
+        self.assertEqual(self.selected([item], pre="off"), expected)
+        for bad in ("https://elsewhere.invalid/v0.8.0.41/", RELEASES+"v0.8.0.40/"):
+            copied = json.loads(json.dumps(item))
+            a = copied["assets"][0]
+            a["browser_download_url"] = bad + expected["file"]
+            self.assertEqual(self.selected([copied]), {"state": "none"})
+        item["assets"][0]["state"] = "uploaded"
+        self.assertEqual(self.selected([item]), {"state": "none"})
+
     def test_rgds_stable_and_beta(self):
         stable = release("0.8.0.41")
         self.assertEqual(self.selected([stable]), {"state": "none"})

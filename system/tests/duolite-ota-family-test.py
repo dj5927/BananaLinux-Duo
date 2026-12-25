@@ -160,6 +160,16 @@ printf 200
                                  "--selection",str(data/"updates/.check-duolite-rgds")],capture_output=True,text=True)
         self.assertEqual(verified.returncode,0,verified.stderr)
         self.assertIn("file=banana-duolite-rgds-0.8.0.41-beta1.update.tar",verified.stdout)
+        compact = self.release("0.8.0.41", prerelease=False)
+        for asset in compact["assets"]:
+            del asset["name"], asset["state"]
+        source.write_text(json.dumps([compact]))
+        result = check()
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("latest=0.8.0.41\n",result.stdout)
+        self.assertIn("prerelease=0\n",result.stdout)
+        source.write_bytes(old)
+        self.assertEqual(check().returncode,0)
         source.write_text("[{ invalid json }]")
         result=check()
         self.assertNotEqual(result.returncode,0,result.stdout)

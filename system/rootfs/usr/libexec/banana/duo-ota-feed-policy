@@ -139,13 +139,21 @@ def release_candidate(release, policy):
     expected = {package: MAX_ARCHIVE, checksum: MAX_SELECTION}
     admitted = {}
     for asset in release.get("assets", []):
-        name = asset.get("name")
+        url = asset.get("browser_download_url")
+        # The Korean RG DS index deliberately retains only size and URL.
+        # Infer names only for that exact schema. Full API objects must
+        # carry their explicit matching name and uploaded state.
+        compact = set(asset) == {"size", "browser_download_url"}
+        basename = url.rsplit("/", 1)[-1] if isinstance(url, str) else ""
+        name = basename if compact else asset.get("name")
         if not isinstance(name, str) or name not in expected:
+            if basename in expected:
+                return None
             continue
         size = asset.get("size")
-        url = asset.get("browser_download_url")
         if (name in admitted or type(size) is not int or not 0 < size <= expected[name]
-                or asset.get("state") != "uploaded" or url != RELEASES + tag + "/" + name):
+                or (not compact and asset.get("state") != "uploaded")
+                or url != RELEASES + tag + "/" + name):
             return None
         admitted[name] = (size, url)
     if set(admitted) != set(expected):

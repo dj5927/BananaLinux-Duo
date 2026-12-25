@@ -102,3 +102,9 @@ kernel and DTB verification, the default entry is switched and read back.
 The offline fixture covers A to B and B to A, pending update rejection and
 incomplete slot refusal. Recovery entry selection is manual. Automatic rollback
 and hardware power-loss behavior remain unverified. No release is enabled.
+
+The Korean edition index at feature/dscore-rga/ota/512/releases.json in
+dj5927/BananaLinux stores each asset as exactly size and browser_download_url.
+For that compact shape the basename is derived and the entire expected
+Duo release URL matched. Full API objects still require name and uploaded
+state. Neither form authorizes cross-board or cross-repository assets.

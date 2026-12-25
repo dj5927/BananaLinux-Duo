@@ -42,10 +42,14 @@ a.route_snapshot = lambda: (route, client_route(route, ' 0 [RetroidPocketDu]: sm
 
 class Commands:
     TimeoutExpired = sp.TimeoutExpired
+    PIPE = sp.PIPE
+    DEVNULL = sp.DEVNULL
 
     @staticmethod
     def Popen(argv, **opts):
         exe = Path(argv[0]).name
+        if exe in ('pw-dump', 'wpctl'):
+            return sp.Popen(cmd(exe, *argv[1:]), **opts)
         log = (t / (exe + '.log')).open('ab')
         proc = sp.Popen(cmd(exe, *argv[1:]), stdout=log, stderr=log, **opts)
         log.close()
@@ -83,7 +87,9 @@ with a.audio_lock('direct-request') as request, a.audio_lock('pcm-owner') as own
         play(2)
         time.sleep(0.1)
         assert len(children) == 2
+        started = time.monotonic()
         with a.direct_pcm():
+            print("handoff_ms", round(1000*(time.monotonic()-started), 1), flush=True)
             assert all((p.poll() is not None for p in children))
             assert a.CLIENT.read_text() == a.MUTE
             (t / 'samples.raw').rename(t / 'before.raw')
@@ -95,6 +101,13 @@ with a.audio_lock('direct-request') as request, a.audio_lock('pcm-owner') as own
         a.stopping = True
         th.join(12)
         assert not th.is_alive()
+# A graph-wide xrun and a late client are different warnings. Report
+# both even if the file sink still contains every expected sample.
+for name in ('pipewire', 'wireplumber'):
+    lines = (t / (name + '.log')).read_text(errors='replace').splitlines()
+    warnings = sum(any(k in line.lower() for k in ('xrun', 'overrun', 'underrun'))
+                   for line in lines)
+    print(name, 'timing_warning_lines', warnings, flush=True)
 for file, levels in [('before.raw', [3000, 6000]), ('samples.raw', [9000])]:
     data = array('h', (t / file).read_bytes())
     for level in levels:

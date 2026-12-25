@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import signal
 import subprocess as sp
 import time
@@ -58,6 +59,55 @@ def requested(stream):
     return False
 
 
+def wake_fd(server):
+    # Advisory only. A stale or unavailable FIFO must not grant PCM ownership.
+    path = ROOT / 'direct-wake'
+    try:
+        if server:
+            try:
+                os.mkfifo(path, 0o600)
+            except FileExistsError:
+                pass
+        if not stat.S_ISFIFO(path.lstat().st_mode):
+            return None
+        flags = os.O_RDWR if server else os.O_WRONLY
+        fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            st = os.fstat(fd)
+            if stat.S_ISFIFO(st.st_mode) and not st.st_uid and st.st_nlink == 1 and not st.st_mode & 0o077:
+                return fd
+        except OSError:
+            pass
+        os.close(fd)
+    except OSError:
+        pass
+    return None
+
+
+def wake_server():
+    fd = wake_fd(False)
+    if fd is not None:
+        try:
+            os.write(fd, b'1')
+        except OSError:
+            pass  # The periodic ownership check remains the fallback.
+        finally:
+            os.close(fd)
+
+
+def wait_request(fd, seconds):
+    if fd is None:
+        time.sleep(seconds)
+        return
+    poller = select.poll()
+    poller.register(fd, select.POLLIN)
+    if poller.poll(round(1000 * seconds)):
+        try:
+            os.read(fd, 4096)
+        except BlockingIOError:
+            pass
+
+
 @contextlib.contextmanager
 def direct_pcm():
     # The guest cannot see the PipeWire socket inside its private namespace.
@@ -75,6 +125,7 @@ def direct_pcm():
             time.sleep(.01)
             if not claim(request):
                 raise OSError('another direct PCM request is active')
+        wake_server()
         deadline = time.monotonic() + 3
         while not claim(owner):
             if time.monotonic() >= deadline:
@@ -132,11 +183,35 @@ def terminate(children):
     children.clear()
 
 
-def sink_ready(env):
-    result = sp.run(['/usr/bin/pw-dump'], env=env, capture_output=True, timeout=3)
-    if result.returncode:
+def inspect_server(argv, env, request):
+    # pw-dump and wpctl can block for as long as the guest's entire lock
+    # deadline. Only cancel these read-only probes, never a device owner.
+    if stopping or requested(request):
+        return None
+    deadline = time.monotonic() + 3
+    with sp.Popen(argv, env=env, stdout=sp.PIPE, stderr=sp.DEVNULL) as child:
+        try:
+            while not stopping and not requested(request):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise sp.TimeoutExpired(argv, 3)
+                try:
+                    output, _ = child.communicate(timeout=min(remaining, .05))
+                except sp.TimeoutExpired:
+                    continue
+                return output if child.returncode == 0 else None
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    return None
+
+
+def sink_ready(env, request):
+    output = inspect_server(['/usr/bin/pw-dump'], env, request)
+    if not output:
         return False
-    nodes = [item['info']['props'].get('node.name') for item in json.loads(result.stdout)
+    nodes = [item['info']['props'].get('node.name') for item in json.loads(output)
              if item['type']=='PipeWire:Interface:Node'
              and item['info']['props'].get('media.class')=='Audio/Sink']
     return nodes == [SINK]
@@ -198,6 +273,7 @@ def serve(env, request, owner):
     current = None
     failures = 0
     ready_since = 0.0
+    wake = wake_fd(True)
     try:
         holding = False
         while not stopping:
@@ -220,7 +296,7 @@ def serve(env, request, owner):
             route, candidate = snapshot
             action = transition(current, snapshot, children, failures)
             if action == 'stay':
-                time.sleep(.20)
+                wait_request(wake, .20)
                 continue
             if action == 'restart':
                 failures = 1 if time.monotonic() - ready_since >= 10 else failures + 1
@@ -240,7 +316,7 @@ def serve(env, request, owner):
                 for _ in range(40):
                     if requested(request) or (ROOT / SERVER).is_socket() or stopping or children[0].poll() is not None:
                         break
-                    time.sleep(.05)
+                    wait_request(wake, .05)
                 if stopping:
                     break
                 if requested(request):
@@ -251,30 +327,33 @@ def serve(env, request, owner):
                 for _ in range(30):
                     if stopping or requested(request) or any(c.poll() is not None for c in children):
                         break
-                    if sink_ready(env) and (ROOT / 'banana-front').is_socket():
+                    if sink_ready(env, request) and (ROOT / 'banana-front').is_socket():
                         # Wait for session policy before allowing clients.
-                        q = sp.run(['/usr/bin/wpctl', 'inspect', '@DEFAULT_AUDIO_SINK@'],
-                                   env=env, capture_output=True, timeout=3)
-                        if q.returncode == 0 and SINK.encode() in q.stdout and route_snapshot() == snapshot:
+                        q = inspect_server(['/usr/bin/wpctl', 'inspect', '@DEFAULT_AUDIO_SINK@'],
+                                           env, request)
+                        if (q and SINK.encode() in q and not stopping and
+                                not requested(request) and route_snapshot() == snapshot):
                             ready_since = time.monotonic()
                             publish(CLIENT, candidate)
                             publish(READY, '1\n')
                             break
-                    time.sleep(.1)
+                    wait_request(wake, .1)
             except (OSError, sp.TimeoutExpired, ValueError, KeyError, RuntimeError) as e:
                 print('front audio startup:', e, flush=True)
             if not READY.exists():
                 terminate(children)
-                if stopping or route_snapshot() != snapshot:
+                if stopping or requested(request) or route_snapshot() != snapshot:
                     current = None
                     continue
                 failures += 1
                 if failures < 2:
-                    time.sleep(.20)
+                    wait_request(wake, .20)
                     continue
                 publish(CLIENT, route)
                 print('front audio: retaining direct route', flush=True)
     finally:
+        if wake is not None:
+            os.close(wake)
         READY.unlink(missing_ok=True)
         terminate(children)
         publish(CLIENT, ROUTE.read_text() if ROUTE.exists() else '')

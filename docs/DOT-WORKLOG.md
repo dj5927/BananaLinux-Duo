@@ -432,3 +432,7 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ## 2026-12-25 18:10 KST — SM second named engine actual link
 - Actual SM A53 ARMSX2 ELF linked successfully after PPSSPP; exact target interpreter and dependencies checked, no RPATH/RUNPATH, no final runtime install or admission yet. Full named compilation still running; FluidSynth source compiling after other named dependencies.
 - Lite integrated B root and fixed Qt nondevice proof unchanged; private Stage2 exact source/owner-policy read-only checks passed. Await owner backup/disposable SD confirmation before any permanent local key/profile/SD image. No public updater, physical or offline apply claim.
+
+## 2026-12-25 18:20 KST — More actual SM engine links
+- Model-native named compile lane still running: BananaDS/melonDS actual AArch64 link succeeded after PPSSPP/ARMSX2; upstream compile-only adapter remains not runtime-admitted. Actual EasyRPG executable target reached 100% and lane moved to Kyuhachi PC98 compile (20/324 sources observed). No final full SA terminal/install or shared image yet.
+- Lite B actual integrated root and Qt software proof unchanged; private Stage2 preparation ready, owner backup/disposable SD confirmation pending. No key/profile/image created.

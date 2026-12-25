@@ -5,8 +5,13 @@
 #include <endian.h>
 #include <fcntl.h>
 #include <linux/loop.h>
-#include <openssl/evp.h>
 #include <stdint.h>
+#ifdef SM7750_PID1_HASH
+#include <stdio.h>
+static int sha256_from_fd(int,uint64_t,char [65]);
+#else
+#include <openssl/evp.h>
+#endif
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -41,6 +46,25 @@ static int check_view_bytes(int fd, uint64_t start, const struct slot_pin *pin)
 {
     if ((start != 0 && start != REGION_BYTES) || !pin->bytes ||
         pin->bytes > REGION_BYTES || pin->bytes % 4096) return 0;
+    unsigned char header[96];
+    if (pread(fd,header,sizeof(header),(off_t)start)!=(ssize_t)sizeof(header))
+        return 0;
+    uint64_t used;
+    memcpy(&used, header + 40, sizeof(used));
+    used = le64toh(used);
+    if (memcmp(header, "hsqs", 4) || header[28] != 4 || header[29] ||
+        header[30] || header[31] || used < 96 || used > pin->bytes ||
+        pin->bytes - used >= 4096) {
+        return 0;
+    }
+#ifdef SM7750_PID1_HASH
+    /* PID1 reads the already bounded loop from offset zero only. */
+    char actual[65], expected[65];
+    if (start || !sha256_from_fd(fd,pin->bytes,actual)) return 0;
+    for (unsigned i=0;i<32;i++)
+        snprintf(expected+2*i,3,"%02x",(unsigned)pin->digest[i]);
+    return !memcmp(actual,expected,sizeof(expected));
+#else
     unsigned char buf[65536], got[EVP_MAX_MD_SIZE];
     unsigned int size = 0;
     EVP_MD_CTX *ctx = EVP_MD_CTX_new();
@@ -51,17 +75,6 @@ static int check_view_bytes(int fd, uint64_t start, const struct slot_pin *pin)
             ok = 0;
             break;
         }
-        if (!pos) {
-            uint64_t used;
-            memcpy(&used, buf + 40, sizeof(used));
-            used = le64toh(used);
-            if (memcmp(buf, "hsqs", 4) || buf[28] != 4 || buf[29] ||
-                buf[30] || buf[31] || used < 96 || used > pin->bytes ||
-                pin->bytes - used >= 4096) {
-                ok = 0;
-                break;
-            }
-        }
         ok = EVP_DigestUpdate(ctx, buf, n);
         pos += n;
     }
@@ -69,6 +82,7 @@ static int check_view_bytes(int fd, uint64_t start, const struct slot_pin *pin)
          !memcmp(got, pin->digest, 32);
     EVP_MD_CTX_free(ctx);
     return ok;
+#endif
 }
 
 /* Kernel status must refer to the opened backing inode, not merely

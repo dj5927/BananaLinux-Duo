@@ -68,3 +68,33 @@ supply a verified card descriptor and generation callback, authenticated
 model and slot pins, and a trusted empty mount directory. The fixture uses
 test-only inputs, deliberately chooses A again, and implements no firmware
 selection, automatic rollback, slot writer or production PID1 integration.
+
+## Partition preflight and private early-init build
+
+A direct check of p3 byte zero rejects a healthy B if A has a damaged
+superblock. Use probe_region for the p3 branch **before** any generic
+partition-start read. Both the whole-disk mirror and partition reads must
+include the selected region offset. Continue checking the original p1
+and p2 sectors, model, card identity and disk generation independently.
+The header checks the expected padded length, not the complete payload.
+The subsequent mapped SHA-256 check still covers every padded byte.
+
+The private experiment built separate static AArch64 PID1 executables
+with A or B pinned at compile time. Both used the same reviewed carrier
+sources on local copies and preserved the shared model checks. A card
+callback rechecks the external controller path, card path and disk sequence
+on the descriptor and sysfs. The shared firmware selection now follows
+successful verification of the mounted region. No executable or private
+sources are in this repository. The public helpers alone do not build PID1.
+
+SM7750_PID1_HASH selects the existing local SHA-256 function on the bounded
+descriptor at offset zero. The native integration built without libcrypto
+and repeated the WSL private mount exercise with the kernel hash function.
+The ordinary host tests still use OpenSSL. Build test-corruption.c as above
+for both offset directions. The public fixture uses synthetic headers.
+Separate private preflight tests used actual FAT, marker and root sectors
+on the host and ARM64 QEMU. Neither test proves model detection on hardware.
+
+These are lab builds. In particular no initramfs was replaced, no automatic
+slot choice or fallback was exercised, and the private shell-free owner
+handoff still requires real firmware, preload and boot qualification.

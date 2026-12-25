@@ -11,6 +11,7 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent
 B=runpy.run_path(str(HERE/"build-owner-test-sd.py"))
 R=B["R"];V=B["V"];need=R.require
+SA_TEST=runpy.run_path(str(HERE/"owner-local-sa-test.py"))
 VERSION=(HERE.parents[1]/"buildroot/board/duolite/RELEASE").read_text().strip()
 FORMAT="duolite-current-clean-boot-witness-v1"
 SEAL_SCOPE="integrated sealed nonbootable development root only; no device/runtime/redistribution/OTA"
@@ -275,7 +276,7 @@ def assemble(root,kernel,dtb,packed,work,mkfs):
     V.check_gzip(raw,packed)
     return {"raw_bytes":V.SIZE,"raw_sha256":R.digest(raw),"gzip":identity(packed),"boot":observed,
             "ab":ab,"new_gpt":True,"no_precreated_data_partition":True,"no_donor_boot_bytes":True}
-def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,owner,out,unsquash,mksquash,mkfs,policy_sha,seven_review_path=None,seven_review_sha=None):
+def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,owner,out,unsquash,mksquash,mkfs,policy_sha,seven_review_path=None,seven_review_sha=None,sa_test_review_path=None,sa_test_review_sha=None,sa_components_path=None,sa_components_sha=None,sa_components_root=None):
     exact_version();p,psha=policy()
     need(psha==policy_sha,"independent owner firmware policy approval required")
     w=checked(witness_path,witness_sha,65536);m=R.load_manifest(record_file(manifest_path),manifest_sha,VERSION)
@@ -283,6 +284,16 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
     need((seven_review_path is not None)==(seven_review_sha is not None),"seven-SA review path and approval SHA must be paired")
     approval=checked(seven_review_path,seven_review_sha,65536) if seven_review_path is not None else None
     validate(w,m,manifest_sha,psha,approval,seven_review_sha) # fail before opening owner bytes
+    need((sa_test_review_path is not None)==(sa_test_review_sha is not None),"SA test review path and digest must be paired")
+    sa_test=sa_test_review_path is not None
+    components=None
+    present=sum(x is not None for x in (sa_components_path,sa_components_sha,sa_components_root))
+    need(present in (0,3) and (not present or sa_test),"component manifest/digest/root require explicit private SA review")
+    if sa_test:
+        need(seven,"owner SA test requires independently reviewed seven-SA development root")
+        SA_TEST["verify_review"](w,seven_review_sha,checked(sa_test_review_path,sa_test_review_sha,65536),sa_components_sha)
+        if present:
+            components=SA_TEST["load_components"](w,checked(sa_components_path,sa_components_sha,65536),sa_components_root)
     clean,kernel,dtb=map(record_file,(clean,kernel,dtb))
     need(identity(clean)==w["clean"] and identity(kernel)==w["boot_assets"][V.KERNEL] and identity(dtb)==w["boot_assets"][V.DTB],
         "clean root/kernel/DTB not exact current build witness")
@@ -297,7 +308,10 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
         work=Path(tmp);need(B["module_inventory"](clean,unsquash,work)==w["modules"],"clean module inventory mismatch")
         reconstructed=work/"root";R.reconstruct(m,clean,owner,reconstructed,unsquash,mksquash,p,VERSION)
         test_root=work/"current-owner-test.squashfs";marker=work/"marker";marker.mkdir()
-        B["switch_marker"](reconstructed/"rootfs.owner-local.squashfs",test_root,marker,limit,m["root_limit"],unsquash,mksquash,VERSION)
+        if sa_test:
+            SA_TEST["switch"](reconstructed/"rootfs.owner-local.squashfs",test_root,marker,limit,m["root_limit"],unsquash,mksquash,VERSION,components)
+        else:
+            B["switch_marker"](reconstructed/"rootfs.owner-local.squashfs",test_root,marker,limit,m["root_limit"],unsquash,mksquash,VERSION)
         need(B["module_inventory"](test_root,unsquash,work)==w["modules"],"owner merge changed actual current modules")
         if seven:
             # Reconstruct and marker-switch already prove every inode except
@@ -305,7 +319,7 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
             # unchanged; explicitly retain the GPU runtime-denial marker.
             need(V.run(unsquash,"-cat",test_root,GPU_MARK)==GPU_MARK_BYTES,"owner reconstruction lost GPU runtime denial")
         stage=work/"private-output";stage.mkdir(mode=0o700)
-        image_name="banana-duolite-owner-local-seven-beta3.img.gz" if seven else "banana-duolite-owner-local-beta3.img.gz"
+        image_name="banana-duolite-owner-local-sa-test-beta3.img.gz" if sa_test else ("banana-duolite-owner-local-seven-beta3.img.gz" if seven else "banana-duolite-owner-local-beta3.img.gz")
         proof=assemble(test_root,kernel,dtb,stage/image_name,work,mkfs)
         need(identity(clean)==w["clean"] and identity(kernel)==w["boot_assets"][V.KERNEL] and
              identity(dtb)==w["boot_assets"][V.DTB] and identity(owner)=={"bytes":p["owner_bytes"],"sha256":p["owner_sha256"]},"source changed during assembly")
@@ -314,6 +328,10 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
                       "owner_local_test_marker":B["NEW"],"physical_boot_verified":False,"ota_enabled":False,
                       "public_distribution_approved":False})
         if seven:proof.update({"seven_owner_review_sha256":seven_review_sha,"gpu_dev_inert":True,"gpu_runtime_admitted":False})
+        if sa_test:proof.update({"owner_sa_test_review_sha256":sa_test_review_sha,
+            "owner_sa_test_engines":list(SA_TEST["ENGINES"]),"physical_runtime_qualified":False,
+            "private_component_manifest_sha256":sa_components_sha,
+            "private_component_deltas":{k:v["row"] for k,v in components.items()} if components else {}})
         (stage/"receipt.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")
         (stage/"PRIVATE-OWNER-ONLY.txt").write_text("Owner-local firmware. Never upload or distribute. Expendable external SD only. No OTA or physical boot proof.\n")
         need(not os.path.lexists(out),"owner output appeared");stage.rename(out)
@@ -327,10 +345,12 @@ if __name__=="__main__":
     for n in ("witness","manifest","clean","kernel","dtb","owner","out","unsquashfs","mksquashfs","mkfs-fat"):
         b.add_argument("--"+n,type=Path,required=True)
     for n in ("witness","manifest","owner-policy"):b.add_argument("--approved-"+n+"-sha256",required=True)
+    b.add_argument("--sa-test-review",type=Path);b.add_argument("--approved-sa-test-review-sha256")
+    b.add_argument("--sa-test-components",type=Path);b.add_argument("--approved-sa-test-components-sha256");b.add_argument("--sa-test-component-root",type=Path)
     for arg in (r,b):
         arg.add_argument("--seven-review",type=Path);arg.add_argument("--approved-seven-review-sha256")
     try:
         x=a.parse_args()
         if x.command=="record":record(x.work,x.seal_receipt,x.approved_seal_sha256,x.out,x.unsquashfs,x.pseudo_limit,x.seven_review,x.approved_seven_review_sha256)
-        else:build(x.witness,x.approved_witness_sha256,x.manifest,x.approved_manifest_sha256,x.clean,x.kernel,x.dtb,x.owner,x.out,x.unsquashfs,x.mksquashfs,x.mkfs_fat,x.approved_owner_policy_sha256,x.seven_review,x.approved_seven_review_sha256)
+        else:build(x.witness,x.approved_witness_sha256,x.manifest,x.approved_manifest_sha256,x.clean,x.kernel,x.dtb,x.owner,x.out,x.unsquashfs,x.mksquashfs,x.mkfs_fat,x.approved_owner_policy_sha256,x.seven_review,x.approved_seven_review_sha256,x.sa_test_review,x.approved_sa_test_review_sha256,x.sa_test_components,x.approved_sa_test_components_sha256,x.sa_test_component_root)
     except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as e:sys.exit("REFUSED: "+str(e))

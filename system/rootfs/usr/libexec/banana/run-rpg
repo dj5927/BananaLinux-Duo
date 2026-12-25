@@ -12,10 +12,20 @@ fi
 # Keep the original RG DS path unchanged; do not let a stale card choose
 # a donor runtime or unleased KMS on Lite.
 if [ "$sys" = easyrpg ] && [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
-    [ "${BANANA_DUO_EASYRPG_SESSION:-}" = duolite-easyrpg-owner-v1 ] &&
+    test_session_ok() {
+        case "${BANANA_DUO_EASYRPG_SESSION:-}" in
+            duolite-easyrpg-owner-v1)
+                [ "$(cat /etc/banana/duolite-easyrpg-owner-qualified 2>/dev/null)" = duolite-easyrpg-owner-v1 ] ;;
+            duolite-easyrpg-owner-test-v1)
+                . /usr/libexec/banana/duolite-launch-hardware
+                duo_owner_sa_test || return 1
+                case "$(printf '%s' "$entry" | tr '[:upper:]' '[:lower:]')" in *.zip|*.easyrpg) return 0;; *) return 1;; esac ;;
+            *) return 1 ;;
+        esac
+    }
+    test_session_ok &&
     [ "${BANANA_RPG_RUNTIME:-}" = /usr/lib/banana/duolite-easyrpg ] &&
     [ "${BANANA_SA_LAUNCHER:-}" = /usr/libexec/banana/run-rpg-duolite ] &&
-    [ "$(cat /etc/banana/duolite-easyrpg-owner-qualified 2>/dev/null)" = duolite-easyrpg-owner-v1 ] &&
     [ "${BANANA_SA_PAUSE_FILE:-}" = "/run/banana/rpg-pause-$$" ] &&
     [ "${SDL_VIDEODRIVER:-}" = dummy ] && [ "${SDL_BANANA_PANELS:-}" = top ] || {
         echo "EasyRPG Lite: qualified parent launcher required" >&2; exit 4;

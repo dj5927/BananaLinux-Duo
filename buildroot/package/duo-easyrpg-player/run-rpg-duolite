@@ -6,17 +6,31 @@ signature=duolite-easyrpg-owner-v1
 runtime=/usr/lib/banana/duolite-easyrpg
 owner=/etc/banana/duolite-easyrpg-owner-qualified
 receipt=/etc/banana/duolite-easyrpg-package-qualified.json
+session_ok() {
+    if [ "${BANANA_DUO_EASYRPG_SESSION:-}" = "$signature" ]; then
+        [ -f "$owner" ] && [ ! -L "$owner" ] && [ "$(cat "$owner")" = "$signature" ] &&
+        [ -f "$receipt" ] && [ ! -L "$receipt" ]
+    elif [ "${BANANA_DUO_EASYRPG_SESSION:-}" = duolite-easyrpg-owner-test-v1 ]; then
+        . /usr/libexec/banana/duolite-launch-hardware
+        duo_owner_sa_test
+    else
+        return 1
+    fi
+}
 [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] &&
 [ "$(cat /etc/banana/update-family 2>/dev/null)" = duolite-rgds-v1 ] &&
 [ "$(cat /usr/share/banana/duolite/easyrpg-pilot 2>/dev/null)" = duolite-easyrpg-stock-sdl-v1 ] &&
-[ -f "$owner" ] && [ ! -L "$owner" ] && [ "$(cat "$owner")" = "$signature" ] &&
-[ -f "$receipt" ] && [ ! -L "$receipt" ] &&
-[ "${BANANA_DUO_EASYRPG_SESSION:-}" = "$signature" ] &&
+session_ok &&
 [ -x "$runtime/easyrpg/easyrpg-player" ] &&
 awk '$5=="/" && $6 ~ /(^|,)ro(,|$)/ {yes=1} END {exit !yes}' /proc/self/mountinfo || {
     echo "EasyRPG Lite: immutable qualified runtime and parent session required" >&2
     exit 3
 }
+if [ "${BANANA_DUO_EASYRPG_SESSION:-}" = duolite-easyrpg-owner-test-v1 ]; then
+    case "$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" in *.zip|*.easyrpg) ;; *)
+        echo "EasyRPG owner test requires a copied ZIP or .easyrpg archive" >&2; exit 3 ;;
+    esac
+fi
 . /usr/libexec/banana/duolite-launch-hardware
 duo_top_lease &&
 [ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&

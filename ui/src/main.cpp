@@ -4860,7 +4860,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             }
         }
         const bool liteEasyRpg=sd.id=="easyrpg" && banana::detectBoard()=="duolite";
-        if (liteEasyRpg && (!duo_easyrpg::qualified() || !duo_easyrpg::exactRoute(run) ||
+        if (liteEasyRpg && (!duo_easyrpg::session() || !duo_easyrpg::exactRoute(run) ||
                 !disp.duoEasyRpgReady() || !input.hasTouch(1))) {
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
@@ -5339,7 +5339,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                duoMenuBridge && keysOn && mouseOn && disp.verifiedDuoTopLeaseProfile())
                 setenv("BANANA_DUOLITE_KAIRO98_LOWER_READY","1",1);
 
-            if(liteEasyRpg) setenv("BANANA_DUO_EASYRPG_SESSION",duo_easyrpg::signature,1);
+            if(liteEasyRpg) {
+                const char* identity=duo_easyrpg::session();
+                if(!identity)_exit(126);
+                setenv("BANANA_DUO_EASYRPG_SESSION",identity,1);
+            }
             else unsetenv("BANANA_DUO_EASYRPG_SESSION");
             dualFbneo.childEnvironment();
             unsetenv("BANANA_GBADS_LOWER_FD");unsetenv("BANANA_GBADS_LOWER_GENERATION");
@@ -5393,6 +5397,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             unsetenv("BANANA_NDS_NATIVE_LEASE");
             if(nativeGbads) setenv("BANANA_DRM_LEASE_FD",std::to_string(leaseFd).c_str(),1);
             if(nativeNds) {
+                if(duo_easyrpg::ownerTest())setenv("BANANA_DUO_NDS_TEST_SESSION","duolite-bananads-owner-test-v1",1);
+                else unsetenv("BANANA_DUO_NDS_TEST_SESSION");
                 setenv("BANANA_NDS_NATIVE_LEASE","1",1);
                 setenv("BANANA_DRM_LEASE_FD",std::to_string(leaseFd).c_str(),1);
             }

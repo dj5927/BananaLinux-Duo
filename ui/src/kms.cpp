@@ -582,6 +582,55 @@ namespace banana
             p[0].width == 1080 && p[0].height == 1920 && p[1].width == 1280 && p[1].height == 960;
     }
 
+    bool Display::beginQtDiagnostic()
+    {
+        if(qtDiagnostic||!qtFlip.idle()||!duoLiteGeometry()||!masterAtOpen||leased>=0||
+           duoLeased||menuOwnsLeased||originalReturnPending||lightWaiting||rpgFd>=0||
+           drmIsMaster(fd)!=1||!leaveHome(true)||flipPending()||canvasW[0]!=1707||H!=960)
+            return false;
+        auto* roster=drmModeListLessees(fd);
+        bool exact=roster&&roster->count==0;
+        if(roster)drmFree(roster);
+        if(!exact)return false;
+        for(int i=0;i<2;i++) {
+            auto* c=drmModeGetCrtc(fd,p[i].crtc);
+            bool ok=c&&c->mode_valid&&c->buffer_id==p[i].buf[p[i].front].fb&&
+                c->mode.hdisplay==p[i].width&&c->mode.vdisplay==p[i].height&&
+                !(c->mode.flags&(DRM_MODE_FLAG_INTERLACE|DRM_MODE_FLAG_DBLSCAN))&&c->mode.vscan<=1&&
+                c->mode.htotal>=p[i].width&&c->mode.vtotal>=p[i].height&&
+                uint64_t(c->mode.clock)*1000000>=uint64_t(59500)*c->mode.htotal*c->mode.vtotal&&
+                uint64_t(c->mode.clock)*1000000<=uint64_t(60500)*c->mode.htotal*c->mode.vtotal;
+            if(c)drmModeFreeCrtc(c);
+            if(!ok)return false;
+        }
+        qtDiagnostic=true;return true;
+    }
+    bool Display::presentQtDiagnostic(const uint32_t* pixels,uint64_t sequence)
+    {
+        if(!qtDiagnostic||!pixels||!duoLiteGeometry()||flipPending()||!qtFlip.idle()||
+           homeActive||leased>=0||drmIsMaster(fd)!=1)return false;
+        auto& top=p[0];const int back=top.front^1;
+        if(!top.buf[back].fb||!top.buf[back].map)return false;
+        const auto ticket=qtFlip.prepare(sequence,top.crtc);
+        if(!ticket)return false;
+        // Use the existing logical 1707x960 -> native portrait rotation/scaling
+        // only once. The headless compositor has normal logical orientation.
+        copyPanel(0,top,back,pixels,Damage{0,0,canvasW[0],H},false);
+        if(drmModePageFlip(fd,top.crtc,top.buf[back].fb,DRM_MODE_PAGE_FLIP_EVENT,
+                           reinterpret_cast<void*>(ticket))!=0) {
+            qtFlip.rejected(ticket);return false; // no modeset/optimistic ACK
+        }
+        pending++;top.front=back;
+        top.missed[0]=top.missed[1]=Damage{0,0,canvasW[0],H};
+        top.transformedValid[0]=top.transformedValid[1]=false;
+        return true;
+    }
+    bool Display::endQtDiagnostic()
+    {
+        if(!qtDiagnostic||flipPending()||!qtFlip.idle())return false;
+        qtDiagnostic=false;return true;
+    }
+
     bool Display::verifiedDuoTopLeaseProfile() const
     {
         return duoLiteGeometry() && masterAtOpen && leased == 0 && !duoLeased && singleLessee;
@@ -912,6 +961,7 @@ namespace banana
         singleLessee = 0;
         duoFbneoTicket=0;duoFbneoSequence=duoFbneoAck=0;
         duoGbadsTicket=duoGbadsAck=0;
+        qtDiagnostic=false;qtFlip.reset();
         for (auto& pn : p) { freeBuf(pn.buf[0]); freeBuf(pn.buf[1]); }
 		if (fd >= 0) ::close(fd);	// (a lease ends with its lessor's master)
 		fd = -1;
@@ -970,7 +1020,7 @@ namespace banana
 
     bool Display::homeAvailable() const
     {
-        return fd >= 0 && masterAtOpen && !homeDisabled && leased < 0 && !duoLeased &&
+        return fd >= 0 && masterAtOpen && !homeDisabled && !qtDiagnostic && leased < 0 && !duoLeased &&
             !menuOwnsLeased && !originalReturnPending && rpgFd < 0 &&
             !lightWaiting && p[0].rotation == 270 && p[0].crtc && p[1].crtc && p[0].crtc != p[1].crtc;
     }
@@ -1076,7 +1126,7 @@ namespace banana
 	bool Display::present(const uint32_t* const screens[2], const Damage dmg[2], bool homeDamageTrial)
 	{
 		submitted = false;
-		if (fd < 0 || pending || !leaveHome(false)) return false;
+		if (fd < 0 || pending || qtDiagnostic || !leaveHome(false)) return false;
 		bool any = false;
         const bool returning = originalReturnPending;
         const bool original = menuOwnsLeased && isolateOriginalMenu && leased == 0 &&
@@ -1186,6 +1236,12 @@ namespace banana
         static const auto route=+[](int fd, unsigned sequence, unsigned sec, unsigned usec, unsigned crtc, void* data) {
             Display* owner=dispatch;
             if(!owner || owner->fd!=fd) return;
+            if(owner->qtDiagnostic) {
+                const auto cookie=reinterpret_cast<uintptr_t>(data);
+                if(owner->qtFlip.complete(cookie,crtc))
+                    flipDone(fd,0,0,0,&owner->pending);
+                return; // no legacy or unknown callback can admit this frame
+            }
             if (data==&owner->pending || data==&owner->lightWaiting) {
                 if (data == &owner->pending && owner->originalReturnPending) return;
                 if (owner->duoTrace.enabled && data == &owner->pending) {

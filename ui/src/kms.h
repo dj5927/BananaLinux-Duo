@@ -9,6 +9,7 @@
 #include "home_frame_pacer.h"
 #include "duo-display-trace.h"
 #include "duo-first-present-trace.h"
+#include "qt-diagnostic-flip.h"
 
 namespace banana
 {
@@ -35,6 +36,11 @@ namespace banana
 		// BANANA_BOTTOM selects an explicit second connector, including a different type and native size.
 		bool open(const std::string& top, std::string& err, bool deferDuoModeset = false);
         bool duoLiteGeometry() const;
+        bool beginQtDiagnostic();
+        bool qtDiagnosticActive() const{return qtDiagnostic;}
+        bool presentQtDiagnostic(const uint32_t* pixels,uint64_t sequence);
+        uint64_t takeQtDiagnosticAck(){return qtFlip.take();}
+        bool endQtDiagnostic();
         bool beginDuoGameReturn(); // exact released top lease and lower FB still ours
         bool presentFreshDuo(const uint32_t* const screens[2]); // fresh staged pixels before fallback modeset
 		// the boot's early light-up (banana-ui --panels-on, from rcS's first lines): both panels powered up while the
@@ -163,6 +169,8 @@ namespace banana
         uintptr_t duoFbneoTicket=0, duoFbneoCounter=0;
         uint32_t duoFbneoSequence=0, duoFbneoAck=0;
         uintptr_t duoGbadsTicket=0, duoGbadsCounter=0, duoGbadsAck=0;
+        bool qtDiagnostic=false;
+        QtDiagnosticFlip qtFlip;
         void resetOriginalReturn();
         void armOriginalReturn();
         bool singleLeaseReleased() const;

@@ -28,6 +28,7 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 #include "sm7750-owner-brightness.h"
 #include "settings_storage.h"
 #include "private_ota_settings.h"
+#include "qt-parent-diagnostic.h"
 #include <ctime>
 #include "settings.h"
 #include "dscore_defaults.h"
@@ -1332,6 +1333,9 @@ namespace banana
 		else
 			add(S, "gear", "Updates", "Updates from Settings are disabled in this Duo Lite test build. Use a separate SD card and the matching Duo Lite image for a new version.",
 			    "", "sys_updates", { "Unavailable in this build" }, { "" }, Item::INFO);
+        if(liteEmulatorQualification()&&qt_parent::available())
+            add(S,"gear","Qt6 widgets","Private fixed display diagnostic. D-pad/A or upper touch changes the center color. B or Start returns; lower panel stays with BananaOS.",
+                "","private_qt_widget",{},{},Item::ACTION);
 		add(D, "picture", "Scrape artworks", "Covers, logos and title screens: fetch them, for the systems you pick.", "", "sys_boxart", {}, {}, Item::PAGE);
 		// the account the first-time setup asks for, here too (#56: skipped there, logging in meant the whole setup again):
 		// A types its name, then its password, and the site says at once whether they work (startRaCheck)
@@ -2517,6 +2521,10 @@ namespace banana
 		if (it.kind == Item::ACTION)
 		{
 			if (dir <= 0) { armed = -1; return MOVED; }
+            if(it.key=="private_qt_widget") {
+                armed=-1;
+                return qt_parent::available()?QT_DIAGNOSTIC:NONE;
+            }
 			if (it.key == "psp_firmware" || it.key == "psp_xmb") {
 				armed = -1;
 				return it.key == "psp_firmware" ? PSP_FIRMWARE : PSP_XMB;

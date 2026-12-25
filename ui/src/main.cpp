@@ -9,6 +9,7 @@
 #include "duo-gbads-owner.h"
 #include "duo-duck-owner-test.h"
 #include "duo-owner-gpu-test.h"
+#include "qt-parent-diagnostic.h"
 #include "duo-superdrastic-owner-test.h"
 #include "kairo98-owner-menu.h"
 #include "original_game_menu.h"
@@ -3697,6 +3698,7 @@ int main(int argc, char** argv)
 	};
 
 	Settings::Result pendingPspTool = Settings::NONE;
+    bool pendingQtDiagnostic=false;
 	std::future<int> pspInstall;
 	// what a change on the settings screen means for the menu (called with uiLock held)
 	auto applySettings = [&](Settings::Result r)
@@ -3769,6 +3771,7 @@ int main(int argc, char** argv)
 			pendingPspTool = r;
 			sound.play("select");
 			break;
+        case Settings::QT_DIAGNOSTIC: pendingQtDiagnostic=true; sound.play("select"); break;
 		case Settings::ACTED: sound.play("select"); break;	// (Files: a copy, a rename... no setting changed)
 		case Settings::SEARCH:
 		{
@@ -6182,6 +6185,55 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			settingsView.pspFirmwareNotice(title, detail, result == 0 || result == 25 ? 2 : 0);
 			dirty = true;
 		}
+        if(pendingQtDiagnostic) {
+            pendingQtDiagnostic=false;
+            // Only this fixed Settings action; never an app/ROM launch.
+            if(settingsView.isOpen()&&!parental::on(o.data)&&qt_parent::available()&&
+               disp.isOpen()&&disp.duoLiteGeometry()&&input.hasTouch(1)) {
+                waitFlips(disp,sigPipe[0]);
+                if(!disp.flipPending()&&disp.leaveHome(true)) {
+                    // Retain the lower Settings page, including its own fixed
+                    // controls/help. The compositor never sees this panel.
+                    {
+                        std::lock_guard<std::mutex> l(worker.uiLock);
+                        be.invalidate();settingsView.render();
+                    }
+                    showFrame(disp,be,sigPipe[0]);
+                    if(!disp.flipPending()&&disp.beginQtDiagnostic()) {
+                        const auto outcome=qt_parent::run(disp,input,sigPipe[0],
+                            [](const std::string& m){logf("%s",m.c_str());});
+                        bool restored=false;
+                        if(outcome.supervised&&outcome.displaySafe) {
+                            {
+                                std::lock_guard<std::mutex> l(worker.uiLock);
+                                be.invalidate();settingsView.render();
+                            }
+                            // Fresh parent pixels, not the pre-session scanout.
+                            // A top handback is complete only on its exact DRM event.
+                            constexpr uint64_t restoreTicket=UINT64_MAX;
+                            if(disp.presentQtDiagnostic(be.pixels(0),restoreTicket)) {
+                                waitFlips(disp,sigPipe[0]);
+                                restored=disp.takeQtDiagnosticAck()==restoreTicket&&
+                                         !disp.flipPending()&&disp.endQtDiagnostic();
+                            }
+                        }
+                        if(!restored) {
+                            input.close();disp.close(true);duoFreshPending=true;dispRetryAt=nowMs()+100;
+                        } else {
+                            input.close();input.open(o.touch,disp.width(),disp.height(),disp.width(0));
+                            logf("Qt diagnostic: fresh parent upper framebuffer completion; lower remained owned");
+                        }
+                        // Do not resume UI activity over an unreaped private process.
+                        // Parent death kills the fixed children; next init is fresh.
+                        if(!outcome.supervised)quit=true;
+                        if(outcome.started&&outcome.voluntary&&outcome.firstFrame&&outcome.cleanStop&&restored)
+                            logf("Qt diagnostic: orderly return, compositor input acknowledged=%d; physical color/input still requires owner check",int(outcome.inputObserved));
+                    } else logf("Qt diagnostic: exact parent display is not ready");
+                }
+            }
+            rep.key=Key::NONE;be.invalidate();dirty=true;drawn=false;
+            if(quit)continue;
+        }
 		if (pendingPspTool != Settings::NONE) {
 			const bool xmb = pendingPspTool == Settings::PSP_XMB;
 			pendingPspTool = Settings::NONE;

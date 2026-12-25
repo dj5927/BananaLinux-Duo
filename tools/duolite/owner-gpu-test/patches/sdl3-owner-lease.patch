@@ -1,0 +1,208 @@
+Subject: [PATCH] Inherit only verified Duo Lite top lease for owner GLES diagnostic
+
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.c
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+@@ -52,6 +52,7 @@
+ #include <poll.h>
+ #include <sys/param.h>
+ #include <sys/stat.h>
++#include <sys/ioctl.h>
+ #include <sys/utsname.h>
+ 
+ #ifdef SDL_PLATFORM_OPENBSD
+@@ -77,6 +78,93 @@
+ #ifndef EGL_PLATFORM_GBM_MESA
+ #define EGL_PLATFORM_GBM_MESA 0x31D7
+ #endif
++
++// BananaOS private owner diagnostic: use only the inherited top-panel lease.
++ // No DRM master acquisition, secondary connector, or Vulkan WSI is allowed.
++static bool BananaOwnerLeaseRequested(void)
++{
++    return SDL_getenv("BANANA_OWNER_GPU_SA_LEASE") != NULL;
++}
++
++static int BananaOwnerLeaseFd(void)
++{
++    const char *opt = SDL_getenv("BANANA_OWNER_GPU_SA_LEASE");
++    const char *text = SDL_getenv("BANANA_DRM_LEASE_FD");
++    char *end = NULL;
++    long fd;
++    struct stat st;
++    if (!opt || SDL_strcmp(opt, "duolite-gles-v1") || !text || !*text) {
++        return -1;
++    }
++    for (const char *p = text; *p; ++p) {
++        if (*p < '0' || *p > '9') return -1;
++    }
++    if (*text == '0') return -1;
++    fd = SDL_strtol(text, &end, 10);
++    if (*end || fd < 3 || fd > 1048576 || fstat((int)fd, &st) || !S_ISCHR(st.st_mode)) {
++        return -1;
++    }
++    return (int)fd;
++}
++
++static bool BananaOwnerLeaseValid(int fd)
++{
++    // GET_LEASE on a whole-card master has no leased object set. Validate the
++    // kernel's lease membership AND the exact filtered connector and CRTC.
++    struct drm_mode_get_lease req;
++    uint32_t ids[16] = {0};
++    uint32_t expected = 0;
++    drmModeRes *res = NULL;
++    drmModeConnector *conn = NULL;
++    bool ok = false;
++    bool connector = false, crtc = false;
++    SDL_zero(req);
++    if (fd < 3 || ioctl(fd, DRM_IOCTL_MODE_GET_LEASE, &req) ||
++        req.count_objects < 3 || req.count_objects > SDL_arraysize(ids)) {
++        return false;
++    }
++    expected = req.count_objects;
++    req.objects_ptr = (uintptr_t)ids;
++    if (ioctl(fd, DRM_IOCTL_MODE_GET_LEASE, &req) ||
++        req.count_objects != expected) {
++        return false;
++    }
++    res = KMSDRM_drmModeGetResources(fd);
++    if (!res || res->count_connectors != 1 || res->count_crtcs != 1) {
++        goto done;
++    }
++    for (uint32_t i = 0; i < req.count_objects; ++i) {
++        connector |= ids[i] == res->connectors[0];
++        crtc |= ids[i] == res->crtcs[0];
++    }
++    if (!connector || !crtc) {
++        goto done;
++    }
++    conn = KMSDRM_drmModeGetConnector(fd, res->connectors[0]);
++    if (!conn || conn->connection != DRM_MODE_CONNECTED ||
++        conn->connector_type != DRM_MODE_CONNECTOR_DSI || conn->connector_type_id != 1) {
++        goto done;
++    }
++    for (int i = 0; i < conn->count_modes; ++i) {
++        if (conn->modes[i].hdisplay == 1080 && conn->modes[i].vdisplay == 1920) {
++            ok = true;
++        }
++    }
++done:
++    if (conn) KMSDRM_drmModeFreeConnector(conn);
++    if (res) KMSDRM_drmModeFreeResources(res);
++    return ok;
++}
++
++static int BananaOwnerOpenLease(void)
++{
++    int fd = BananaOwnerLeaseFd();
++    if (!BananaOwnerLeaseValid(fd)) {
++        SDL_SetError("Banana owner diagnostic: invalid or non-upper DRM lease");
++        return -1;
++    }
++    return fcntl(fd, F_DUPFD_CLOEXEC, 3);
++}
+ 
+ static int get_driindex(void)
+ {
+@@ -89,6 +177,10 @@
+     const char *hint;
+     struct dirent *res;
+ 
++    if (BananaOwnerLeaseRequested()) {
++        // No device scan, including when an invalid lease was supplied.
++        return BananaOwnerLeaseFd() >= 3 ? 0 : -EACCES;
++    }
+     hint = SDL_GetHint(SDL_HINT_KMSDRM_DEVICE_INDEX);
+     if (hint && *hint) {
+         char *endptr = NULL;
+@@ -699,11 +791,13 @@
+     device->GL_DefaultProfileConfig = KMSDRM_GLES_DefaultProfileConfig;
+ 
+ #ifdef SDL_VIDEO_VULKAN
++    if (!BananaOwnerLeaseRequested()) {
+     device->Vulkan_LoadLibrary = KMSDRM_Vulkan_LoadLibrary;
+     device->Vulkan_UnloadLibrary = KMSDRM_Vulkan_UnloadLibrary;
+     device->Vulkan_GetInstanceExtensions = KMSDRM_Vulkan_GetInstanceExtensions;
+     device->Vulkan_CreateSurface = KMSDRM_Vulkan_CreateSurface;
+     device->Vulkan_DestroySurface = KMSDRM_Vulkan_DestroySurface;
++    }
+ #endif
+ 
+     device->PumpEvents = KMSDRM_PumpEvents;
+@@ -857,7 +951,10 @@
+            with no events or a signal occurred before any requested event (-EINTR).
+            We wait forever (timeout = -1), but even if we DO get an event, we have yet
+            to see if it's of the required type, then if it's a pageflip, etc */
+-        ret = poll(&pfd, 1, -1);
++        ret = poll(&pfd, 1, BananaOwnerLeaseRequested() ? 2000 : -1);
++        if (ret == 0 && BananaOwnerLeaseRequested()) {
++            return SDL_SetError("Banana owner diagnostic: DRM pageflip timeout");
++        }
+ 
+         if (ret < 0) {
+             if (errno == EINTR) {
+@@ -931,6 +1028,8 @@
+ static bool KMSDRM_DropMaster(SDL_VideoDevice *_this)
+ {
+     SDL_VideoData *viddata = _this->internal;
++
++    if (BananaOwnerLeaseRequested()) return true;
+ 
+     if (viddata->is_atomic) {  // turn off atomic support until we are in control again.
+         KMSDRM_drmSetClientCap(viddata->drm_fd, DRM_CLIENT_CAP_ATOMIC, 0);
+@@ -1444,7 +1543,8 @@
+                        kmsdrm_dri_cardpath, viddata->devindex);
+ 
+     SDL_LogDebug(SDL_LOG_CATEGORY_VIDEO, "Opening device %s", viddata->devpath);
+-    viddata->drm_fd = open(viddata->devpath, O_RDWR | O_CLOEXEC);
++    viddata->drm_fd = BananaOwnerLeaseRequested() ? BananaOwnerOpenLease() :
++        open(viddata->devpath, O_RDWR | O_CLOEXEC);
+ 
+     if (viddata->drm_fd < 0) {
+         result = SDL_SetError("Could not open %s", viddata->devpath);
+@@ -1540,7 +1640,8 @@
+ 
+     // Reopen the FD if we weren't able to drop master on the original one
+     if (viddata->drm_fd < 0) {
+-        viddata->drm_fd = open(viddata->devpath, O_RDWR | O_CLOEXEC);
++        viddata->drm_fd = BananaOwnerLeaseRequested() ? BananaOwnerOpenLease() :
++            open(viddata->devpath, O_RDWR | O_CLOEXEC);
+         if (viddata->drm_fd < 0) {
+             return SDL_SetError("Could not reopen %s", viddata->devpath);
+         }
+@@ -1549,7 +1650,13 @@
+     viddata->is_atomic = set_client_atomic_caps(viddata->drm_fd);
+ 
+     // Set the FD as current DRM master.
+-    KMSDRM_drmSetMaster(viddata->drm_fd);
++    if (BananaOwnerLeaseRequested()) {
++        if (!BananaOwnerLeaseValid(viddata->drm_fd)) {
++            return SDL_SetError("Banana owner diagnostic: lease invalid before GBM");
++        }
++    } else {
++        KMSDRM_drmSetMaster(viddata->drm_fd);
++    }
+ 
+     // Create the GBM device.
+     viddata->gbm_dev = KMSDRM_gbm_create_device(viddata->drm_fd);
+@@ -1900,7 +2007,8 @@
+ 
+ #ifdef SDL_INPUT_LINUXEV
+     SDL_EVDEV_Init();
+-    SDL_EVDEV_SetVTSwitchCallbacks(KMSDRM_ReleaseVT, _this, KMSDRM_AcquireVT, _this);
++    if (!BananaOwnerLeaseRequested())
++        SDL_EVDEV_SetVTSwitchCallbacks(KMSDRM_ReleaseVT, _this, KMSDRM_AcquireVT, _this);
+ #elif defined(SDL_INPUT_WSCONS)
+     SDL_WSCONS_Init();
+ #endif
+@@ -2082,6 +2190,10 @@
+     NativeDisplayType egl_display;
+     drmModeModeInfo *mode;
+     bool result = true;
++
++    if (BananaOwnerLeaseRequested() && (is_vulkan || vulkan_mode)) {
++        return SDL_SetError("Banana owner diagnostic: Vulkan WSI denied");
++    }
+ 
+     // Allocate window internal data
+     windata = (SDL_WindowData *)SDL_calloc(1, sizeof(SDL_WindowData));

@@ -1,0 +1,106 @@
+#!/usr/bin/python3
+"""Private Duo Lite PPSSPP GLES test supervisor, never a production admission."""
+import os, sys, stat, json, hashlib, signal, tempfile, time, subprocess, select
+from pathlib import Path
+R=Path("/usr/lib/banana/owner-gpu-test")
+ENGINE=R/"ppsspp/PPSSPPSDL"
+MARKER=Path("/etc/banana/owner-gpu-test")
+RUNTIME=Path("/run/banana")
+FIFO=RUNTIME/"retroarch.cmd"
+DATA=Path("/data")
+def need(ok,msg):
+    if not ok: raise ValueError(msg)
+def immutable(path):
+    st=path.lstat()
+    return stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022
+def exact(path,content):
+    return immutable(path) and path.read_bytes()==content
+def verify_components(root=R):
+    manifest=root/"ppsspp-owner-manifest.json"
+    need(immutable(manifest),"missing immutable candidate manifest")
+    m=json.loads(manifest.read_text())
+    need(m["scope"]=="duolite-owner-ppsspp-gles-test-v1","candidate manifest scope mismatch")
+    seen=set()
+    for row in m["files"]:
+        p=Path(row["path"])
+        need(not p.is_absolute() and ".." not in p.parts and p.as_posix()==row["path"] and str(p) not in seen,"invalid manifest path")
+        seen.add(str(p))
+        q=root/p
+        need(q.resolve(strict=True)==q and immutable(q) and q.stat().st_size==row["bytes"] and hashlib.sha256(q.read_bytes()).hexdigest()==row["sha256"],"candidate component mismatch: "+str(p))
+    need({"ppsspp/PPSSPPSDL","libSDL3.so.0","ppsspp/assets/ppge_atlas.zim","ppsspp/assets/font_atlas.zim"}.issubset(seen),"required component list incomplete")
+    need(os.access(root/"ppsspp/PPSSPPSDL",os.X_OK),"PPSSPP candidate not executable")
+    return m
+def clean_dir(root,rel):
+    p=root
+    for part in Path(rel).parts:
+        p=p/part
+        if not p.exists():p.mkdir(mode=0o700)
+        need(p.is_dir() and not p.is_symlink() and p.resolve(strict=True)==p,"unexpected storage link: "+str(p))
+    return p
+def main():
+    need(len(sys.argv)==2,"one absolute PSP ROM path required")
+    need(exact(Path("/etc/banana/board"),b"duolite\n") and exact(MARKER,b"duolite-owner-gpu-test-v1\n"),"private Lite marker absent")
+    need(exact(Path("/etc/banana/owner-local-test-only"),b"duolite-owner-local-sd-test-not-ota-v1.0\n"),"owner-local OTA hold absent")
+    expected={"BANANA_TOP":"DSI-1","BANANA_BOTTOM":"DP-1","BANANA_TOP_ROTATION":"270","BANANA_TOUCH_TOP":"4a88000.i2c","BANANA_TOUCH":"4c80000.i2c","BANANA_RA_CMD":str(FIFO)}
+    need(all(os.environ.get(k)==v for k,v in expected.items()),"exact owner top panel session required")
+    raw=os.environ.get("BANANA_DRM_LEASE_FD","")
+    need(raw.isascii() and raw.isdecimal() and len(raw)<=7 and not raw.startswith("0"),"invalid lease descriptor")
+    lease=int(raw)
+    need(lease>=3 and stat.S_ISCHR(os.fstat(lease).st_mode),"closed or invalid lease")
+    rom=Path(sys.argv[1])
+    need(rom.is_absolute() and rom.is_file() and not rom.is_symlink() and rom.suffix.lower() in {".iso",".cso",".chd",".pbp",".elf",".prx"},"unsupported PSP ROM path")
+    p=rom.resolve(strict=True)
+    need(p.is_relative_to(DATA/"roms/psp"),"PSP game must already be on external data")
+    verify_components()
+    fifo=os.open(FIFO,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
+    need(stat.S_ISFIFO(os.fstat(fifo).st_mode),"invalid menu command FIFO")
+    stop=False
+    def halt(*_):
+        nonlocal stop
+        stop=True
+    for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,halt)
+    home=clean_dir(DATA,"banana/owner-gpu-test/psp")
+    logs=clean_dir(DATA,"banana/logs")
+    # No legacy save migration or alias; isolated test memstick/config/state only.
+    with tempfile.TemporaryDirectory(prefix="owner-ppsspp-",dir=RUNTIME) as d:
+        work=Path(d)
+        logfd=os.open(logs/"owner-ppsspp.log",os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+        with os.fdopen(logfd,"wb",buffering=0) as log:
+            env={k:v for k,v in os.environ.items() if k not in {"LD_PRELOAD","LD_LIBRARY_PATH","EGL_PLATFORM","WAYLAND_DISPLAY","DISPLAY","XDG_RUNTIME_DIR","SDL_VIDEODRIVER","SDL_VIDEO_DRIVER","SDL_AUDIODRIVER","SDL_AUDIO_DRIVER"} and not k.startswith("VK_")}
+            env.update(BANANA_OWNER_GPU_SA_LEASE="duolite-gles-v1",BANANA_OWNER_GPU_WORKDIR=d,LD_LIBRARY_PATH=str(R),
+                SDL_VIDEO_DRIVER="kmsdrm",SDL_VIDEODRIVER="kmsdrm",SDL_AUDIO_DRIVER="alsa",SDL_AUDIODRIVER="alsa",
+                HOME=str(home),XDG_CONFIG_HOME=str(home),XDG_DATA_HOME=str(home),XDG_CACHE_HOME=str(home),XDG_RUNTIME_DIR=d,
+                LANG="C.UTF-8",LC_CTYPE="C.UTF-8",SDL_GAMECONTROLLERCONFIG_FILE="/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt")
+            child=None
+            try:
+                cmd=[str(ENGINE),"--fullscreen","--graphics=gles3.0","--memstick="+str(home/"memstick"),str(p)]
+                log.write(b"Owner PPSSPP test: isolated PSP memstick; GLES3 inherited upper lease, logical 1920x1080 rotated 270 degrees; controller-only, no Vulkan or fallback.\n")
+                child=subprocess.Popen(cmd,env=env,cwd=work,pass_fds=(lease,),stdout=log,stderr=subprocess.STDOUT)
+                deadline=time.monotonic()+60
+                ready=False;buf=b""
+                while child.poll() is None and not stop:
+                    if not ready and (work/"ready").is_file():
+                        ready=True;log.write(b"First rendered frame observed.\n")
+                    if not ready and time.monotonic()>deadline:raise RuntimeError("First render timeout")
+                    if select.select([fifo],[],[],.05)[0]:
+                        try:buf+=os.read(fifo,4096)
+                        except BlockingIOError:continue
+                        chunks=buf.split(b"\n");buf=chunks.pop()[-4096:]
+                        for c in chunks:
+                            if c.strip()==b"QUIT":stop=True
+                            elif c.strip():log.write(b"Unsupported owner test menu command; use PPSSPP controls.\n")
+                if not stop:need(ready and child.returncode==0,"PPSSPP exited before frame or failed")
+                return 0
+            finally:
+                if child and child.poll() is None:
+                    (work/"quit").touch(mode=0o600)
+                    try:child.wait(timeout=4)
+                    except subprocess.TimeoutExpired:
+                        child.terminate()
+                        try:child.wait(timeout=2)
+                        except subprocess.TimeoutExpired:child.kill();child.wait()
+                os.close(fifo)
+if __name__=="__main__":
+    try:raise SystemExit(main())
+    except (ValueError,OSError,RuntimeError,KeyError,json.JSONDecodeError) as e:
+        print("Owner PPSSPP diagnostic refused:",e,file=sys.stderr);raise SystemExit(69)

@@ -3462,6 +3462,7 @@ int main(int argc, char** argv)
 	const bool duoMenuAudio = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
 	                                             "/proc/cmdline", false) == "duolite";
 	const bool duoUiPacing = duoMenuAudio;
+	be.enableParallelScaled(duoUiPacing && disp.duoLiteGeometry());
     const bool duoDisplayTrace=duoUiPacing && envOr("BANANA_DUO_DISPLAY_TRACE","1") != "0";
 	disp.enableDuoDisplayTrace(duoDisplayTrace);
 	const bool duoIndependent = duoUiPacing && envOr("BANANA_DUO_HOME_INDEPENDENT","1") != "0";

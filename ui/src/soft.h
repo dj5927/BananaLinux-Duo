@@ -40,12 +40,16 @@ namespace banana
 			bool same(const Scaled& o) const { return phX == o.phX && phY == o.phY && w == o.w && h == o.h && bw == o.bw && bh == o.bh; }
 		};
 		std::vector<Scaled> scaled;
+		// A sampled texture is immutable after publication. Lite can retain a
+		// strong cache reference and blend its own tile without this texture's lock.
+		std::mutex scaledMutex;
 		// a smooth RGBA texture's rows blended down to a draw's rows (each texel column's two rows by the row's
 		// fraction, channels in 32-bit lanes: red and blue, then alpha and green), for the last height and vertical
 		// phase it was drawn at (the last two: the shelf draws its tiles at rest and the selected one, growing): a draw
 		// moving sideways only blends across columns
 		struct Rows { double phY = -1; float h = -1; int rows = 0; std::vector<uint64_t> lanes; };
-		Rows vRows[2];
+		Rows vRows[2]; // unchanged legacy cache
+		std::shared_ptr<Rows> parallelRows[2];
 	};
 
 	class SoftBackend : public rnds::Backend
@@ -56,6 +60,9 @@ namespace banana
 		int screenWidth(int screen) const override { return widths[screen]; }
 		int currentScreen() const override { return cur; }
 		int height() const { return H; }
+		// Set once before the menu starts rendering. Other boards keep the
+		// original backend-wide serialization and identical raster operations.
+		void enableParallelScaled(bool enabled) { parallelScaled = enabled; }
 		// the composed screen, 0xXXRRGGBB rows of W words
 		const uint32_t* pixels(int screen) const { return scr[screen].data(); }
 		// the part touched since the last call (empty: none); clears the mark
@@ -121,7 +128,8 @@ namespace banana
 		Clip bounds(const Cmd& c, const Clip& clip) const;
 		void addDirty(const Clip& r);
 		std::vector<Clip> tiles;	// the tiles to draw this frame
-		std::mutex scaledLock;		// (a scaled draw keeps its samples on its texture, and uses colA ... below)
+		std::mutex scaledLock;		// legacy backend-wide lock for non-Lite boards
+		bool parallelScaled = false;
 		void composeTile(const Clip& t, uint32_t* px, size_t n, size_t fromBase);
 		// a screen's first n draws composed (the background under what moves), kept while its list starts with them
 		struct Base { std::vector<uint32_t> px; std::vector<Item> items; size_t n = 0; uint64_t built = 0; size_t hist[8] = {}; unsigned histAt = 0; };
@@ -131,8 +139,11 @@ namespace banana
 		uint32_t* tgt = nullptr;	// the pixels drawn on (the screen's, or its background's)
 		Clip opaqueBox(const Item& it) const;
 		uint64_t frameNo = 0;
-		const uint64_t* vertical(SoftTex* t, float y, float h, int64_t stepY, int by0, int by1);
-		void columns(const SoftTex* t, float x, int64_t stepX, int bx0, int x0, int n);
+		const uint64_t* vertical(SoftTex* t, float y, float h, int64_t stepY, int by0, int by1,
+			std::shared_ptr<const SoftTex::Rows>& retained);
+		struct ColumnMaps { std::vector<int> a,b; std::vector<uint32_t> f; };
+		ColumnMaps legacyColumns;
+		ColumnMaps& columns(const SoftTex* t, float x, int64_t stepX, int bx0, int x0, int n);
 		void sample(const SoftTex* t, float x, float y, float w, float h, int x0, int y0, int x1, int y1, uint32_t* px, uint8_t* a8, int stride);
 		void blitRuns(const SoftTex* t, int bx0, int by0, int x0, int y0, int x1, int y1, uint32_t tr, uint32_t tg, uint32_t tb, uint32_t ta, uint32_t tintWord);
 		void doDraw(SoftTex* t, float x, float y, float w, float h, const rnds::Color& tint, const Clip& cl);
@@ -142,8 +153,6 @@ namespace banana
 		std::vector<uint32_t> scr[2];
 		Damage dmg[2];
 		std::vector<Clip> clips;
-		std::vector<int> colA, colB;	// a scaled draw's source columns (and their blend) for each pixel of a row
-		std::vector<uint32_t> colF;
 		void touch(const Clip& r) { dmg[cur].add({ r.x0, r.y0, r.x1, r.y1 }); }
 	};
 }

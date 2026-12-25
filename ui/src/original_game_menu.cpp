@@ -120,6 +120,7 @@ struct Host {
         return false;
     }
     bool finish() {
+        fprintf(stderr,"duo-latency event=game-menu-close-request clock_ms=%lld\n",now());
         // Do not submit another cached menu raster on close. Drain only
         // the already accepted parent flip before any guest rendering.
         drawPending=false;

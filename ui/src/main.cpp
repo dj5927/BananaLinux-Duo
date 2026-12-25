@@ -3604,7 +3604,7 @@ int main(int argc, char** argv)
     HomeFramePacer homePacer;
 	bool wasIndependent = false, drawnDuoPartial = false, duoFreshPending = false;
 	unsigned drawnComposeUs = 0;
-	double duoQuitRequestedAt = -1, duoWakeSignalAt = -1;
+	double duoQuitRequestedAt = -1, duoWakeSignalAt = -1, duoSelectionAt = -1;
     double duoActualReapAt=-1, duoReturnTraceAt=-1;
 	auto freshDuoRendered = [&]() {
 		const uint32_t* screens[2] = {be.pixels(0),be.pixels(1)};
@@ -3920,6 +3920,10 @@ int main(int argc, char** argv)
 				int sysBefore = ui->systemIndex(), gameBefore = ui->gameIndex();
 				if (ev.type == InputEvent::TOUCH_MOVE) dirty |= ui->touchMove(ev.screen, ev.x, ev.y);
 				else dirty |= ui->touch(ev.screen, ev.x, ev.y, ev.type == InputEvent::TOUCH_DOWN);
+                if(duoDisplayTrace && before!=rnds::UI::LAUNCH && ui->view()==rnds::UI::LAUNCH) {
+                    duoSelectionAt=nowMs();
+                    logf("duo-latency event=game-select clock_ms=%.0f input=touch",duoSelectionAt);
+                }
 				if (ev.type == InputEvent::TOUCH_UP) {
                     k=ui->takeTapKey();
                     if(lib.takePlatformDefaults()==ui->systemIndex() && ui->view()==rnds::UI::HOME) k="x";
@@ -3999,6 +4003,10 @@ int main(int argc, char** argv)
 		if (ui->press(b))
 		{
 			dirty = true;
+            if(duoDisplayTrace && before!=rnds::UI::LAUNCH && ui->view()==rnds::UI::LAUNCH) {
+                duoSelectionAt=now;
+                logf("duo-latency event=game-select clock_ms=%.0f input=key",duoSelectionAt);
+            }
 			// A on the launch animation skips ahead; don't add a select
 			// click on top of that same launch's ready cue on Duo Lite.
 			if (!(duoMenuAudio && before == rnds::UI::LAUNCH && ev.key == Key::A))
@@ -4361,6 +4369,7 @@ int main(int argc, char** argv)
 				std::lock_guard<std::mutex> l(worker.uiLock);
                 const bool editing=settingsView.runningGameSettingsOpen();
                 if(kairoNoStates && kairoSettings.editorOpen() && !editing) {
+                    if(duoDisplayTrace)logf("duo-latency event=game-menu-close-request clock_ms=%.0f route=kairo98",t);
                     kairoSettings.close(t);be.invalidate();want=true;
                 }
                 if(bfSettingsOpen && !editing && swanSend("BANANA_GAME_SETTINGS_CLOSE\n")) {
@@ -4802,6 +4811,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
 	{
 		duoQuitRequestedAt = -1;
+        const double requestAt=nowMs();
+        const double selectionAt=duoSelectionAt>=0 && requestAt-duoSelectionAt<10000 ? duoSelectionAt : -1;
+        duoSelectionAt=-1;
+        if(duoDisplayTrace)logf("duo-latency event=game-launch-request clock_ms=%.0f select_clock_ms=%.0f",
+                                requestAt,selectionAt);
         duoActualReapAt=duoReturnTraceAt=-1;
         disp.cancelDuoFirstPresent(); // never carry a menu wake receipt into guest-owned display
         const auto launchBoard=banana::detectBoard();
@@ -5454,7 +5468,14 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				events.show("The game couldn't start", std::string("The menu could not start it: ") + strerror(errno), 2, 0xffb340, nowMs());
 			}
 		}
-		if (pid > 0) logf("game start: the menu let go in %.0f ms (the sound device %.0f ms)", start - letGo, soundMs);
+		if (pid > 0) {
+            logf("game start: the menu let go in %.0f ms (the sound device %.0f ms)", start - letGo, soundMs);
+            if(duoDisplayTrace) {
+                const double forkAt=nowMs();
+                logf("duo-latency event=guest-fork clock_ms=%.0f select_to_fork_ms=%.1f request_to_fork_ms=%.1f",
+                     forkAt,selectionAt>=0?forkAt-selectionAt:-1.,forkAt-requestAt);
+            }
+        }
 		if (pid == 0)
 		{
 			setsid();

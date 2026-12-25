@@ -1,0 +1,77 @@
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -88,6 +88,10 @@
+ static gfx_ctx_drm_data_t *banana_menu_drm;
+ static bool banana_menu_active;
+ static bool banana_resume_waiting;
++static bool banana_trace_owner;
++static bool banana_first_flip_logged;
++static bool banana_resume_next_flip;
++static uint64_t banana_resume_event_us;
+ static bool banana_lite_top_lease(int fd,uint32_t crtc_id,uint32_t conn_id);
+ 
+ struct drm_fb
+@@ -499,6 +503,29 @@
+       unsigned sec, unsigned usec, void *data)
+ {
+    *(bool*)data = false;
++   /* Trace only a completed kernel pageflip from the exact private top
++    * lease, and only when DRM reports monotonic event timestamps. */
++   if (banana_trace_owner && banana_menu_drm && fd==banana_menu_drm->fd && usec<1000000)
++   {
++      uint64_t us=(uint64_t)sec*1000000+usec;
++      if(data==&banana_resume_waiting)
++         banana_resume_event_us=us;
++      else if(data==&banana_menu_drm->waiting_for_flip)
++      {
++         if(!banana_first_flip_logged)
++         {
++            banana_first_flip_logged=true;
++            RARCH_LOG("[KMS] duo-latency event=guest-first-flip-complete clock_ms=%llu.%03llu source=drm-event sequence=%u\n",
++                  (unsigned long long)(us/1000),(unsigned long long)(us%1000),frame);
++         }
++         if(banana_resume_next_flip)
++         {
++            banana_resume_next_flip=false;
++            RARCH_LOG("[KMS] duo-latency event=guest-resume-next-flip-complete clock_ms=%llu.%03llu source=drm-event sequence=%u\n",
++                  (unsigned long long)(us/1000),(unsigned long long)(us%1000),frame);
++         }
++      }
++   }
+ }
+ 
+ static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
+@@ -558,6 +585,7 @@
+           * the pre-launch framebuffer. This BO stays locked; no release/
+           * swapchain-front change occurs for this restoration. */
+          banana_resume_waiting=true;
++         banana_resume_event_us=0;
+          if(drmModePageFlip(drm->fd,g_crtc_id,guest,
+                DRM_MODE_PAGE_FLIP_EVENT,&banana_resume_waiting)!=0)
+          {
+@@ -579,7 +607,13 @@
+          if(crtc)drmModeFreeCrtc(crtc);
+          if(live!=guest)return false;
+          RARCH_LOG("[KMS] Duo Lite guest resume framebuffer acknowledged fb=%u\n",guest);
++         if(banana_trace_owner && banana_resume_event_us)
++            RARCH_LOG("[KMS] duo-latency event=guest-menu-restore-flip-complete clock_ms=%llu.%03llu source=drm-event\n",
++                  (unsigned long long)(banana_resume_event_us/1000),(unsigned long long)(banana_resume_event_us%1000));
+       }
++      // Direct lower editor can retain the already visible guest frame.
++      // The next ordinary guest pageflip is separately witnessed.
++      if(banana_trace_owner)banana_resume_next_flip=true;
+    }
+    banana_menu_active=active;
+    return true;
+@@ -971,6 +1005,11 @@
+ 
+    banana_menu_drm = drm;
+    banana_menu_active = false;
++   {
++      uint64_t cap=0;
++      banana_trace_owner=banana_lite_top_lease(drm->fd,g_crtc_id,g_connector_id) &&
++            drmGetCap(drm->fd,DRM_CAP_TIMESTAMP_MONOTONIC,&cap)==0 && cap==1;
++   }
+    video_driver_display_type_set(RARCH_DISPLAY_KMS);
+ 
+    return drm;

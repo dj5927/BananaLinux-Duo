@@ -40,6 +40,7 @@ class ExpandedFixture(unittest.TestCase):
                 if path=="usr/lib/libQt6Core.so.6":continue
                 data=M.MARKERS[path][1] if path in M.MARKERS else b"#!/bin/sh\n# fixture only\n" if path in M.SCRIPT_REQUIRED else b"synthetic data only"
                 mode=0o755 if path in M.SCRIPT_REQUIRED or path=="usr/bin/bananafront" else 0o644
+                if path=="usr/libexec/banana/flycast-owner-storage.py":mode=0o644
                 self.add(rows,group,path,data,mode)
         self.add(rows,"qt6","usr/lib/libQt6Core.so.6.12.1",b"synthetic Qt target fixture",0o644)
         link="usr/lib/libQt6Core.so.6"
@@ -84,6 +85,13 @@ class ExpandedFixture(unittest.TestCase):
     def test_extra(self):
         p=self.payload/"extra";p.write_bytes(b"extra")
         with self.assertRaises(ValueError):self.load()
+    def test_flycast_helper_nonexec(self):
+        rel="usr/libexec/banana/flycast-owner-storage.py"
+        self.assertTrue(M.authorized("flycast",rel))
+        self.assertFalse(M.authorized("flycast","usr/libexec/banana/arbitrary.py"))
+        p=self.payload/rel;p.chmod(0o755)
+        m=copy.deepcopy(self.manifest);m["components"][rel]["after"]["mode"]=0o755
+        with self.assertRaises(ValueError):self.load(m)
     def test_missing_group(self):
         m=copy.deepcopy(self.manifest);del m["groups"]["flycast"]
         with self.assertRaises(ValueError):self.load(m)

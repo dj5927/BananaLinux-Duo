@@ -32,7 +32,7 @@ EXACT={
  "saturn":{"usr/libexec/banana/run-pirry-owner-test","usr/libexec/banana/pirry-owner-test-supervisor.py"},
  "superdrastic":{"usr/libexec/banana/run-superdrastic-lite-test"},
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
- "flycast":{"usr/libexec/banana/run-owner-flycast","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
+ "flycast":{"usr/libexec/banana/run-owner-flycast","usr/libexec/banana/flycast-owner-storage.py","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
  "private-ota-runtime":{"usr/bin/openssl","usr/libexec/banana/update-duolite-rgds","usr/libexec/banana/duolite-private-ota-policy"},
  "bananads-native":{"usr/bin/bananads"},
  "pce-native":{"usr/lib/libretro/mednafen_pce_fast_libretro.so"},
@@ -126,7 +126,7 @@ REQUIRED={
  "saturn":{"usr/lib/banana/owner-saturn-test/yabasanshiro","usr/lib/banana/owner-saturn-test/libSDL2-2.0.so.0","usr/libexec/banana/run-pirry-owner-test","usr/libexec/banana/pirry-owner-test-supervisor.py","usr/share/banana/pirry/fonts/Roboto-Regular.ttf","usr/share/banana/pirry/fonts/Roboto-Bold.ttf","usr/share/banana/pirry/fonts/entypo.ttf"},
  "superdrastic":{"usr/libexec/banana/run-superdrastic-lite-test"},
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
- "flycast":{"usr/libexec/banana/run-owner-flycast","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
+ "flycast":{"usr/libexec/banana/run-owner-flycast","usr/libexec/banana/flycast-owner-storage.py","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
  "qt6":{"usr/lib/libQt6Core.so.6"},
  "private-ota-runtime":set(EXACT["private-ota-runtime"]),
  "bananads-native":set(EXACT["bananads-native"]),
@@ -168,6 +168,8 @@ def load(w,base_components_sha,manifest,payload):
         need(type(row)is dict and set(row)=={"group","before","after"} and row["group"] in GROUPS and authorized(row["group"],path),"path outside expanded private group "+path)
         before,after=row["before"],row["after"]
         valid_info(path,after)
+        if path=="usr/libexec/banana/flycast-owner-storage.py":
+            need(after["kind"]=="file" and after["mode"]==0o644,"private Flycast storage helper must be a non-executable exact source file")
         if before is not None:
             valid_info(path,before)
             need(before["kind"]==after["kind"] and before["mode"]==after["mode"] and before!=after,"unexpected inode kind/mode replacement "+path)

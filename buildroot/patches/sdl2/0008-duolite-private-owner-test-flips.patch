@@ -1,0 +1,154 @@
+From: BananaOS owner-test qualification
+Subject: Require exact acknowledged top flip for explicit private owner test
+
+--- /dev/null
++++ b/src/video/dummy/SDL_bananaownerflip.h
+@@ -0,0 +1,31 @@
++/* SPDX-License-Identifier: Zlib
++ * Strict private owner-test flip state; no production mode changes. */
++#ifndef BANANA_TEST_FLIP_H
++#define BANANA_TEST_FLIP_H
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++#include <drm/drm.h>
++struct banana_test_flip {
++    uint64_t token;
++    int pending,failed;
++};
++static inline int banana_test_flip_next(struct banana_test_flip *f,uint64_t *token) {
++    if(f->failed||f->pending||f->token==UINT64_MAX){f->failed=1;return 0;}
++    *token=++f->token;return 1;
++}
++static inline void banana_test_flip_submitted(struct banana_test_flip *f,int ok) {
++    if(!ok)f->failed=1;else f->pending=1;
++}
++static inline int banana_test_flip_event(const void *buf,size_t length,uint64_t tok,uint32_t crtc) {
++    struct drm_event_vblank event;
++    if(length!=sizeof event)return 0;
++    memcpy(&event,buf,sizeof event);
++    return event.base.type==DRM_EVENT_FLIP_COMPLETE&&event.base.length==sizeof event&&
++           event.user_data==tok&&event.crtc_id==crtc;
++}
++static inline int banana_test_flip_ack(struct banana_test_flip *f,int confirmed,int *front,int back) {
++    if(!confirmed||f->failed||!f->pending||back!=(*front^1)){f->failed=1;return 0;}
++    f->pending=0;*front=back;return 1;
++}
++#endif
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -34,6 +34,8 @@
+ #include <drm/drm_mode.h>
+ #ifdef SDL_BANANA_DUOLITE
+ #include "duolite-game-hud.h"
++#include "SDL_bananaownerflip.h"
++#include <time.h>
+ #endif
+ 
+ typedef struct
+@@ -366,10 +368,65 @@
+ }
+ 
+ /* one frame of the window (XRGB8888, w x h) onto the panels: each into its hidden buffer, then flipped */
++
++#ifdef SDL_BANANA_DUOLITE
++/* Only names selected by immutable private owner-test launchers. A forged
++ * environment does not grant a DRM lease; it merely opts into stricter errors. */
++static struct banana_test_flip bp_exact_test;
++static int bp_test_mode(void) {
++    const char *g=SDL_getenv("BANANA_GBADS_OWNER_TEST"),*d=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
++    return (g&&!SDL_strcmp(g,"1"))||(d&&!SDL_strcmp(d,"1"))||(sa&&!SDL_strcmp(sa,"1"));
++}
++static int bp_test_ack(uint64_t token,uint32_t crtc) {
++    struct timespec start,now;
++    struct pollfd pf;
++    char buf[sizeof(struct drm_event_vblank)];
++    ssize_t n;
++    int r,ms;
++    if(clock_gettime(CLOCK_MONOTONIC,&start))return 0;
++    pf.fd=bp_fd;pf.events=POLLIN;
++    for(;;) {
++        if(clock_gettime(CLOCK_MONOTONIC,&now))return 0;
++        ms=500-(int)((now.tv_sec-start.tv_sec)*1000+(now.tv_nsec-start.tv_nsec)/1000000);
++        if(ms<=0)return 0;
++        pf.revents=0;r=poll(&pf,1,ms);
++        if(r<0&&errno==EINTR)continue;
++        if(r<=0||!(pf.revents&POLLIN)||(pf.revents&(POLLERR|POLLHUP|POLLNVAL)))return 0;
++        n=read(bp_fd,buf,sizeof buf);
++        if(n<0&&errno==EINTR)continue;
++        return n>0&&banana_test_flip_event(buf,(size_t)n,token,crtc);
++    }
++}
++static int bp_test_present(const void *pixels,int pitch,int w,int h,int gl) {
++    BP_Panel *pn=&bp_p[0];
++    int back=pn->front^1;
++    struct drm_mode_crtc_page_flip pf;
++    uint64_t token;
++    if(!bp_single||bp_rotation!=270||pn->w!=1080||pn->h!=1920||w!=1920||h!=1080||
++       !pixels||pitch<w*4||!pn->buf[back].map||
++       !banana_test_flip_next(&bp_exact_test,&token)) {
++        bp_exact_test.failed=1;return SDL_SetError("Duo owner-test: invalid/stopped top frame");
++    }
++    bp_single_pixels(pn,back,pixels,pitch,w,h,gl);
++    SDL_zero(pf);pf.crtc_id=pn->crtc;pf.fb_id=pn->buf[back].fb;
++    pf.flags=DRM_MODE_PAGE_FLIP_EVENT;pf.user_data=token;
++    /* On any ambiguous submission or missing ack, never touch either
++     * buffer again. Parent reaps child and restores retained ownership. */
++    banana_test_flip_submitted(&bp_exact_test,ioctl(bp_fd,DRM_IOCTL_MODE_PAGE_FLIP,&pf)==0);
++    if(bp_exact_test.failed)return SDL_SetError("Duo owner-test: top flip submission failed");
++    if(!banana_test_flip_ack(&bp_exact_test,bp_test_ack(token,pn->crtc),&pn->front,back))
++        return SDL_SetError("Duo owner-test: exact top flip acknowledgement failed");
++    return 0;
++}
++#endif
++
+ int BP_Present(const void *pixels, int pitch, int w, int h)
+ {
+     int s;
+     if (!bp_on) return 0;
++#ifdef SDL_BANANA_DUOLITE
++    if(bp_test_mode())return bp_test_present(pixels,pitch,w,h,0);
++#endif
+     bp_wait_flips();
+     for (s = 0; s < (bp_single ? 1 : 2); s++) {
+         BP_Panel *pn = &bp_p[s];
+@@ -397,6 +454,9 @@
+ {
+     int s;
+     if (!bp_on) return 0;
++#ifdef SDL_BANANA_DUOLITE
++    if(bp_test_mode())return bp_test_present(pixels,w==1920?1920*4:0,w,h,1);
++#endif
+     bp_wait_flips();
+     for (s = 0; s < (bp_single ? 1 : 2); s++) {
+         BP_Panel *pn = &bp_p[s];
+--- a/src/video/offscreen/SDL_offscreenopengles.c
++++ b/src/video/offscreen/SDL_offscreenopengles.c
+@@ -132,9 +132,27 @@
+                 if (nb) { buf = nb; bufsize = need; }
+             }
+             if (readPixels && buf && need <= bufsize) {
++#ifdef SDL_BANANA_DUOLITE
++                const char *owner=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
++                const int strict=(owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1"));
++                unsigned int (*getError)(void) = strict ? (unsigned int (*)(void))SDL_GL_GetProcAddress("glGetError") : NULL;
++                if(strict&&(!getError||getError()))return SDL_SetError("Duo owner-test: GL readback state error");
++#endif
+                 readPixels(0, 0, window->w, window->h, BP_read_bgra ? 0x80E1 /* GL_BGRA_EXT */ : 0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, buf);
++#ifdef SDL_BANANA_DUOLITE
++                if(strict&&getError())return SDL_SetError("Duo owner-test: GL frame readback failed");
++                if(strict) {
++                    if(BP_PresentRGBA(buf,window->w,window->h)<0)return -1;
++                } else
++#endif
+                 BP_PresentRGBA(buf, window->w, window->h);
+             }
++#ifdef SDL_BANANA_DUOLITE
++            else {
++                const char *owner=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
++                if((owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1")))return SDL_SetError("Duo owner-test: GL readback unavailable");
++            }
++#endif
+         }
+     }
+ #endif

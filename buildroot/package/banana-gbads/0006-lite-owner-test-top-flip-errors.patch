@@ -1,0 +1,77 @@
+From: BananaOS owner-test qualification
+Subject: Refuse native GBADS top presentation failure in private test
+
+--- a/src/ui.c
++++ b/src/ui.c
+@@ -58,6 +58,18 @@
+ int nScreens;
+ bool btnNow[B_COUNT], btnPrev[B_COUNT];
+ volatile int uiQuit;
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++static bool testDisplayFailed;
++bool ui_owner_display_failed(void) {return testDisplayFailed;}
++static bool owner_top_present(SDL_Renderer *ren) {
++    SDL_ClearError();SDL_RenderPresent(ren);
++    if(SDL_GetError()[0]) {
++        fprintf(stderr,"GBADS top owner-test presentation refused: %s\n",SDL_GetError());
++        testDisplayFailed=true;uiQuit=1;return false;
++    }
++    return true;
++}
++#endif
+ 
+ static Config* cfg;
+ static uint64_t ticks;
+@@ -342,8 +354,13 @@
+ 	SDL_SetRenderDrawBlendMode(v->ren, SDL_BLENDMODE_BLEND);
+ 	SDL_SetRenderDrawColor(v->ren, 0, 0, 0, 255);
+ 	SDL_RenderClear(v->ren);
+-	SDL_RenderPresent(v->ren);
+-	return true;
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    SDL_RendererInfo ri;
++    if(SDL_GetRendererInfo(v->ren,&ri)!=0||strcmp(ri.name,"software")||!owner_top_present(v->ren))return false;
++#else
++    SDL_RenderPresent(v->ren);
++#endif
++    return true;
+ }
+ 
+ /* A view with no window, drawn by a software renderer into its own
+@@ -2501,7 +2518,11 @@
+ 	for (int i = 0; i < nViews; ++i) {
+ 		Uint64 vt0 = SDL_GetPerformanceCounter();
+ 		if (!views[i].retained) {
+-			SDL_RenderPresent(views[i].ren);
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++            if(i!=0||!owner_top_present(views[i].ren))break;
++#else
++            SDL_RenderPresent(views[i].ren);
++#endif
+ 			lastRedraws |= 1 << i;
+ 		}
+ #if UI_RETAINED
+--- a/src/ui.h
++++ b/src/ui.h
+@@ -335,5 +335,8 @@
+ bool ui_keys_held(void);
+ 
+ extern volatile int uiQuit; /* set by signals */
+-
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++bool ui_owner_display_failed(void);
+ #endif
++
++#endif
+--- a/src/main.c
++++ b/src/main.c
+@@ -381,6 +381,9 @@
+ 	trace("main: returning to the system (%.0f ms into the process)", trace_ms());
+ #ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
+     if(emu_lite_save_failed())return 3; // durable-save failure is not a normal exit
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    if(ui_owner_display_failed())return 4;
++#endif
+ #endif
+ #ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
+     return 0;

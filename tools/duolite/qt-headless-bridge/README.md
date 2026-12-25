@@ -79,6 +79,16 @@ strict model-specific named goal admission and independent review remain
 mandatory before any target compile. Do not use this metadata as a
 compile permit. Do not copy a root's entire named-package output.
 
+`verify-legal-input.py` rehashes this resolved config, graph, exact prior
+source/legal receipts and actual local archives. The isolated
+`run-legal-only.sh` wrapper permits only `weston-all-legal-info`, with
+the separate SM common `sm7750-common-weston-headless-legal-info` alias
+guarded by the original GNU Make 4.3 command-variable roster and explicit
+source-only opt-in. No compile alias is introduced. Run only after review
+in a separate unprivileged network namespace and use `audit-legal.py`
+to recheck actual manifest rows/notice hashes against both old correct
+runtime and previous isolated actual receipts.
+
 ## Read-only transport/ownership design
 
 One dedicated session may be started only by the trusted BananaUI parent

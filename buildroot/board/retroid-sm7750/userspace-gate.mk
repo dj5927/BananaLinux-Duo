@@ -12,7 +12,9 @@ endif
 # Separate named Qt runtime targets retain every common-board guard above.
 # This does not enable the normal compile target, arbitrary package targets,
 # firmware or target-finalize; source/actual legal admission is independent.
-ifneq ($(filter sm7750-common-qt-runtime-legal-info sm7750-common-qt-runtime-compile,$(MAKECMDGOALS)),)
+ifneq ($(filter sm7750-common-weston-headless-legal-info,$(MAKECMDGOALS)),)
+include $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/weston-headless-legal-gate.mk
+else ifneq ($(filter sm7750-common-qt-runtime-legal-info sm7750-common-qt-runtime-compile,$(MAKECMDGOALS)),)
 include $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/qt-runtime-gate.mk
 else
 # The public common witness admits only the exact source-fetch and legal-info

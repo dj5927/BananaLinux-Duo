@@ -24,3 +24,30 @@ in eight windows. Both menu cues before and after the game must match.
 This uses null video and no physical controls. It does not measure sustained
 FPS, real amplifier startup, game compatibility, or speed on either handheld.
 Normal boot on Lab54 still selects the muted configuration.
+
+## Layout51 comparison
+
+Use the Lite toolchain and Lite menu sound object for menu-handoff. The
+Lite root already contains the audio runtime. In place of the shared
+test paths run the following against a trusted read-only mount:
+
+    python3 -B graph.py ROOT ROOT ROOT/usr/share/pipewire --nes banananes --cold ROOT/usr/share/banana/front-audio/client.conf --require-clean
+    python3 -B graph.py ROOT ROOT ROOT/usr/share/pipewire --nes fceumm --cold ROOT/usr/share/banana/front-audio/client.conf --require-clean
+
+The graph test reports the number of PipeWire graph xrun messages.
+With --require-clean a logged xrun or absent log fails even if the PCM
+checks pass. Physical playback remains unverified even with an empty log.
+
+The initial Lite BananaNES 16/32 captures matched but both logged an xrun.
+An initial FCEUmm 16-bit run logged an xrun and failed at the tail of the
+reference. The largest difference was five units where the reference was
+-5 and the output was silent. The four-unit tolerance is unchanged.
+Two subsequent alternating rounds with FCEUmm passed both formats with
+the stock 1024/512 period/headroom and with an experimental 960/960 pair.
+Neither setting logged graph xruns in those rounds. This does not isolate
+a cause or justify changing the Lite production settings.
+
+A later strict BananaNES run with the experimental pair produced a clean
+16-bit waveform but logged one xrun. The new guard rejected that run.
+The corresponding strict FCEUmm run also matched the PCM reference and
+logged one xrun on 16-bit playback. Both runs stopped before 32-bit playback.

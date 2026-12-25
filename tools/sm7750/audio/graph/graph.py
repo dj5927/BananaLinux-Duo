@@ -164,6 +164,8 @@ if __name__=='__main__':
     mode.add_argument('--cold',type=Path,metavar='CLIENT_CONF')
     parser.add_argument('--handoff',action='store_true')
     parser.add_argument('--nes', choices=('fceumm','banananes'))
+    parser.add_argument('--require-clean',action='store_true',
+                        help='fail on logged PipeWire graph xruns even when waveform checks pass')
     args=parser.parse_args()
     if args.nes:args.handoff=True
     if args.handoff and not args.cold:parser.error('--handoff requires --cold CLIENT_CONF')
@@ -174,4 +176,11 @@ if __name__=='__main__':
     for bits in (16,32):
         t=Path(tempfile.mkdtemp(prefix='sm-pcm-',dir='/tmp'))
         print(t,flush=True)
-        exercise(args,t,bits)
+        try:
+            exercise(args,t,bits)
+        finally:
+            log=t/'pipewire.log'
+            count=log.read_bytes().lower().count(b'graph xrun') if log.is_file() else None
+            print('PipeWire graph xrun messages:',count,flush=True)
+        if args.require_clean and count!=0:
+            raise ValueError('missing PipeWire log or graph xrun reported')

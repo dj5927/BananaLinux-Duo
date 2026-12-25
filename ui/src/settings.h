@@ -736,6 +736,14 @@ namespace banana
 		// the install's own screen: from A on a package (or Install) until the result is read (QA: a single line on
 		// the top panel was all that showed the install, while the package list stayed on the bottom one)
 		bool installView = false;
+		bool privateOtaMode = false;
+		int privateOtaPid = -1;
+		void openPrivateUpdates();
+		void listPrivateUpdates();
+		void startPrivateApply(int i);
+		void pollPrivateUpdate();
+		Result pressPrivateUpdates(Key k);
+		void renderPrivateUpdates();
 		bool emmcMode = false;
 		bool emmcConsent = false;
 		bool reinstallMode = false;

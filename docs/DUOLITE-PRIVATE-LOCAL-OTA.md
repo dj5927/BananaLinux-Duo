@@ -28,6 +28,17 @@ all three private profile files; none is generated in those builds.
    requires the actual AArch64 `/usr/bin/openssl`, not a host binary or a
    missing dependency. Re-review the resolved configuration, exact package
    graph, rights, actual root/boot assets and local reconstruction receipts.
+   `tools/duolite/build-private-ota-openssl-cli.py` provides a bounded exact
+   prior Lite source/graph package-only witness for this CLI toggle, checking
+   source inventory, actual archive hashes and legal notices before the
+   separately reviewed named compile.
+   `tools/duolite/audit-private-ota-openssl-cli.py` verifies the actual target
+   executable and its recursive preserved-target providers, compares new/old
+   shared OpenSSL export ABI, then uses AArch64 QEMU with the exact preserved
+   libraries for ephemeral Ed25519 sign/verify and altered-input refusal.
+   Only the verified CLI is proposed, not unrelated binaries or rebuilt
+   provider libraries. If the final root changes any providers, independently
+   revalidate the actual final closure.
 2. After the owner explicitly approves the supervised disposable SD and backup
    plan, prepare the private profile on the owner PC with
    `tools/duolite/prepare-private-ota-profile.py`. It verifies actual root
@@ -107,6 +118,23 @@ Settings check/download/apply paths remain closed. Do not run this on an old
 installed card, or use an editable `/data` flag to create identity. This source
 route is independently gated and has no background/public download behavior.
 
+Settings > System shows **Signed local update** only on the separate prepared
+root with exact immutable root-owned test marker, identity and public key,
+original owner-local marker, and no public/incomplete marker. Its distinct
+page never runs the legacy online check, beta channel/download, public apply
+or switch action. The read-only verifier scans only exact ordinary package
+trios under the same mounted external SD, authenticates each local manifest
+against the immutable owner key and exact newer owner/model identity, and
+checks the signed name and archive size before listing it. This is a display
+scan, **not** archive admission: actual archive/member hashes and card identity
+are still verified by the dedicated writer after the owner selects a package
+and explicitly presses A twice with the backup/disposable SD warning.
+While the writer runs the UI locks input and waits for its actual child exit
+and exact success status. Only then does it offer supervised restart; it
+makes no physical boot/automatic rollback claim. No network requests or
+private key files are involved in this Settings route. Before the prepared
+profile exists, the old disabled Settings row remains informational.
+
 Before staging, the verifier checks exact ordered live FDT, immutable read-only
 SquashFS identity, external removable SD parent/disk generation, `/boot` FAT
 partition and /data exFAT partition on the same exact GPT layout. The private
@@ -136,6 +164,8 @@ python3 -B system/tests/duolite-private-ota-test.py
 python3 -B system/tests/duolite-ota-family-test.py
 python3 -B system/tests/duo-ota-feed-policy-test.py
 python3 -B tools/duolite/test-finalize-private-ota-root.py -v
+g++ -std=c++17 -Wall -Wextra -Werror ui/tests/private-ota-settings-test.cpp -o /tmp/private-ota-settings-test
+/tmp/private-ota-settings-test
 sh -n system/rootfs/usr/libexec/banana/update-duolite-rgds
 ```
 

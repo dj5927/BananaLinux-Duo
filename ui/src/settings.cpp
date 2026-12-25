@@ -26,6 +26,7 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 #include "sm7750-game-caps.h"
 #include "sm7750-owner-brightness.h"
 #include "settings_storage.h"
+#include "private_ota_settings.h"
 #include <ctime>
 #include "settings.h"
 #include "dscore_defaults.h"
@@ -179,9 +180,20 @@ namespace banana
 	static bool settingsUpdateAvailable()
 	{
 		if (sm7750caps::board(board_()) || board_()=="duo" || board_()=="duolite-plus") return false;
-        return board_() != "duolite" ||
-			(readLine("/etc/banana/update-family") == "duolite-rgds-v1" &&
-			 readLine("/etc/banana/update-enabled") == "duolite-rgds-v1");
+		if (board_() != "duolite") return true;
+		for (const char* marker : {"owner-root-incomplete","owner-local-test-only","private-ota-enabled",
+			"private-ota-identity.json","private-ota-public.pem"})
+			if (!private_ota_settings::absent(std::string("/etc/banana/")+marker)) return false;
+		return readLine("/etc/banana/update-family") == "duolite-rgds-v1" &&
+			readLine("/etc/banana/update-enabled") == "duolite-rgds-v1";
+	}
+	// The real read-only scanner additionally verifies live FDT, same SD,
+	// immutable identity and Ed25519 key. No environment-based private gate.
+	static bool settingsPrivateUpdateAvailable()
+	{
+		struct statvfs fs{};
+		return ::statvfs("/", &fs) == 0 && (fs.f_flag & ST_RDONLY) &&
+			private_ota_settings::profile("");
 	}
 
     static bool liteEmulatorQualification() { return board_()=="duolite"; }
@@ -1289,6 +1301,8 @@ namespace banana
 		const bool canUpdate = settingsUpdateAvailable();
 		if (canUpdate)
 			add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
+		else if (settingsPrivateUpdateAvailable())
+			add(S, "gear", "Signed local update", "Owner-only supervised test. Back up saves and use the expendable external SD. No online check or download.", "", "private_ota_update", {}, {}, Item::PAGE);
 		else
 			add(S, "gear", "Updates", "Updates from Settings are disabled in this Duo Lite test build. Use a separate SD card and the matching Duo Lite image for a new version.",
 			    "", "sys_updates", { "Unavailable in this build" }, { "" }, Item::INFO);
@@ -2459,6 +2473,10 @@ namespace banana
             }
 			if (it.key == "parental_pin") { pinThenOn = false; openPin(PIN_NEW); return MOVED; }
 			if (it.key == "parental_games") { openKidGames(); return MOVED; }
+			if (it.key == "private_ota_update") {
+				if (!settingsPrivateUpdateAvailable()) return NONE;
+				openPrivateUpdates(); return MOVED;
+			}
 			if (it.key == "update") {
 				if (!settingsUpdateAvailable()) return NONE;
 				openUpdates();
@@ -3310,9 +3328,16 @@ namespace banana
 		}
 		if (page == UPDATES)
 		{
-			if (downY >= 418 && downY <= 466) return pressUpdates(downX < 320 ? Key::B : Key::A);
+			if (downY >= 418 && downY <= 466) {
+				if (privateOtaMode) {
+					if (downX < 220) return pressUpdates(Key::B);
+					if (downX < 420) return installView ? NONE : pressUpdates(Key::X);
+					return pressUpdates(Key::A);
+				}
+				return pressUpdates(downX < 320 ? Key::B : Key::A);
+			}
 			if (installView) return NONE;
-			for (int r = 0; r < ROWS && utop + r < 2 + (int)pkgs.size(); r++)
+			for (int r = 0; r < ROWS && utop + r < (privateOtaMode ? (int)pkgs.size() : 2 + (int)pkgs.size()); r++)
 			{
 				float ry = 82 + r * 64;
 				if (downY < ry || downY > ry + 56) continue;
@@ -4958,8 +4983,9 @@ namespace banana
 		if (page == UPDATES && (applying || (emmcMode && installView)) && now >= nextStatus2)
 		{
 			std::string before = ustatus;
+			bool wasApplying = applying;
 			pollUpdate();
-			changed |= ustatus != before;
+			changed |= ustatus != before || applying != wasApplying;
 		}
 		if (page == UPDATES && downloading && now >= nextDl)
 		{
@@ -5773,6 +5799,7 @@ namespace banana
 	void Settings::openUpdates()
 	{
 		page = UPDATES;
+		privateOtaMode = false;
 		usel = 0; utop = 0; armed = -1;
 		message.clear();
 		ustatus.clear();
@@ -5874,6 +5901,108 @@ namespace banana
 		}
 	}
 
+	// Distinct supervised local route. Do not call openUpdates(), update list,
+	// readOnline(), the beta/check/download jobs, or a configurable update tool.
+	void Settings::openPrivateUpdates()
+	{
+		privateOtaMode = true; page = UPDATES;
+		usel = utop = 0; armed = -1;
+		applying = updated = installView = emmcMode = sdFormatMode = userdataMode = storageSubmitted = reinstallMode = false;
+		downloading = false; message.clear(); ustatus.clear(); privateOtaPid = -1;
+		version = readLine("/etc/banana/release"); board = "duolite";
+		slot = readLine("/run/banana/slot");
+		listPrivateUpdates();
+	}
+
+	void Settings::listPrivateUpdates()
+	{
+		pkgs.clear(); message.clear();
+		if (!settingsPrivateUpdateAvailable()) { message = "Signed local update profile is unavailable."; return; }
+		// Fixed command, no package argument or environment-provided executable.
+		FILE* p = popen("/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C /usr/libexec/banana/duolite-private-ota-policy --settings-list 2>/dev/null", "r");
+		if (!p) { message = "Unable to read signed local packages."; return; }
+		char line[1024];
+		while (fgets(line,sizeof line,p)) {
+			std::string l = trim(line);
+			size_t t1=l.find('\t'), t2=t1==std::string::npos?t1:l.find('\t',t1+1);
+			if (t1==std::string::npos || t2==std::string::npos || l.substr(t2+1)!="duolite") continue;
+			const std::string path=l.substr(0,t1), v=l.substr(t1+1,t2-t1-1);
+			if (!private_ota_settings::triplet(path) || path!="/data/banana/updates/banana-duolite-rgds-"+v+".update.tar") continue;
+			pkgs.push_back({path,v,"duolite"});
+		}
+		if (pclose(p)!=0) { pkgs.clear(); message = "Local profile or SD check failed. No update was started."; }
+		usel=std::min(usel,std::max(0,(int)pkgs.size()-1));
+		utop=std::min(utop,std::max(0,usel-ROWS+1));
+	}
+
+	void Settings::startPrivateApply(int i)
+	{
+		if (i<0 || i>=(int)pkgs.size() || privateOtaPid>0 || applying || updated ||
+			!settingsPrivateUpdateAvailable() || !private_ota_settings::triplet(pkgs[i].path) ||
+			!private_ota_settings::directory("/run",0,0) || !private_ota_settings::directory("/run/banana",0,0)) {
+			message="The signed local package or immutable test profile is no longer available."; return;
+		}
+		if (::unlink("/run/banana/update-status")!=0 && errno!=ENOENT) {
+			message="Could not start the local update status safely."; return;
+		}
+		const std::string path=pkgs[i].path;
+		installVersion=pkgs[i].version;
+		privateOtaPid=fork();
+		if (privateOtaPid==0) {
+			char* const argv[]={const_cast<char*>("/usr/libexec/banana/update"),const_cast<char*>("apply-private-local-signed"),
+				const_cast<char*>(path.c_str()),nullptr};
+			char* const envp[]={const_cast<char*>("PATH=/usr/sbin:/usr/bin:/sbin:/bin"),const_cast<char*>("HOME=/root"),
+				const_cast<char*>("LC_ALL=C"),nullptr};
+			::execve(argv[0],argv,envp); _exit(127);
+		}
+		if (privateOtaPid<0) { message="Could not start the verified local updater."; return; }
+		ustatus="starting"; applying=true; updated=false; installView=true; nextStatus2=now+500;
+	}
+
+	void Settings::pollPrivateUpdate()
+	{
+		if (privateOtaPid<=0) { applying=false; return; }
+		std::string state=readLine("/run/banana/update-status");
+		int status=0;
+		pid_t child=waitpid(privateOtaPid,&status,WNOHANG);
+		if (child<0 && errno==EINTR) return;
+		if (child==0) {
+			if (state=="checking" || state=="verifying" || state.compare(0,8,"writing ")==0) ustatus=state;
+			return; // never unlock while the actual writer is still running
+		}
+		privateOtaPid=-1; applying=false;
+		if (child>0 && WIFEXITED(status) && WEXITSTATUS(status)==0 && state=="done "+installVersion) {
+			ustatus=state; updated=true;
+		} else {
+			ustatus=state.compare(0,8,"failed: ")==0?state:"failed: Local update did not finish successfully.";
+			updated=false;
+		}
+	}
+
+	Settings::Result Settings::pressPrivateUpdates(Key k)
+	{
+		if (applying) return NONE;
+		if (installView) {
+			if (updated && (k==Key::A || k==Key::START)) return REBOOT;
+			if (!updated && (k==Key::B || k==Key::A)) { installView=false;armed=-1;return MOVED; }
+			return NONE;
+		}
+		if (k==Key::B || k==Key::LEFT) { privateOtaMode=false;page=LIST;armed=-1;message.clear();return MOVED; }
+		if (k==Key::START) { privateOtaMode=false;page=LIST;mOpen=false;return CLOSED; }
+		if (k==Key::X) { armed=-1;listPrivateUpdates();return MOVED; }
+		int n=(int)pkgs.size();
+		if (n<=0) return NONE;
+		if (k==Key::UP || k==Key::DOWN) {
+			usel=(usel+(k==Key::UP?-1:1)+n)%n;armed=-1;
+			if (usel<utop)utop=usel;
+			if (usel>=utop+ROWS)utop=usel-ROWS+1;
+			return MOVED;
+		}
+		if (k!=Key::A || usel<0 || usel>=n) { armed=-1;return NONE; }
+		if (armed!=1000+usel) { armed=1000+usel; return MOVED; }
+		armed=-1; startPrivateApply(usel); return MOVED;
+	}
+
     void Settings::startUserdata(bool submitted)
     {
         applying = false;
@@ -5948,6 +6077,7 @@ namespace banana
 	void Settings::pollUpdate()
 	{
 		nextStatus2 = now + 500;
+		if (privateOtaMode) { pollPrivateUpdate(); return; }
         if (userdataMode) { pollUserdata(); return; }
 		ustatus = readLine(runDir + (reinstallMode ? "/emmc-reinstall-status" : sdFormatMode ? "/sd-format-status" : emmcMode ? "/emmc-status" : "/update-status"));
         if (emmcMode) {
@@ -6229,6 +6359,8 @@ namespace banana
 
 	std::string Settings::updateState() const
 	{
+		if (privateOtaMode) return "signed local only packages "+std::to_string(pkgs.size())+
+			" status \""+ustatus+"\" message \""+message+"\"";
 		std::string tag, act;
 		std::string row = onlineRow(tag, act);
 		return "row \"" + row + "\" tag \"" + tag + "\" act \"" + act + "\" state " + (online.state.empty() ? "-" : online.state) +
@@ -6762,6 +6894,7 @@ namespace banana
 
 	Settings::Result Settings::pressUpdates(Key k)
 	{
+		if (privateOtaMode) return pressPrivateUpdates(k);
 		int n = 2 + (int)pkgs.size();	// the online row, the beta channel, then the packages on the card
         if (reinstallMode && installView) {
             if (applying) return NONE;
@@ -6915,8 +7048,54 @@ namespace banana
 		}
 	}
 
+	void Settings::renderPrivateUpdates()
+	{
+		SPal p=pal(light);
+		beginScreen(0);
+		box("screen",false,0,0,640,480);box("hero",false,18,20,604,436);
+		icon("gear",50,56,3);
+		text("Updates",true,17,170,62,p.muted,true,1.4f);
+		text("Signed local update",true,28,170,88,p.ink);
+		std::string state=applying?"Verifying / writing: "+ustatus:updated?"Signed inactive slot written":installView?"Local update failed":"Running "+version;
+		text(fit(state,true,22,420),true,22,170,130,p.accent);
+		std::string help;
+		if (applying) help="Keep power connected. Do not remove the external SD or interrupt the verified local update. No input is accepted until the writer exits.";
+		else if (updated) help="Restart only as part of the supervised SD test. The previous BLS recovery entry remains available; physical boot and rollback are not yet qualified.";
+		else if (installView) help=ustatus+". Keep the known-good card and backup. No public OTA is enabled.";
+		else if (!message.empty()) help=message;
+		else if (pkgs.empty()) help="Copy the local .update.tar, adjacent .owner-manifest.json and .owner-manifest.sig together to banana/updates. X refreshes the signed list. No network request.";
+		else if (armed==1000+usel) help="Press A again only after backing up saves and confirming this is the expendable external SD. The signed archive is fully verified before writing.";
+		else help="Owner-signed manifests matching this device and key only. Select a package and press A twice for the supervised local test. No public download or automatic update.";
+		wrapped(help,20,50,196,540,7,p.muted);
+		be->endScreen();
+		beginScreen(1);
+		box("screen",false,0,0,640,480);box("bubble",false,18,14,604,54);
+		text("Signed local packages",true,22,38,28,p.ink);
+		if (installView) {
+			wrapped(state,22,38,96,560,4,p.ink);
+		} else {
+			for(int r=0;r<ROWS && utop+r<(int)pkgs.size();r++) {
+				int i=utop+r;bool on=i==usel;float y=82+r*64;
+				box(on?"pick":"slot",on,18,y,604,56);Color c=on?p.onPick:p.muted;
+				std::string tag=armed==1000+i?"Press A again":"Signed manifest";
+				float tw=text(tag,true,17,0,0,c,false,0,true);
+				text(fit("Banana "+pkgs[i].version,true,20,560-tw-24),true,20,38,y+16,c);
+				text(tag,true,17,586-tw,y+18,armed==1000+i?(on?p.onPickAccent:p.accent):c);
+			}
+			if (pkgs.empty()) text("No matching signed packages.",true,20,38,100,p.muted);
+		}
+		if (!applying && !updated) {
+			float bw=faceWidth("B","Back");face("B","Back",18,bw);
+		}
+		const std::string act=applying?"":updated?"Restart":installView?"Back":pkgs.empty()?"":armed==1000+usel?"Confirm":"Select";
+		if(!act.empty()) {float aw=faceWidth("A",act);face("A",act,622-aw,aw);}
+		if(!applying && !installView) {float xw=faceWidth("X","Refresh");face("X","Refresh",320-xw/2,xw);}
+		be->endScreen();
+	}
+
 	void Settings::renderUpdates()
 	{
+		if (privateOtaMode) { renderPrivateUpdates(); return; }
 		if (installView) { renderInstall(); return; }
 		SPal p = pal(light);
 		const std::string& bd = board.empty() ? online.board : board;	// (/etc/banana/board, or the check's)

@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unistd.h>
+#include <sys/stat.h>
 
 namespace banana::sm7750caps {
 inline bool board(std::string_view name)
@@ -21,6 +22,7 @@ inline constexpr std::array<Route,6> routes{{
 }};
 inline bool owner() { return sm7750owner::admitted("retroid-duo") || sm7750owner::admitted("retroid-duo-lite-plus"); }
 inline constexpr Route ownerRoutes[]={
+ {"dos","dosbox_pure"},{"c64","vice_x64sc"},{"msx","bluemsx"},{"zxspectrum","fuse"},{"n64","mupen64plus_next"},{"fbneo","fbneo"},{"pico-8","fake08"},
  {"nes","banananes"},{"megadrive","genesis_plus_gx"},{"megadrive","picodrive"},
  {"pcengine","mednafen_pce_fast"},{"pcenginecd","mednafen_pce_fast"},{"pc98","kairo98"},
  {"wonderswan","mednafen_wswan"},{"wonderswancolor","mednafen_wswan"},
@@ -30,6 +32,7 @@ inline bool shipped(std::string_view core)
 {
     // Never select a sideloaded core or test fixture through the environment.
     const std::string path="/usr/lib/libretro/"+std::string(core)+"_libretro.so";
+    struct stat st{}; if(lstat(path.c_str(),&st)!=0 || !S_ISREG(st.st_mode)) return false;
     unsigned char h[20]={};
     std::ifstream f(path,std::ios::binary);
     return bool(f.read(reinterpret_cast<char*>(h),sizeof h)) &&

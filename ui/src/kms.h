@@ -88,6 +88,8 @@ namespace banana
         int leaseNativeNds();
         bool duoEasyRpgReady() const;
         int leaseEasyRpg();
+        int leaseSmUpper();
+        bool smUpperReady() const;
 		bool easyPspDuoLeased() const { return duoLeased; }
 		// Native RPG menu: only the overlay plane reserved in the game's lease.
 		bool prepareRpgMenu(int leaseFd);

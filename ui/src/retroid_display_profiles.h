@@ -87,7 +87,7 @@ namespace banana
 		return core=="gambatte" || core=="gpsp" || core=="mgba" || core=="fceumm" ||
 		    core=="banananes" || core=="snes9x" || core=="bananasnes" || core=="genesis_plus_gx" ||
 		    core=="picodrive" || (ownerTest &&
-            (core=="mednafen_ngp" || core=="mednafen_pce_fast" || core=="mednafen_wswan" || core=="kairo98" || core=="pcsx_rearmed" || core=="swanstation"));
+            (core=="dosbox_pure" || core=="vice_x64sc" || core=="bluemsx" || core=="fuse" || core=="mupen64plus_next" || core=="fbneo" || core=="fake08" || core=="mednafen_ngp" || core=="mednafen_pce_fast" || core=="mednafen_wswan" || core=="kairo98" || core=="pcsx_rearmed" || core=="swanstation"));
 	}
 
 	constexpr bool sm7750InitialTiming(PanelGeometry required, int width, int height,

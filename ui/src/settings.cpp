@@ -8931,7 +8931,7 @@ namespace banana
 				if (pgRunning && !pgActiveEngine.empty()) {
 					if (pgSystem=="psx" && pgActiveEngine=="duckstation_sa") standalone="duck";
 					else for (const auto& p:RA_SYSTEMS) if (pgSystem==p.id) {
-						for (const auto& c:p.cores) if (pgActiveEngine==c.first && c.first!="duckstation_sa") {
+						for (const auto& c:p.cores) if (pgActiveEngine==c.first && std::string_view(c.first)!="duckstation_sa") {
 							core=c.first;
 							standalone.clear();
 							break;

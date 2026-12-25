@@ -1371,6 +1371,60 @@ namespace banana
         return candidate;
     }
 
+    bool Display::smUpperReady() const
+    {
+        const auto policy=installedRetroidDisplayPolicy();
+        if (!policy.ownerTest || !policy.profile || !policy.profile->sm7750 ||
+            fd<0 || p[0].connName!="DSI-1" || p[1].connName!="DSI-2" ||
+            !p[0].conn || !p[1].conn || p[0].conn==p[1].conn ||
+            !p[0].crtc || !p[1].crtc || p[0].crtc==p[1].crtc ||
+            p[0].rotation!=270 || p[1].rotation!=0 ||
+            p[0].width!=1080 || p[0].height!=1920 ||
+            p[1].width!=1280 || p[1].height!=960 || !masterAtOpen || handOver || drmIsMaster(fd)!=1 ||
+            leased>=0 || duoLeased || singleLessee || menuOwnsLeased ||
+            originalReturnPending || rpgFd>=0) return false;
+        auto* roster=drmModeListLessees(fd);
+        if (!roster) return false;
+        const bool empty=!roster->count;
+        drmFree(roster);
+        return empty;
+    }
+
+    int Display::leaseSmUpper()
+    {
+        // The preflight must run BEFORE a lease exists. Home may have a
+        // pending flip: drain it before requesting precisely the upper plane.
+        if (!smUpperReady() || !leaveHome(true) || pending || lightWaiting ||
+            !smUpperReady()) return -1;
+        const uint32_t top=primaryPlane(fd,p[0].crtc), bottom=primaryPlane(fd,p[1].crtc);
+        uint32_t objs[]={p[0].conn,p[0].crtc,top}, lessee=0;
+        if (!top || !bottom || top==bottom || top==p[0].conn || top==p[0].crtc ||
+            top==p[1].conn || top==p[1].crtc) return -1;
+        const int candidate=drmModeCreateLease(fd,objs,3,0,&lessee);
+        if (candidate<0) return -1;
+        // The kernel, not a cached profile flag, establishes exact ownership.
+        auto* list=drmModeGetLease(candidate);
+        bool exact=list && list->count==3 && lessee && drmIsMaster(fd)==1;
+        if (exact) for (auto object:objs)
+            exact=exact && std::count(list->objects,list->objects+list->count,object)==1;
+        if (list) drmFree(list);
+        auto* roster=drmModeListLessees(fd);
+        exact=exact && roster && roster->count==1 && roster->lessees[0]==lessee;
+        if (roster) drmFree(roster);
+        if (!exact) {
+            ::close(candidate); // no guest was forked, no guest scanout exists
+            if (!smUpperReady() && lessee && drmIsMaster(fd)==1)
+                drmModeRevokeLease(fd,lessee); // only our just-created lessee
+            if (!smUpperReady()) {
+                displayLog("SM7750: unverified lease recovery, reopen the lessor");
+                close(true); // revoke lessor before freeBuf; normal UI reopen retries
+            }
+            return -1;
+        }
+        leased=0;singleLessee=lessee;leasedPrimary=top;leasedOverlay=0;
+        return candidate;
+    }
+
     int Display::leaseNativeNds()
     {
         // Both connectors and their primaries only. BananaDS owns its original

@@ -79,6 +79,11 @@ int main(void)
     assert(private_ota_voluntary_power_reason("power held"));
     assert(!private_ota_voluntary_power_reason("battery empty"));
     assert(!private_ota_voluntary_power_reason("thermal emergency"));
+    int lid=0;
+    assert(private_ota_lid_hold_once(&lid) && lid==1);
+    assert(!private_ota_lid_hold_once(&lid)); /* repeated closed-lid poll */
+    lid=0; /* existing ordinary lid-open path resets the hold */
+    assert(private_ota_lid_hold_once(&lid) && lid==1);
     assert(!pot_pid("1\n") && !pot_pid("123junk") && !pot_pid("99999999999999999999"));
     assert(write(release[1],"x",1)==1);close(release[1]);
     int rc;assert(waitpid(pid,&rc,0)==pid && WIFEXITED(rc) && WEXITSTATUS(rc)==0);

@@ -1,0 +1,124 @@
+"""ARM64 PipeWire/WirePlumber playback test. Only file and null ALSA sinks."""
+import argparse,os,subprocess as sp,tempfile,time
+from array import array
+from wavecheck import compare
+from pathlib import Path
+
+def verify(data,frames):
+    active=[i for i in range(0,len(data),2) if abs(data[i])>200]
+    if len(active)<sum(frames):raise ValueError("short stereo capture")
+    start=0
+    for ident,n in enumerate(frames,1):
+        offset=active[start]
+        for j in range(n):
+            index=offset+2*j
+            sample=3000*ident+(900 if j==0 else 500 if j==n-1 else 0)
+            if j//24%2:sample=-sample
+            if abs(data[index]-sample)>80 or abs(data[index+1]+sample/2)>80:
+                raise ValueError((ident,j,data[index:index+2],sample))
+        start+=n
+    if start!=len(active):raise ValueError('extra samples')
+    print('PASS stereo',start,'frames, first and last markers retained')
+
+def exercise(args,t,bits):
+    root=args.root.resolve(strict=True)
+    stage=args.stage.resolve(strict=True)
+    lib=stage/'usr/lib'
+    share=stage/'usr/share'
+    if root==Path('/') or stage==Path('/'):raise ValueError('use scratch roots')
+    rt=t/'rt'
+    rt.mkdir(mode=0o700)
+    fmt='S%dLE'%bits
+    config=(args.config/'front.conf').read_text()
+    if config.count('audio.format = S16LE')!=1:raise ValueError('unexpected base config')
+    (t/'sink.conf').write_text(config.replace('audio.format = S16LE','audio.format = '+fmt))
+    pcm=t/'output.raw'
+    (t/'server.conf').write_text('pcm.!default { type file slave.pcm { type null } file "'+str(pcm)+'" format "raw" }\n')
+    (t/'client.conf').write_text('pcm.!default { type pipewire server "banana-front" playback_node "banana-local" }\n')
+    env=dict(PATH='/usr/bin:/bin',HOME=str(t),LC_ALL='C',
+        XDG_STATE_HOME=str(t/'state'),XDG_CONFIG_HOME=str(t),XDG_RUNTIME_DIR=str(rt),
+        PIPEWIRE_RUNTIME_DIR=str(rt),PIPEWIRE_REMOTE='banana-front',
+        PIPEWIRE_CONFIG_DIR=str(share/'pipewire'),PIPEWIRE_MODULE_DIR=str(lib/'pipewire-0.3'),
+        SPA_PLUGIN_DIR=str(lib/'spa-0.2'),WIREPLUMBER_CONFIG_DIR=str(share/'wireplumber'),
+        WIREPLUMBER_DATA_DIR=str(share/'wireplumber'),WIREPLUMBER_MODULE_DIR=str(lib/'wireplumber-0.5'),
+        ALSA_PLUGIN_DIR=str(lib/'alsa-lib'),ALSA_CONFIG_PATH=str(t/'server.conf'),
+        DBUS_SESSION_BUS_ADDRESS='unix:path='+str(t/'nosession'),DBUS_SYSTEM_BUS_ADDRESS='unix:path='+str(t/'nosystem'))
+    if args.prime:env["TEST_PRIME"]="1"
+    ld=':'.join(map(str,[lib,root/'usr/lib',root/'lib']))
+    guest=t/'guest'
+    (guest/'run/banana').mkdir(parents=True)
+    (guest/'lib').symlink_to(root/'lib')
+    (guest/'run/banana/asound.conf').write_text((t/'client.conf').read_text())
+    def cmd(name,*params):
+        return ['qemu-aarch64','-cpu','cortex-a53','-L',str(guest),'-E','LD_LIBRARY_PATH='+ld,
+                str(stage/'usr/bin'/name),*params]
+    processes=[]
+    def start(name,*params):
+        with (t/(name+'.log')).open('wb') as f:
+            processes.append(sp.Popen(cmd(name,*params),env=env,stdout=f,stderr=f))
+    def wait(predicate):
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline:
+            if any(p.poll() is not None for p in processes):raise RuntimeError('audio process exited')
+            if predicate():return
+            time.sleep(.1)
+        raise TimeoutError('audio startup')
+    def ready():
+        q=sp.run(cmd('wpctl','inspect','@DEFAULT_AUDIO_SINK@'),env=env,capture_output=True,timeout=8)
+        (t/'wpctl.log').write_bytes(q.stderr)
+        return q.returncode==0 and b'banana-local' in q.stdout
+    frames=[960,11520,480]
+    try:
+        start('pipewire','-c',str(t/'sink.conf'))
+        wait(lambda:(rt/'banana-front').is_socket())
+        start('wireplumber','--profile=main-embedded')
+        wait(ready)
+        for ident,n in enumerate(frames,1):
+            sp.run(cmd(Path('probe').resolve(),str(ident),str(n)),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),check=True,timeout=15)
+            time.sleep(.2)
+        if args.menu:
+            q=sp.run(cmd(Path('menu').resolve(),str(root/'usr/share/banana/rnds/sounds')),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),capture_output=True,timeout=12)
+            (t/'menu.log').write_bytes(q.stderr)
+            q.check_returncode()
+            time.sleep(.2)
+        if any(p.poll() is not None for p in processes):raise RuntimeError('audio process exited')
+    finally:
+        for p in reversed(processes):
+            p.terminate()
+            try:p.wait(timeout=4)
+            except sp.TimeoutExpired:p.kill();p.wait()
+    raw=pcm.read_bytes()
+    if len(raw)%(bits//4):raise ValueError('partial frame')
+    buf=array('i' if bits==32 else 'h',raw)
+    if bits==32:buf=array('h',(v>>16 for v in buf))
+    print(fmt,len(buf)//2,'frames captured')
+    if args.menu:
+        # ALSA's file plugin may not flush the final period until shutdown.
+        active=[i for i in range(0,len(buf),2) if abs(buf[i])>200]
+        if len(active)<sum(frames):raise ValueError("short recording")
+        split=active[sum(frames)-1]+2
+    else:split=len(buf)
+    verify(buf[:split],frames)
+    if args.menu:
+        marker=[i for i in range(split,len(buf),2) if abs(buf[i])>80]
+        blocks=[]
+        for i in marker:
+            if not blocks or i-blocks[-1][-1]>9600:blocks.append([])
+            blocks[-1].append(i)
+        print('menu active frames',list(map(len,blocks)))
+        if len(blocks)!=2 or not all(len(b)>100 for b in blocks):raise ValueError('missing menu cue')
+        if any(abs(buf[i]-buf[i+1])>8 for i in marker):raise ValueError('mono routing')
+        for block,name in zip(blocks,("scroll.wav","select.wav")):
+            compare(buf,block,root/"usr/share/banana/rnds/sounds"/name)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    for key in ['root','stage','config']:parser.add_argument(key,type=Path)
+    parser.add_argument('--menu',action='store_true')
+    parser.add_argument("--prime",action="store_true")
+    args=parser.parse_args()
+    for bits in (16,32):
+        t=Path(tempfile.mkdtemp(prefix='sm-pcm-',dir='/tmp'))
+        print(t,flush=True)
+        exercise(args,t,bits)

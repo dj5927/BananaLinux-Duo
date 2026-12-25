@@ -3489,6 +3489,10 @@ int main(int argc, char** argv)
 	const auto homeBoard = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
 	                                             "/proc/cmdline", false);
     const bool duoMenuAudio = homeBoard == "duolite" || sm7750caps::board(homeBoard);
+    // The shared diagnostic session deliberately has no PCM devices.
+    // Skip cue and prime requests without changing the user preference.
+    const bool smAudioMuted = sm7750caps::board(homeBoard) &&
+        envOr("ALSA_CONFIG_PATH", "") == "/usr/share/banana/sm7750/muted-alsa.conf";
     const bool duoUiPacing = homeBoard == "duolite";
     const bool duoDisplayTrace=duoUiPacing && envOr("BANANA_DUO_DISPLAY_TRACE","0") != "0";
 	disp.enableDuoDisplayTrace(duoDisplayTrace);
@@ -3497,7 +3501,7 @@ int main(int argc, char** argv)
 	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio && envOr("BANANA_DUO_AUDIO_TRACE","0") == "1");
 	FrameStats fstat;
 	FrontClockBoost boost(homeBoard);
-	sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
+	sound.enabled = !smAudioMuted && settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
 	if (duoMenuAudio) sound.prime(); // while the boot animation/library start
 	// The engine also emits non-launch cues such as folder selection and favourites.
 	lib.onCue = [&sound](const std::string& n) { sound.playAnimation(n); };
@@ -3754,7 +3758,7 @@ int main(int argc, char** argv)
 			rnds::endlessHome = settings["home_endless"] != "off";
 			lib.batteryShown = settings["battery"] == "percent" ? "text" : "icon";
 			const bool wasAudible = sound.enabled;
-			sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
+			sound.enabled = !smAudioMuted && settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
 			if (duoMenuAudio && !wasAudible && sound.enabled) sound.prime();
 			bottomReload();	// the idle dim's timeout or level may have changed
 			ui->dataChanged();

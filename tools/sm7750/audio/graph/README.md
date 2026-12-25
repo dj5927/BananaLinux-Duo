@@ -1,0 +1,47 @@
+# SM7750 isolated audio build and playback fixture
+
+Lab36 uses the SM7750 Buildroot cross compiler and sysroot. PipeWire 1.2.8,
+WirePlumber 0.5.10 and Lua 5.4.8 are rebuilt from the archives listed in
+sources.sha256. The Lua archive is linked statically into the policy plugin.
+The private image carries the restricted runtime under
+/usr/lib/banana/sm-audio-test with local license notices. No global ALSA
+configuration or boot-time service is installed. Do not redistribute the
+private image or interpret this test as speaker calibration.
+
+Copy this directory to an empty Linux scratch directory without spaces.
+Set SM_HOST to the SM7750 Buildroot host directory, DOWNLOADS to the
+Buildroot download directory, AUDIO_CONFIG to tools/duo-audio, UI to the
+Lab36 UI source tree, and SOUND_OBJECT to its matching ARM64 sound-a1.o.
+Use absolute paths. Run the following commands in the scratch copy.
+
+    bash build.sh
+    bash test.sh /path/to/extracted/root runtime
+
+For image readback, use the extracted root's usr/lib/banana/sm-audio-test
+as the second argument. Keep QEMU and the temporary directory on a
+filesystem that supports Unix sockets. Use trusted builds only. Test logs
+and synthetic recordings stay under the printed temporary directories.
+
+The server uses an ALSA file sink with a null slave. The client and the
+menu use the same private socket. The test supplies a route in QEMU's
+temporary guest prefix and explicitly selects the Duo warm worker. The
+actual read-only lab session still suppresses cues on the muted profile.
+No mixer writes, DSP startup, real jack detection or runtime audio approval
+are part of this test.
+
+The stereo probe sends 20, 240 and 10 ms signals. Primed mode adds 20 ms
+of silence before the marker, an 80 ms tail, a 60 ms client buffer and at
+most one logged underrun recovery per client. It checks all 12,960 signal
+frames and both channels. These probe settings do not change emulator
+timing. The second test uses the real menu sound object with scroll and
+select WAVs and checks the waveform after 48 kHz conversion. The script
+fails on missing or changed samples. Keep all failed runs when reporting
+results. A file sink under QEMU cannot establish speaker latency or
+guarantee uninterrupted playback on a handheld.
+
+Lab36 readback with the 480-frame probe writes and one allowed prepare
+completed two of three paired trials. In the other trial the 32-bit path
+reported an underrun at client frame 2880. The subsequent waveform check
+detected a mismatch at frame 72 of the second signal. Earlier cold and
+tail-only trials also saw truncation and write failures. The guard is
+deliberately strict. Do not enable hardware based on these results.

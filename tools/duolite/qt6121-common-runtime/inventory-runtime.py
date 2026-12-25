@@ -160,6 +160,7 @@ def inventory(target, prior):
         need(A.resolve(target, rel).is_file(), "required actual XKB data missing")
     paths = {}
     dirs = set()
+    toolchain = re.compile(r"^(?:ld-linux[^/]*|lib(?:c|m|dl|rt|pthread|resolv|anl|gcc_s|stdc\+\+|gomp|atomic|nss_[\w]+)\.so(?:\..*)?)$")
     for rel in sorted(chosen):
         f = target / rel
         info = file_info(target, rel)
@@ -167,7 +168,15 @@ def inventory(target, prior):
         # Paths in development payload are never selected.
         need(not any(x in PurePosixPath(rel).parts for x in ("include", "cmake", "pkgconfig")) and not rel.endswith((".a", ".la", ".prl")), "development file not runtime")
         old = file_info(prior, rel)
-        paths[rel] = {"actual": info, "prior": old, "change": "add" if old is None else "same" if old == info else "replace-review"}
+        protected = rel.startswith(("lib/","lib64/")) or bool(toolchain.fullmatch(PurePosixPath(rel).name))
+        change="add" if old is None else "same" if old == info else "replace-review"
+        if protected:
+            # Named package builds are not root-finalized; raw toolchain
+            # providers can differ from stripped old bytes. Do not propose
+            # replacement of the base loader/libc/compiler runtime. Record
+            # exact dependency evidence for independent ABI/final-root audit.
+            change="missing-protected-provider-review" if old is None else "preserve-provider-review"
+        paths[rel] = {"actual": info, "prior": old, "change": change, "protected_base_provider": protected}
         dirs.update(str(d) for d in PurePosixPath(rel).parents if str(d) != ".")
     directories = {}
     for rel in sorted(dirs):

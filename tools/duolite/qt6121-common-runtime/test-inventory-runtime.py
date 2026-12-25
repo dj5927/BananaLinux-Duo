@@ -63,6 +63,8 @@ class Inventory(unittest.TestCase):
         self.assertFalse(d["projection_approved"])
         self.assertFalse(d["physical_qualified"])
         self.assertEqual(d["files"]["usr/lib/libEGL.so.1.0.0"]["change"], "replace-review")
+        self.assertTrue(d["files"]["usr/lib/libc.so.6"]["protected_base_provider"])
+        self.assertEqual(d["files"]["usr/lib/libc.so.6"]["change"],"missing-protected-provider-review")
         self.assertEqual(d["files"]["usr/lib/libQt6Core.so"]["actual"]["target"], "libQt6Core.so.6")
         self.assertEqual(d["files"]["usr/lib/libQt6Core.so.6"]["actual"]["target"], "libQt6Core.so.6.12.1")
         self.assertEqual(d["files"]["usr/lib/dri/msm_dri.so"]["actual"]["target"], "libdril_dri.so")

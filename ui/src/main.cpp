@@ -5543,7 +5543,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				unlink(marker.c_str());
 				setenv("BANANA_MKXP_QUIT_FILE",marker.c_str(),1);
 			}
-			if (nativeEasy) {
+			if (nativeEasy && !liteDuckTest) {
 				const std::string phasePath="/run/banana/mkxp-status-"+std::to_string(getpid());
 				unlink(phasePath.c_str());
 				setenv("BANANA_EASY_STATUS_FILE",phasePath.c_str(),1);
@@ -5606,6 +5606,17 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                 _exit(126);
             }
             if(liteDuckTest) {
+                // An exit-only child still needs the exact lower session
+                // names required by its supervisor. Do not create a pause
+                // marker or enable any pause/menu action in gamePanel.
+                if(!panel || !disp.verifiedDuoTopLeaseProfile()) {
+                    fprintf(stderr,"DuckStation: exact parent upper lease unavailable\n");
+                    _exit(126);
+                }
+                if(!duo_duck_test::publishChildLowerSession(leaseFd,cmdFd)) {
+                    fprintf(stderr,"DuckStation: exact parent lower session setup refused (%s)\n",strerror(errno));
+                    _exit(126);
+                }
                 execl("/usr/libexec/banana/run-duckstation-lite-test","run-duckstation-lite-test",rom.c_str(),(char*)nullptr);
                 _exit(126);
             }

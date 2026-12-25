@@ -327,3 +327,9 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Full SM A53 networkless legal-info still running; actual host CMake required by extraction/legal graph 83%, unchanged raw config and exact local source roster. No target SA compile permit yet. Separate native A53 EasyCast source-only witness remote80c3ed72 verified; actual 5,218 selected source files and hard-denial guard verified, no CMake/target binary/runtime admission.
 - Lite all 13 non-Qt groups and 11 base entries previously verified. Exact source e8c6f23, final Qt provider comparison/root-size/manifest pending. Native available RAM13GiB, ext4 free214GiB; no new build failure.
 - Next actual check and user report 15:00.
+
+## 2026-12-25 15:00 KST — Corrected runtime and full-SA actual checks
+- Regular user progress report sent. Actual corrected Lite Qt host Qt6Base 578/864 compiled, host Wayland1.25 installed; SM Qt actual host dependency compilation continues (X11 protocol dependency at current log), no terminal failure. Both exact named processes running; target Mesa and Qt runtime final build still pending.
+- SM full A53 source/legal actual host-CMake prerequisite completed; current actual host-ccache36% during legal extraction prerequisites. Actual named source passed with exact raw config, no target SA compile or runtime admission until actual legal review.
+- Lite non-Qt 13 expanded groups and all base entries verified; final image still held for actual Qt payload, ABI/closure and capacity. Added separate actual Qt GUI launch/session check to ensure a client plugin/host build is not mistaken for a working compositor or visible window. Investigating exact existing launcher/display route while current builds run; no duplicate build or unreviewed display-path change.
+- Native RAM13GiB available, disk212GiB free; combined source e8c6f23, Qt audit933683c, SM source c86309a unchanged. Next actual15:10, next user regular15:30.

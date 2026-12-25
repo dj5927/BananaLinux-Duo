@@ -450,3 +450,7 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ## 2026-12-25 18:50 KST — Verified retry preparation check
 - SM v4 exact original work-tree read-only evidence process remains live (about ten minutes elapsed), before any copy/namespace source/legal retry. No old output mutation or compile retry; five completed engine witnesses preserved.
 - Lite B root and private Stage2 readiness unchanged; owner backup/disposable SD response pending.
+
+## 2026-12-25 19:00 KST — Exact retry preservation and original-source aliases
+- Original work-tree read-only inventory first refused a pre-existing external hardlink. Exact scoped readback accounted for all 88 such legal-info patch aliases as original tracked source files with matching bytes and link counts; no unknown alias admitted. Revised original inventory runs with exact known allowlist; later independent copy must have no links to original inodes. No copy/mount/compile started yet. Five successful model-native engine links retained.
+- Lite B integrated root remains verified; owner's initial test-SD backup confirmation pending, no key/profile/image created. Scheduled user update sent.

@@ -92,7 +92,13 @@ system/rootfs/usr/libexec/banana/update. Lite uses the same GitHub-hosted JSON
 index pattern. This branch reads ota/duolite/releases.json on
 front/duo-family-20261225. The empty list means no available release.
 Populate it only with qualified GitHub release metadata after uploading and
-verifying both assets. A stable build ranks above a beta of the same version.
+verifying all required assets. The private direct full-root transport requires
+four assets for the same tag and model. These are the update tar, the Lite
+checksum list, and the tar basename with .release-manifest.json and
+.release-manifest.sig appended. The latter is a 64-byte signature. The
+two-field compact GitHub index still needs all four assets. See
+tools/duolite/front-ota for the isolated channel and replay tests.
+A stable build ranks above a beta of the same version.
 Disabling prereleases still permits stable updates. Caches are branch-specific.
 
 Boot uses OpenABL BLS entries on Lite. A pending default different from the

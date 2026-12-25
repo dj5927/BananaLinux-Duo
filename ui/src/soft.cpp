@@ -495,15 +495,29 @@ namespace banana
 	}
 
 	// a smooth RGBA texture's columns blended down to each row of a draw's box [by0, by1) (see SoftTex::vLanes)
-	const uint64_t* SoftBackend::vertical(SoftTex* t, float y, float h, int64_t stepY, int by0, int by1)
+	const uint64_t* SoftBackend::vertical(SoftTex* t, float y, float h, int64_t stepY, int by0, int by1,
+		std::shared_ptr<const SoftTex::Rows>& retained)
 	{
 		double phY = (by0 + 0.5) - y;
 		int rows = by1 - by0;
 		auto same = [&](const SoftTex::Rows& r) { return r.phY == phY && r.h == h && r.rows == rows; };
-		if (same(t->vRows[0])) return t->vRows[0].lanes.data();
-		std::swap(t->vRows[0], t->vRows[1]);	// most recent first
-		if (same(t->vRows[0])) return t->vRows[0].lanes.data();
-		SoftTex::Rows& r = t->vRows[0];
+		SoftTex::Rows* rowCache;
+		if (!parallelScaled) {
+			if (same(t->vRows[0])) return t->vRows[0].lanes.data();
+			std::swap(t->vRows[0], t->vRows[1]);
+			if (same(t->vRows[0])) return t->vRows[0].lanes.data();
+			rowCache=&t->vRows[0];
+		} else {
+			auto& v=t->parallelRows;
+			if (v[0] && same(*v[0])) { retained=v[0]; return retained->lanes.data(); }
+			std::swap(v[0],v[1]);
+			if (v[0] && same(*v[0])) { retained=v[0]; return retained->lanes.data(); }
+			// Reuse storage only when no worker still reads the old rows. A
+			// cache eviction cannot invalidate another tile's blend.
+			if (!v[0] || !v[0].unique()) v[0]=std::make_shared<SoftTex::Rows>();
+			rowCache=v[0].get();
+		}
+		SoftTex::Rows& r = *rowCache;
 		r.phY = phY; r.h = h; r.rows = rows;
 		r.lanes.resize((size_t)rows * t->w * 2);
 		for (int j = 0; j < rows; j++)
@@ -522,13 +536,19 @@ namespace banana
 				o[2 * i + 1] = lanesAG(r0[i]) * (256 - fy) + lanesAG(r1[i]) * fy;
 			}
 		}
+		if (parallelScaled) retained=t->parallelRows[0];
 		return r.lanes.data();
 	}
 
 	// the source columns of n pixels from x0 of a draw at x whose box starts at bx0 (16.16 steps from pixel centres,
 	// counted from the box, so a pixel samples the same texels however the draw is clipped)
-	void SoftBackend::columns(const SoftTex* t, float x, int64_t stepX, int bx0, int x0, int n)
+	SoftBackend::ColumnMaps& SoftBackend::columns(const SoftTex* t, float x, int64_t stepX, int bx0, int x0, int n)
 	{
+		// Lite Pool workers own their sampling maps; other boards retain the
+		// original backend-local maps protected by the original global lock.
+		static thread_local ColumnMaps local;
+		auto& map=parallelScaled ? local : legacyColumns;
+		auto& colA=map.a; auto& colB=map.b; auto& colF=map.f;
 		int64_t su0 = (int64_t)(((bx0 + 0.5) - x) * stepX) - (t->smooth ? 32768 : 0) + (int64_t)(x0 - bx0) * stepX;
 		colA.resize(n); colB.resize(n); colF.resize(n);
 		for (int i = 0; i < n; i++)
@@ -541,6 +561,7 @@ namespace banana
 			colA[i] = std::min(sxA, t->w - 1);
 			colF[i] = fx;
 		}
+		return map;
 	}
 
 	// the texture's samples for the pixels [x0, x1) x [y0, y1) of a draw at (x, y) w x h, untinted: premultiplied words
@@ -549,7 +570,8 @@ namespace banana
 	{
 		int64_t stepX = (int64_t)((double)t->w / w * 65536.0), stepY = (int64_t)((double)t->h / h * 65536.0);
 		int n = x1 - x0;
-		columns(t, x, stepX, x0, x0, n);	// [x0, x1) is the draw's whole box
+		const auto& map=columns(t, x, stepX, x0, x0, n);	// [x0, x1) is the draw's whole box
+		const auto& colA=map.a; const auto& colB=map.b; const auto& colF=map.f;
 		for (int yy = y0; yy < y1; yy++)
 		{
 			size_t o = (size_t)(yy - y0) * stride;
@@ -639,7 +661,7 @@ namespace banana
 		uint32_t tr = q(tint.r), tg = q(tint.g), tb = q(tint.b), ta = q(tint.a);
 		uint32_t tintWord = premul(tint);	// what an alpha texture's coverage scales
 		if (exact) { blitRuns(t, bx0, by0, x0, y0, x1, y1, tr, tg, tb, ta, tintWord); return; }
-		std::lock_guard<std::mutex> scaledHeld(scaledLock);
+		std::unique_lock<std::mutex> scaledHeld(parallelScaled ? t->scaledMutex : scaledLock);
 
 		// scaled at a size and phase it was scaled at before: the samples kept from then (the tint is applied as
 		// they are drawn, as below)
@@ -661,7 +683,13 @@ namespace banana
 				else encodeRuns(*st);
 				e.tex = st;
 			}
-			if (e.tex) { blitRuns(e.tex.get(), bx0, by0, x0, y0, x1, y1, tr, tg, tb, ta, tintWord); return; }
+			if (e.tex) {
+				if (!parallelScaled) { blitRuns(e.tex.get(), bx0, by0, x0, y0, x1, y1, tr, tg, tb, ta, tintWord); return; }
+				const auto sampled = e.tex; // strong reference across concurrent LRU eviction
+				scaledHeld.unlock();
+				blitRuns(sampled.get(), bx0, by0, x0, y0, x1, y1, tr, tg, tb, ta, tintWord);
+				return;
+			}
 		}
 		else
 		{
@@ -675,8 +703,11 @@ namespace banana
 		// scaled: each column's source position, then each row's
 		int64_t stepX = (int64_t)((double)t->w / w * 65536.0), stepY = (int64_t)((double)t->h / h * 65536.0);
 		int n = x1 - x0;
-		columns(t, x, stepX, bx0, x0, n);
-		const uint64_t* vrows = t->smooth && !t->alpha ? vertical(t, y, h, stepY, by0, by1) : nullptr;
+		const auto& map=columns(t, x, stepX, bx0, x0, n);
+		const auto& colA=map.a; const auto& colB=map.b; const auto& colF=map.f;
+		std::shared_ptr<const SoftTex::Rows> retainedRows;
+		const uint64_t* vrows=t->smooth && !t->alpha ? vertical(t,y,h,stepY,by0,by1,retainedRows) : nullptr;
+		if (parallelScaled) scaledHeld.unlock();
 		for (int yy = y0; yy < y1; yy++)
 		{
 			uint32_t* d = &tgt[(size_t)yy * W + x0];

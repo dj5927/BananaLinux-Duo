@@ -989,7 +989,8 @@ namespace banana
 			corrected.resize((size_t)sw * H);
 			for (int y = 0; y < H; y++)
 				softTable.row(corrected.data() + (size_t)y * sw, pixels + (size_t)y * sw, sw);
-			fitScanout(bf.map, bf.pitch, pn.width, pn.height, pn.rotation, corrected.data(), sw, H);
+			fitScanout(bf.map, bf.pitch, pn.width, pn.height, pn.rotation, corrected.data(), sw, H,
+				nullptr,liteVectorScanout && s==0 && !qtDiagnostic);
 		}
 		else if (fitted)
 		{
@@ -998,7 +999,7 @@ namespace banana
 			const bool partial = homeDamageTrial && s == 0 && leased < 0 &&
 				pn.rotation == 270 && pn.transformedValid[back];
 			fitScanout(bf.map, bf.pitch, pn.width, pn.height, pn.rotation, pixels, sw, H,
-				partial ? &changed : nullptr);
+				partial ? &changed : nullptr,liteVectorScanout && s==0 && !qtDiagnostic);
 			pn.transformedValid[back] = true;
 		}
 		else if (s == softScreen)

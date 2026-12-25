@@ -36,7 +36,7 @@ class Owner(unittest.TestCase):
         self.put(Q.EASYRPG_RECEIPT,"{}")
         self.put(Q.EASYRPG_PACKAGE,"duolite-easyrpg-stock-sdl-v1\n")
         self.put(Q.EASYRPG_PLAYER,"#!/bin/sh\n",0o755)
-        self.put("usr/libexec/banana/duolite-launch-hardware","duo_top_lease(){ [ \"$TEST_LEASE\" = yes ]; }\n")
+        self.put("usr/libexec/banana/duolite-launch-hardware","duo_top_lease(){ [ \"$TEST_LEASE\" = yes ]; }\nduo_owner_sa_test(){ [ \"$TEST_OWNER\" = yes ]; }\n")
         self.put("usr/libexec/banana/emulator-defaults","face_layout(){ printf '%s' \"$TEST_FACE\"; }\n")
         self.put("usr/bin/bananafront","#!/bin/sh\n[ \"$TEST_PROBE\" = yes ]\n",0o755)
         common=self.put("usr/libexec/banana/run-rpg","#!/bin/sh\nprintf '%s\\n' \"$SDL_VIDEODRIVER:$SDL_BANANA_PANELS:$SDL_BANANA_TOP:$SDL_GAMECONTROLLERCONFIG_FILE\" \"$@\"\n",0o755)
@@ -52,10 +52,10 @@ class Owner(unittest.TestCase):
         env=dict(os.environ,TEST_LEASE="yes",TEST_PROBE="yes",TEST_FACE="xbox",
                  BANANA_DUO_EASYRPG_SESSION="duolite-easyrpg-owner-v1",BANANA_TOUCH_TOP="4a88000.i2c",
                  BANANA_TOUCH="4c80000.i2c",BANANA_RA_CMD=str(fifo))
-        def invoke(**overrides):
+        def invoke(game=ROM,**overrides):
             e={**env,**overrides}
             return subprocess.run(["sh","-c",'export BANANA_SA_PAUSE_FILE="$1/run/banana/rpg-pause-$$"; exec "$2" easyrpg "$3"',
-                "fixture",str(self.root),str(wrapper),ROM],env=e,capture_output=True,text=True)
+                "fixture",str(self.root),str(wrapper),game],env=e,capture_output=True,text=True)
         result=invoke();self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn("dummy:top:DSI-1:",result.stdout)
         self.assertIn("gamecontrollerdb-duolite-xbox.txt",result.stdout)
@@ -66,6 +66,33 @@ class Owner(unittest.TestCase):
             self.assertNotIn(ROM,result.stdout)
         (self.root/Q.EASYRPG_OWNER).unlink()
         self.assertNotEqual(invoke().returncode,0)
+        test={"BANANA_DUO_EASYRPG_SESSION":"duolite-easyrpg-owner-test-v1","TEST_OWNER":"yes"}
+        self.assertEqual(invoke(**test).returncode,0)
+        for changed in ({"TEST_OWNER":"no"},{"TEST_LEASE":"no"},{"TEST_PROBE":"no"}):
+            self.assertNotEqual(invoke(**{**test,**changed}).returncode,0)
+        self.assertNotEqual(invoke(game="/data/roms/easyrpg/test/RPG_RT.ldb",**test).returncode,0)
+    def test_owner_test_marker_fail_closed(self):
+        self.put("etc/banana/board","duolite\n")
+        self.put("etc/banana/update-family","duolite-rgds-v1\n")
+        self.put("proc/self/mountinfo","30 20 179:2 / / ro - squashfs /dev/mmcblk0p2 ro\n")
+        marker=self.put("etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n")
+        test=self.put("etc/banana/duolite-owner-sa-test","duolite-owner-sa-test-v1\nbananads\neasyrpg\n")
+        source=(ROOT/"system/rootfs/usr/libexec/banana/duolite-launch-hardware").read_text()
+        for prefix in ("/etc/banana/","/proc/self/"):
+            source=source.replace(prefix,str(self.root)+prefix)
+        fixture=self.work/"marker-check"
+        # Simulate root-owned immutable inode metadata, retaining actual mode,
+        # regular/symlink and byte checks in the real gate.
+        fixture.write_text('stat(){ printf "%s:%s:" "${TEST_UID:-0}" 0; /usr/bin/stat -c %a "$3"; }\n'+source+'\nduo_owner_sa_test\n')
+        def run(**env):return subprocess.run(["sh",str(fixture)],env={**os.environ,**env},capture_output=True,text=True).returncode
+        self.assertEqual(run(),0)
+        self.assertNotEqual(run(TEST_UID="1000"),0)
+        test.chmod(0o666);self.assertNotEqual(run(),0);test.chmod(0o644)
+        test.write_text("duolite-owner-sa-test-v1\nbananads\neasyrpg\nextra\n");self.assertNotEqual(run(),0)
+        test.write_text("duolite-owner-sa-test-v1\nbananads\neasyrpg\n")
+        marker.unlink();self.assertNotEqual(run(),0)
+        marker.write_text("duolite-owner-local-sd-test-not-ota-v1.0\n")
+        self.put("etc/banana/update-enabled","yes");self.assertNotEqual(run(),0)
     def test_old_direct_launch_refused_on_lite(self):
         self.put("etc/banana/board","duolite\n")
         source=(ROOT/"system/rootfs/usr/libexec/banana/run-rpg").read_text()

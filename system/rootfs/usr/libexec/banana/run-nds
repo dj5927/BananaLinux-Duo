@@ -16,6 +16,11 @@ if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
     fi
     case "${BANANA_DRM_LEASE_FD:-}" in ''|*[!0-9]*) exit 1 ;; esac
     [ "${BANANA_DRM_LEASE_FD}" -ge 3 ] 2>/dev/null || exit 1
+    if [ -e /etc/banana/duolite-owner-sa-test ] || [ -L /etc/banana/duolite-owner-sa-test ] || [ -n "${BANANA_DUO_NDS_TEST_SESSION:-}" ]; then
+        . /usr/libexec/banana/duolite-launch-hardware
+        [ "${BANANA_DUO_NDS_TEST_SESSION:-}" = duolite-bananads-owner-test-v1 ] &&
+            duo_owner_sa_test || exit 69
+    fi
 fi
 # Only the dormant Duo Lite native pilot takes this common lock; all existing
 # RG DS/Plus converters and launchers retain their original behavior.
@@ -34,6 +39,12 @@ want=$(awk -v k="${1##*/}" '/^#/ { next } match($0, / *= *[a-z]+[ \t\r]*$/) {
 case "$want" in dscore|dscorelatest) want= ;; esac
 [ -n "$want" ] && echo "run-nds: ${1##*/} has its own emulator: $want" >&2
 [ -n "$want" ] || want=$(sed -n '/^ *nds_emulator *= */{s///p;q}' "$base/settings.conf" 2>/dev/null)
+# An explicitly owner-local test uses this one source-built emulator. Do
+# not rewrite global/per-game preferences or invoke a stale donor choice.
+if [ "${BANANA_DUO_NDS_TEST_SESSION:-}" = duolite-bananads-owner-test-v1 ] &&
+   [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
+    want=bananads
+fi
 # A DSi game (DSiWare as .dsi, or as the 3DS eShop's .cia; a DSi-only cartridge's .nds, unit code 3 at 0x12): only
 # BananaDS runs them (DraStic is a DS only), whatever the setting says
 dsi=0
@@ -48,6 +59,9 @@ case $1 in
     if 7zz l -slt -ba -p -- "$1" </dev/null 2>/dev/null | grep -qiE '^Path = .*\.(dsi|cia)$'; then dsi=1
     elif [ "$(7zz e -so -p -r -ssc- -- "$1" '*.nds' </dev/null 2>/dev/null | od -An -tu1 -j18 -N1 2>/dev/null | tr -d ' ')" = 3 ]; then dsi=1; fi ;;
 esac
+if [ "${BANANA_DUO_NDS_TEST_SESSION:-}" = duolite-bananads-owner-test-v1 ] && [ "$dsi" = 1 ]; then
+    echo "BananaDS owner test: DSi/NAND save path is not part of the first test" >&2; exit 69
+fi
 if [ $dsi = 1 ] && [ "$want" != bananads ]; then
     echo "run-nds: ${1##*/} is a DSi game: BananaDS" >&2; want=bananads
 fi

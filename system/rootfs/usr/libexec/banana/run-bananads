@@ -15,6 +15,11 @@ if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
     fi
     case "${BANANA_DRM_LEASE_FD:-}" in ''|*[!0-9]*) exit 1 ;; esac
     [ "${BANANA_DRM_LEASE_FD}" -ge 3 ] 2>/dev/null || exit 1
+    if [ -e /etc/banana/duolite-owner-sa-test ] || [ -L /etc/banana/duolite-owner-sa-test ] || [ -n "${BANANA_DUO_NDS_TEST_SESSION:-}" ]; then
+        . /usr/libexec/banana/duolite-launch-hardware
+        [ "${BANANA_DUO_NDS_TEST_SESSION:-}" = duolite-bananads-owner-test-v1 ] &&
+            duo_owner_sa_test || exit 69
+    fi
 fi
 # Only the dormant Duo Lite native pilot takes this common lock; all existing
 # RG DS/Plus converters and launchers retain their original behavior.
@@ -234,7 +239,19 @@ case ${BANANADS_MIC_DEVICE:-} in
 esac
 # the in-game save as DraStic left it, when it played the game last (nds-saves: the two emulators share saves); a
 # quick resume state older than the save is dropped, as run-drastic does: loading it would put an older save back
-/usr/libexec/banana/nds-saves "$1" || { echo "DS save sync failed; game not started to protect the newer save" >&2; exit 1; }
+if [ "${BANANA_DUO_NDS_TEST_SESSION:-}" = duolite-bananads-owner-test-v1 ]; then
+    # Do not import or rewrite other emulators' saves during owner smoke
+    # testing. The native transaction still protects the canonical raw save.
+    G=${1##*/}; G=${G%.*}
+    for foreign in "/data/drastic/backup/$G.dsv" "${1%.*}.dsv"; do
+        if [ -e "$foreign" ] || [ -L "$foreign" ]; then
+            echo "BananaDS owner test: existing foreign save; use a fresh test copy" >&2; exit 69
+        fi
+    done
+    echo "BananaDS owner test: existing raw transaction only; no save migration"
+else
+    /usr/libexec/banana/nds-saves "$1" || { echo "DS save sync failed; game not started to protect the newer save" >&2; exit 1; }
+fi
 G=${1##*/}; G=${G%.*}
 if [ "$(cat /etc/banana/board 2>/dev/null)" != duolite ]; then
     [ -f "/data/states/nds/$G.resume.mst" ] && [ -f "/data/saves/nds/$G.sav" ] && [ "/data/saves/nds/$G.sav" -nt "/data/states/nds/$G.resume.mst" ] &&

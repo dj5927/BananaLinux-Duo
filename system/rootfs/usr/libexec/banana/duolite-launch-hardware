@@ -2,6 +2,21 @@
 # Sourced only on the exact Duo Lite board. No profile, save or user setting
 # belongs here; run-retroarch and run-bananafront prepare them as on RG DS.
 
+duo_owner_sa_test() {
+    [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] &&
+    [ "$(cat /etc/banana/update-family 2>/dev/null)" = duolite-rgds-v1 ] &&
+    [ ! -e /etc/banana/update-enabled ] && [ ! -L /etc/banana/update-enabled ] &&
+    awk '$5=="/" && $6 ~ /(^|,)ro(,|$)/ {yes=1} END {exit !yes}' /proc/self/mountinfo || return 1
+    for marker in /etc/banana/owner-local-test-only /etc/banana/duolite-owner-sa-test; do
+        [ -f "$marker" ] && [ ! -L "$marker" ] &&
+            [ "$(stat -c '%u:%g:%a' "$marker" 2>/dev/null)" = 0:0:644 ] || return 1
+    done
+    printf '%s\n' duolite-owner-local-sd-test-not-ota-v1.0 |
+        cmp -s - /etc/banana/owner-local-test-only &&
+    printf '%s\n' duolite-owner-sa-test-v1 bananads easyrpg |
+        cmp -s - /etc/banana/duolite-owner-sa-test
+}
+
 duo_top_lease() {
     [ "${BANANA_TOP:-}" = DSI-1 ] && [ "${BANANA_BOTTOM:-}" = DP-1 ] &&
         [ "${BANANA_TOP_ROTATION:-}" = 270 ] && [ -p "${BANANA_RA_CMD:-}" ] || return 1

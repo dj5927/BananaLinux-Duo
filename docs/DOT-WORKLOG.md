@@ -428,3 +428,7 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Actual Lite B unprofiled packed root succeeded, exact full A/B semantic readback confirms only approved Qt activation marker added (9292→9293 inodes), all previous bytes/metadata/xattrs unchanged. Packed critical component hashes, original OpenSSL, 295 kernel modules and ordinary visible model names verified. Fixed Qt software compositor probe positive; still not handheld physical proof or SD image.
 - Private Stage2 source-only procedure and B read-only prerequisite proof completed. Initial test-SD backup confirmation requested; key/profile/signing/SD image not created while pending. Public updater remains disabled. Final merged source-only branch contains exact host fixture correction without altering runtime payload.
 - SM own A53 PPSSPP linked successfully; actual ARMSX2/PCSX2 C++ compile 52%, no terminal failure. User scheduled status sent.
+
+## 2026-12-25 18:10 KST — SM second named engine actual link
+- Actual SM A53 ARMSX2 ELF linked successfully after PPSSPP; exact target interpreter and dependencies checked, no RPATH/RUNPATH, no final runtime install or admission yet. Full named compilation still running; FluidSynth source compiling after other named dependencies.
+- Lite integrated B root and fixed Qt nondevice proof unchanged; private Stage2 exact source/owner-policy read-only checks passed. Await owner backup/disposable SD confirmation before any permanent local key/profile/SD image. No public updater, physical or offline apply claim.

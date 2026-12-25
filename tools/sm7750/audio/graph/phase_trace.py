@@ -19,7 +19,7 @@ def trace(folder, enabled=True):
         events = {
             'home.log': [(b'first-cue accepted_ms=', 'cue accepted'),
                          (b'drop_ms=', 'menu PCM closed')],
-            'pipewire.log': [(b'graph xrun', 'graph xrun')],
+            'pipewire.log': [(b'graph xrun', 'graph xrun'), (b'debug_xrun_target', 'target xrun')],
             'retroarch.log': [(b'[Core] Loading dynamic', 'core load'),
                               (b'[Content] Loading content', 'content load'),
                               (b'[Audio] Set audio input rate', 'audio setup'),

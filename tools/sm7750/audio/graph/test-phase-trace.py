@@ -22,6 +22,24 @@ class Phases(unittest.TestCase):
             self.assertEqual([n for n in names if n!='graph xrun'],
                              ['launch','core load','audio setup','game PCM ready','game unloading'])
 
+    def test_client_warning_without_graph_warning(self):
+        from graph import xruns
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            log=root/'pipewire.log'
+            self.assertEqual(xruns(log),(None,None))
+            log.touch()
+            self.assertEqual(xruns(log),(0,0))
+            with trace(root):
+                log.write_bytes(b'debug_xrun_target()] (alsa_playback.client-37) xrun state:1\n')
+            self.assertEqual(xruns(log),(0,1))
+            self.assertEqual(json.loads((root/'phases.json').read_text())[0][1],'target xrun')
+            log.write_bytes(b'debug_xrun_graph()] graph xrun not-triggered\n'
+                            b'debug_xrun_graph()] xrun state:1\n')
+            self.assertEqual(xruns(log),(1,0))
+            log.write_bytes(b'client xrun state:1\n')
+            self.assertEqual(xruns(log),(0,1))
+
     def test_off(self):
         with tempfile.TemporaryDirectory() as tmp:
             with trace(Path(tmp),False) as mark:

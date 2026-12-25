@@ -159,6 +159,17 @@ def exercise(args,t,bits):
             compare(buf,block,root/"usr/share/banana/rnds/sounds"/name)
 
 
+def xruns(log):
+    """Count graph and client warnings separately. Ignore graph state continuation lines."""
+    if not log.is_file():
+        return None,None
+    rows=log.read_bytes().lower().splitlines()
+    graph=sum(b'graph xrun' in line for line in rows)
+    target=sum(b'debug_xrun_target' in line or
+               (b'xrun state:' in line and b'debug_xrun_graph' not in line)
+               for line in rows)
+    return graph,target
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     for key in ['root','stage','config']:parser.add_argument(key,type=Path)
@@ -172,7 +183,7 @@ if __name__=='__main__':
     parser.add_argument('--continuous',action='store_true',
                         help='keep the temporary file sink processing between clients')
     parser.add_argument('--require-clean',action='store_true',
-                        help='fail on logged PipeWire graph xruns even when waveform checks pass')
+                        help='fail on logged PipeWire graph or client xruns even when waveform checks pass')
     parser.add_argument('--phase-trace',action='store_true')
     args=parser.parse_args()
     if args.nes:args.handoff=True
@@ -189,7 +200,8 @@ if __name__=='__main__':
             exercise(args,t,bits)
         finally:
             log=t/'pipewire.log'
-            count=log.read_bytes().lower().count(b'graph xrun') if log.is_file() else None
+            count,target=xruns(log)
+            print('PipeWire target xrun messages:',target,flush=True)
             print('PipeWire graph xrun messages:',count,flush=True)
-        if args.require_clean and count!=0:
-            raise ValueError('missing PipeWire log or graph xrun reported')
+        if args.require_clean and (count,target)!=(0,0):
+            raise ValueError('missing PipeWire log or graph/client xrun reported')

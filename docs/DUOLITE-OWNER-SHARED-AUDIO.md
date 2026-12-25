@@ -28,7 +28,7 @@ duolite-shared-audio-owner-test-v1 followed by a newline. It is effective
 only with immutable Lite board and owner-local SD test markers, read-only
 root and no update-enabled. Do not ship or activate it in a public or
 OTA-qualified root. The ordinary direct config remains unchanged. RetroArch's private preflight
-checks actual base/profile and selected override config audio settings.
+checks actual base/profile and only the exact RA v1.22.2 core, content-folder and game override filenames from verified library_name values. No recursive config walk; unknown core/archive/playlist or unreviewable selected path uses direct. Nonblocking open refuses FIFO/raced non-regular files.
 Custom/uninspectable device or driver requests use the direct-exclusive
 handoff without editing saved preferences. When the exact live shared
 route and retained process are verified, only the board-owned disposable

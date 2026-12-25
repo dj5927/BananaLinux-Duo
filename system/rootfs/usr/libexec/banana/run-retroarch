@@ -322,7 +322,7 @@ CFG=/data/retroarch/retroarch.cfg
 [ -f $CFG ] || { mkdir -p /data/retroarch; cp /etc/banana/retroarch.cfg $CFG; }
 DUO_SHARED_RA=direct
 if [ "$DUO" = 1 ] && [ -e /etc/banana/duolite-owner-shared-audio-test ]; then
-    DUO_SHARED_RA=$(/usr/bin/python3 /usr/libexec/banana/duolite-shared-ra-audio.py preflight \
+    DUO_SHARED_RA=$(/usr/bin/python3 /usr/libexec/banana/duolite-shared-ra-audio.py preflight --core "$c" --rom "$ROM" \
         --config "$CFG" --config "${BANANA_RA_PROFILE_CONFIG:-}" --config "${BANANA_RA_PROFILE_APPEND:-}") || exit 69
 fi
 RAW_HELPER=/usr/libexec/banana/raw-console-saves.py
@@ -942,7 +942,7 @@ if [ "$DUO" = 1 ]; then
     DUOCFG=$(mktemp /run/banana/retroarch-duolite.cfg.XXXXXX) || exit 1
     duo_ra_hardware_append > "$DUOCFG" || { rm -f "$DUOCFG"; exit 1; }
     if [ "$DUO_SHARED_RA" = shared ]; then
-        /usr/bin/python3 /usr/libexec/banana/duolite-shared-ra-audio.py append \
+        /usr/bin/python3 /usr/libexec/banana/duolite-shared-ra-audio.py append --core "$c" --rom "$ROM" \
             --config "$CFG" --config "${BANANA_RA_PROFILE_CONFIG:-}" --config "${BANANA_RA_PROFILE_APPEND:-}" \
             --append-list "$L|$RA$BA$RBA$SA$PA" --config "$DUOCFG" >> "$DUOCFG" || {
             rm -f "$DUOCFG"; restore_system_defaults; [ -z "$RAW" ] || /usr/bin/python3 "$RAW_HELPER" recover; exit 69;

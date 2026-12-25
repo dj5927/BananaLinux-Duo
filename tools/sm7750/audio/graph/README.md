@@ -66,3 +66,27 @@ S16 units. PipeWire logs still contained 0 and 3 xrun lines for S16 and
 S32 in the first trial, 1 and 1 in the second. This measures synthetic
 samples only. The subprocess calls are for verification, outside the UI
 key path. No speaker, amplifier, hardware route or boot service is enabled.
+
+## First cue on the dedicated playback route
+
+Use a disposable copy of the private Lab52 UI source. Confirm src/sound.cpp
+has SHA-256 55ad9c617ba1b02957df33a91a6df4a4458c7c6ba71bd578a3c20916d0589a65.
+Apply sm-client.patch from that UI root with patch --fuzz=0 -p1 and
+rebuild its sound object with the original SM7750 owner flags. The change
+selects the existing front-audio playback file only for the exact client
+path used by the dedicated graph. Other configurations keep the previous
+route. This does not start the graph or unmute the shared image.
+
+In the test directory use the same ARM64 compiler and the rebuilt object:
+
+    "$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$UI" menu-cold.cpp "$SOUND_OBJECT" -lasound -lpthread -o menu-cold
+    python3 -B graph.py ROOT ROOT/usr/lib/banana/sm-audio-test aligned --cold CLIENT_CONF
+
+Replace CLIENT_CONF with the extracted Layout51
+usr/share/banana/front-audio/client.conf. Run in an isolated Linux VM with
+no host /run/banana/asound.conf. The server and session manager are ready
+before testing. No preceding probes or intentional wait between prime and
+play. The first cue is scroll and the second is select after release and
+reacquisition. Each gets 700 ms to finish before release. This tests
+client startup and complete stereo waveforms, not cold boot or speaker
+latency. The regular --menu mode retains its warmup and legacy route.

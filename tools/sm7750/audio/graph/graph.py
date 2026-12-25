@@ -51,7 +51,19 @@ def exercise(args,t,bits):
     guest=t/'guest'
     (guest/'run/banana').mkdir(parents=True)
     (guest/'lib').symlink_to(root/'lib')
-    (guest/'run/banana/asound.conf').write_text((t/'client.conf').read_text())
+    if args.cold:
+        route=guest/'run/banana/front-audio/playback.conf'
+        route.parent.mkdir()
+        route.write_text((t/'client.conf').read_text())
+        client=guest/'usr/share/banana/front-audio/client.conf'
+        client.parent.mkdir(parents=True)
+        import hashlib
+        original=args.cold.read_bytes()
+        if hashlib.sha256(original).hexdigest()!='cd06e95a3244248ff1ddd103ee15e3eb69d8ca94da90a4da2f3c6e1e5858580f':
+            raise ValueError('expected Layout51 client.conf')
+        client.write_bytes(original)
+    else:
+        (guest/'run/banana/asound.conf').write_text((t/'client.conf').read_text())
     def cmd(name,*params):
         return ['qemu-aarch64','-cpu','cortex-a53','-L',str(guest),'-E','LD_LIBRARY_PATH='+ld,
                 str(stage/'usr/bin'/name),*params]
@@ -79,12 +91,12 @@ def exercise(args,t,bits):
         if args.gain:
             from gain import exercise_gain
             exercise_gain(cmd,env,t/'client.conf')
-        else:
+        elif not args.cold:
             for ident,n in enumerate(frames,1):
                 sp.run(cmd(Path('probe').resolve(),str(ident),str(n)),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),check=True,timeout=15)
                 time.sleep(.2)
         if args.menu:
-            q=sp.run(cmd(Path('menu').resolve(),str(root/'usr/share/banana/rnds/sounds')),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),capture_output=True,timeout=12)
+            q=sp.run(cmd(Path('menu-cold' if args.cold else 'menu').resolve(),str(root/'usr/share/banana/rnds/sounds')),env=dict(env,ALSA_CONFIG_PATH='/usr/share/banana/front-audio/client.conf' if args.cold else str(t/'client.conf')),capture_output=True,timeout=12)
             (t/'menu.log').write_bytes(q.stderr)
             q.check_returncode()
             time.sleep(.2)
@@ -94,6 +106,8 @@ def exercise(args,t,bits):
             p.terminate()
             try:p.wait(timeout=4)
             except sp.TimeoutExpired:p.kill();p.wait()
+    if args.cold and not pcm.is_file():
+        raise ValueError("no menu audio on the dedicated playback route")
     raw=pcm.read_bytes()
     if len(raw)%(bits//4):raise ValueError('partial frame')
     buf=array('i' if bits==32 else 'h',raw)
@@ -103,13 +117,15 @@ def exercise(args,t,bits):
         from gain import verify_gain
         verify_gain(buf)
         return
-    if args.menu:
+    if args.cold:
+        split=0
+    elif args.menu:
         # ALSA's file plugin may not flush the final period until shutdown.
         active=[i for i in range(0,len(buf),2) if abs(buf[i])>200]
         if len(active)<sum(frames):raise ValueError("short recording")
         split=active[sum(frames)-1]+2
     else:split=len(buf)
-    verify(buf[:split],frames)
+    if not args.cold:verify(buf[:split],frames)
     if args.menu:
         marker=[i for i in range(split,len(buf),2) if abs(buf[i])>80]
         blocks=[]
@@ -130,7 +146,12 @@ if __name__=='__main__':
     mode.add_argument('--menu',action='store_true')
     mode.add_argument('--gain',action='store_true')
     parser.add_argument("--prime",action="store_true")
+    mode.add_argument('--cold',type=Path,metavar='CLIENT_CONF')
     args=parser.parse_args()
+    if args.cold:
+        if args.prime or Path('/run/banana/asound.conf').exists():
+            parser.error('cold test requires no priming delay or host route')
+        args.menu=True
     for bits in (16,32):
         t=Path(tempfile.mkdtemp(prefix='sm-pcm-',dir='/tmp'))
         print(t,flush=True)

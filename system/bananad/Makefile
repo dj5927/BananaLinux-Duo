@@ -2,7 +2,7 @@ CC ?= gcc
 CFLAGS ?= -O2
 override CFLAGS += -Wall -Wextra -Wno-unused-parameter
 all: bananad banana-panel-tune
-bananad: bananad.c sleep-tree.h duolite-hardware.h duolite-volume-repeat.h
+bananad: bananad.c sleep-tree.h duolite-hardware.h duolite-volume-repeat.h private_ota_hold.h
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
 banana-panel-tune: banana-panel-tune.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -lm

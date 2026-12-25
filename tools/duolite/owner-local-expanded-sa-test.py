@@ -20,6 +20,7 @@ MARKERS={
  "etc/banana/owner-gpu-test":("ppsspp",b"duolite-owner-gpu-test-v1\n"),
  "etc/banana/duolite-pirry-owner-test":("saturn",b"duolite-pirry-owner-test-v1\n"),
  "etc/banana/duolite-superdrastic-owner-test":("superdrastic",b"duolite-superdrastic-owner-test-v1\n"),
+ "etc/banana/duolite-owner-shared-audio-test":("frontend-latency",b"duolite-shared-audio-owner-test-v1\n"),
 }
 EXACT={
  "gbads":{"usr/lib/banana/gbads/lite/gba-ds","usr/libexec/banana/run-gbads-lite","usr/libexec/banana/gbads-native-owner-test.py",
@@ -35,7 +36,7 @@ EXACT={
  "bananads-native":{"usr/bin/bananads"},
  "pce-native":{"usr/lib/libretro/mednafen_pce_fast_libretro.so"},
  "pc98-profile":{"usr/libexec/banana/sa-settings-kyuhachi.py"},
- "frontend-latency":{"usr/bin/bananafront","usr/bin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront",
+ "frontend-latency":{"usr/bin/bananafront","usr/sbin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront",
      "usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json","usr/libexec/banana/duolite-audio-evidence"},
 }
 PREFIX={
@@ -128,7 +129,7 @@ REQUIRED={
  "bananads-native":set(EXACT["bananads-native"]),
  "pce-native":set(EXACT["pce-native"]),
  "pc98-profile":set(EXACT["pc98-profile"]),
- "frontend-latency":{"usr/bin/bananafront","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront","usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json"}
+ "frontend-latency":{"usr/bin/bananafront","usr/sbin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront","usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json"}
 }
 REQUIRED["duckstation"]|=DUCK_RESOURCES
 REQUIRED["superdrastic"]|=SUPER_PAYLOAD
@@ -139,7 +140,7 @@ ELF_REQUIRED={
  "usr/lib/banana/owner-gpu-test/ppsspp/PPSSPPSDL","usr/lib/banana/owner-gpu-test/libSDL3.so.0",
  "usr/lib/banana/owner-gpu-test/armsx2/armsx2-sdl","usr/lib/banana/owner-gpu-test/armsx2/armsx2-presenter",
  "usr/lib/banana/owner-saturn-test/yabasanshiro","usr/lib/banana/owner-saturn-test/libSDL2-2.0.so.0",
- "usr/lib/libretro/fbneo_libretro.so","usr/bin/bananafront","usr/bin/openssl",
+ "usr/lib/libretro/fbneo_libretro.so","usr/bin/bananafront","usr/sbin/bananad","usr/bin/openssl",
  "usr/bin/bananads","usr/lib/libretro/mednafen_pce_fast_libretro.so",
  "usr/lib/banana/superdrastic/owner-test/drastic","usr/lib/banana/superdrastic/owner-test/libsuperdrastic-owner-test.so"
 }

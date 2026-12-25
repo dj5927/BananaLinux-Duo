@@ -1,0 +1,283 @@
+From: BananaOS private owner test qualification
+Subject: Separate Lite SDL2 rotated GLES private test adapter
+
+--- /dev/null
++++ b/src/common/banana_duck_owner_test.h
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <atomic>
++#include <cstdint>
++#include <cstring>
++#include <cstdlib>
++#include <cerrno>
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <unistd.h>
++namespace banana_duck_owner {
++inline std::atomic_bool display_failed{false};
++inline std::atomic<uint64_t> displayed_frames{0};
++inline std::atomic<uint64_t> ready_after{0};
++inline bool marker(const char* path,const char* value) {
++  int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
++  if(fd<0)return false;
++  struct stat st{};struct statvfs fs{};char b[128]{};
++  size_t n=std::strlen(value);
++  bool ok=n<sizeof b&&!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==0&&!(st.st_mode&022)&&
++    !fstatvfs(fd,&fs)&&(fs.f_flag&ST_RDONLY)&&st.st_size==static_cast<off_t>(n)&&
++    read(fd,b,sizeof b)==static_cast<ssize_t>(n)&&!memcmp(b,value,n);
++  close(fd);return ok;
++}
++inline bool env(const char* name,const char* required) {
++  const char* v=std::getenv(name);return v&&!std::strcmp(v,required);
++}
++inline bool allowed() {
++  struct stat st{};
++  return env("BANANA_DUCK_OWNER_TEST","1")&&env("BANANA_TOP","DSI-1")&&
++    env("BANANA_BOTTOM","DP-1")&&env("BANANA_TOP_ROTATION","270")&&
++    lstat("/etc/banana/update-enabled",&st)<0&&errno==ENOENT&&
++    marker("/etc/banana/board","duolite\n")&&
++    marker("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n")&&
++    marker("/etc/banana/duolite-duck-owner-test","duolite-duck-owner-test-v1\n");
++}
++inline bool arguments(int argc,char** argv) {
++  return argc==7&&!strcmp(argv[1],"-batch")&&!strcmp(argv[2],"-fullscreen")&&
++    !strcmp(argv[3],"-settings")&&!strcmp(argv[4],"/data/banana/owner-sa-test/duckstation/duckstation/settings.ini")&&
++    !strcmp(argv[5],"--")&&!strncmp(argv[6],"/data/roms/psx/",15)&&
++    allowed()&&env("XDG_CONFIG_HOME","/data/banana/owner-sa-test/duckstation")&&
++    env("DUCKSTATION_NOGUI_PLATFORM","vty")&&env("SDL_VIDEODRIVER","offscreen")&&
++    env("SDL_BANANA_PANELS","top")&&env("SDL_BANANA_TOP","DSI-1")&&
++    env("BANANA_DUCK_RENDERER","OpenGL")&&std::getenv("BANANA_DRM_LEASE_FD");
++}
++} // namespace banana_duck_owner
+--- a/src/common/gl/context.cpp
++++ b/src/common/gl/context.cpp
+@@ -6,6 +6,10 @@
+ #include "loader.h"
+ #include <cstdio>
+ #include <cstdlib>
++#ifdef BANANA_DUCK_OWNER_TEST
++#include <SDL2/SDL.h>
++#include "../banana_duck_owner_test.h"
++#endif
+ #ifdef __APPLE__
+ #include <stdlib.h>
+ #else
+@@ -45,6 +49,94 @@
+ #endif
+ 
+ namespace GL {
++
++#ifdef BANANA_DUCK_OWNER_TEST
++// Separate SDL2 offscreen GLES context: the actual pinned Duo Lite SDL2
++// BP_Init checks exactly one inherited top connector, CRTC and plane.
++// BP_PresentRGBA performs the true 270-degree rotated portrait readback;
++// old unrotated DRMDisplay::Initialize still refuses all scanout.
++class ContextDuoOwnerSDL final : public Context {
++public:
++  explicit ContextDuoOwnerSDL(const WindowInfo& wi):Context(wi) {}
++  ~ContextDuoOwnerSDL() override {
++    if(m_gl)SDL_GL_DeleteContext(m_gl);
++    if(m_window)SDL_DestroyWindow(m_window);
++    if(m_video)SDL_QuitSubSystem(SDL_INIT_VIDEO);
++  }
++  static std::unique_ptr<Context> Create(const WindowInfo& wi,const Version* versions,size_t n) {
++    if(!banana_duck_owner::allowed()||wi.type!=WindowInfo::Type::Display)return nullptr;
++    const char* driver=SDL_GetCurrentVideoDriver();
++    if(driver)return nullptr; // no second SDL video backend or borrowed master
++    auto result=std::make_unique<ContextDuoOwnerSDL>(wi);
++    if(SDL_InitSubSystem(SDL_INIT_VIDEO)!=0)return nullptr;
++    result->m_video=true;
++    driver=SDL_GetCurrentVideoDriver();
++    SDL_DisplayMode mode{};
++    if(!driver||strcmp(driver,"offscreen")||SDL_GetNumVideoDisplays()!=1||
++       SDL_GetCurrentDisplayMode(0,&mode)!=0||mode.w!=1920||mode.h!=1080)return nullptr;
++    for(size_t i=0;i<n;i++) {
++      const auto& v=versions[i];
++      if(v.profile!=Profile::ES||v.major_version!=3||v.minor_version<1)continue;
++      SDL_GL_ResetAttributes();
++      SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
++      SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,v.major_version);
++      SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,v.minor_version);
++      SDL_GL_SetAttribute(SDL_GL_RED_SIZE,8);SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE,8);
++      SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE,8);SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE,8);
++      result->m_window=SDL_CreateWindow("DuckStation owner-test",0,0,1920,1080,SDL_WINDOW_OPENGL|SDL_WINDOW_SHOWN);
++      if(!result->m_window)continue;
++      result->m_gl=SDL_GL_CreateContext(result->m_window);
++      if(result->m_gl) {
++        int w=0,h=0;SDL_GL_GetDrawableSize(result->m_window,&w,&h);
++        if(w!=1920||h!=1080)return nullptr;
++        result->m_version=v;result->m_wi.surface_width=w;result->m_wi.surface_height=h;
++        // VTY verified the actual current portrait mode; SDL's offscreen
++        // advertised 60Hz is not a substitute for that physical reading.
++        result->m_wi.surface_format=WindowInfo::SurfaceFormat::RGBA8;
++        result->m_wi.surface_scale=1.0f;
++        return result;
++      }
++      SDL_DestroyWindow(result->m_window);result->m_window=nullptr;
++    }
++    Log_ErrorPrintf("Duo owner-test GLES context failed: %s",SDL_GetError());
++    return nullptr;
++  }
++  void* GetProcAddress(const char* name) override {return SDL_GL_GetProcAddress(name);}
++  bool ChangeSurface(const WindowInfo& wi) override {
++    return wi.type==WindowInfo::Type::Display&&((wi.surface_width==1080&&wi.surface_height==1920)||
++      (wi.surface_width==1920&&wi.surface_height==1080));
++  }
++  void ResizeSurface(u32 w,u32 h) override {
++    if((w&&w!=1920)||(h&&h!=1080))banana_duck_owner::display_failed.store(true);
++  }
++  bool IsCurrent() override {return SDL_GL_GetCurrentContext()==m_gl;}
++  bool MakeCurrent() override {return SDL_GL_MakeCurrent(m_window,m_gl)==0;}
++  bool DoneCurrent() override {return SDL_GL_MakeCurrent(m_window,nullptr)==0;}
++  bool SetSwapInterval(s32 v) override {
++    if(v<0||v>1)return false;
++    // SDL readback path's physical flip acknowledgement bounds pacing.
++    // Some EGL pbuffers reject interval changes; never switch backend.
++    SDL_GL_SetSwapInterval(v);return true;
++  }
++  bool SwapBuffers() override {
++    if(!IsCurrent()||!m_window)return false;
++    if(!glGetIntegerv||!glBindBuffer)return false;
++    GLint pbo=0;glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&pbo);
++    glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
++    SDL_ClearError();SDL_GL_SwapWindow(m_window);
++    const bool ok=!SDL_GetError()[0];glBindBuffer(GL_PIXEL_PACK_BUFFER,pbo);
++    if(!ok)banana_duck_owner::display_failed.store(true);
++    else ++banana_duck_owner::displayed_frames;
++    return ok;
++  }
++  std::unique_ptr<Context> CreateSharedContext(const WindowInfo&) override {return nullptr;}
++  std::vector<FullscreenModeInfo> EnumerateFullscreenModes() override {
++    return {{1920,1080,m_wi.surface_refresh_rate}};
++  }
++private:
++  SDL_Window* m_window=nullptr;SDL_GLContext m_gl=nullptr;bool m_video=false;
++};
++#endif
+ 
+ static bool ShouldPreferESContext()
+ {
+@@ -159,7 +251,11 @@
+ 
+ #if defined(USE_GBM)
+   if (wi.type == WindowInfo::Type::Display)
++#ifdef BANANA_DUCK_OWNER_TEST
++    context = ContextDuoOwnerSDL::Create(wi, versions_to_try, num_versions_to_try);
++#else
+     context = ContextEGLGBM::Create(wi, versions_to_try, num_versions_to_try);
++#endif
+ #endif
+ 
+ #if defined(USE_FBDEV)
+--- a/src/duckstation-nogui/nogui_host.cpp
++++ b/src/duckstation-nogui/nogui_host.cpp
+@@ -2,6 +2,9 @@
+ // SPDX-License-Identifier: (GPL-3.0 OR CC-BY-NC-ND-4.0)
+ 
+ #include "nogui_host.h"
++#ifdef BANANA_DUCK_OWNER_TEST
++#include "common/banana_duck_owner_test.h"
++#endif
+ #include "nogui_platform.h"
+ 
+ #include "scmversion/scmversion.h"
+@@ -780,7 +783,11 @@
+ {
+   CommonHost::OnSystemStarted();
+   Log_VerbosePrintf("Host::OnSystemStarted()");
++#ifdef BANANA_DUCK_OWNER_TEST
++  banana_duck_owner::ready_after.store(banana_duck_owner::displayed_frames.load()+1);
++#else
+   if (const char* path = std::getenv("BANANA_DUCK_READY_FILE")) std::ofstream(path) << "ready\n";
++#endif
+ }
+ 
+ void Host::OnSystemPaused()
+@@ -932,6 +939,19 @@
+ void Host::PumpMessagesOnCPUThread()
+ {
+ #ifndef _WIN32
++#ifdef BANANA_DUCK_OWNER_TEST
++  if(banana_duck_owner::display_failed.load()) {
++    s_banana_failure=true;Host::RequestExit(false);return;
++  }
++  const uint64_t after=banana_duck_owner::ready_after.load();
++  if(after&&System::IsRunning()&&banana_duck_owner::displayed_frames.load()>=after) {
++    if(const char* path=std::getenv("BANANA_DUCK_READY_FILE")) {
++      std::ofstream ready(path);ready<<"ready\n";
++      if(!ready){s_banana_failure=true;Host::RequestExit(false);return;}
++    }
++    banana_duck_owner::ready_after.store(0);
++  }
++#endif
+   if (std::getenv("BANANA_DUCK_READY_FILE")) BananaControls();
+ #endif
+   NoGUIHost::ProcessCPUThreadPlatformMessages();
+@@ -1361,8 +1381,15 @@
+ {
+   // Installed only for static loader closure; never enter live platform,
+   // config, BIOS, ROM or memory-card initialization before native owner proof.
++#ifdef BANANA_DUCK_OWNER_TEST
++  if(!banana_duck_owner::arguments(argc,argv)) {
++    std::fputs("DuckStation: exact private owner-test session refused\n",stderr);
++    return EXIT_FAILURE;
++  }
++#else
+   volatile const bool private_install_disabled = true;
+   if (private_install_disabled) return EXIT_FAILURE;
++#endif
+   CrashHandler::Install();
+ 
+   g_nogui_window = NoGUIHost::CreatePlatform();
+--- a/src/util/opengl_host_display.cpp
++++ b/src/util/opengl_host_display.cpp
+@@ -2,6 +2,9 @@
+ // SPDX-License-Identifier: (GPL-3.0 OR CC-BY-NC-ND-4.0)
+ 
+ #include "opengl_host_display.h"
++#ifdef BANANA_DUCK_OWNER_TEST
++#include "common/banana_duck_owner_test.h"
++#endif
+ #include "common/align.h"
+ #include "common/assert.h"
+ #include "common/log.h"
+@@ -672,7 +675,14 @@
+   if (m_gpu_timing_enabled)
+     PopTimestampQuery();
+ 
++#ifdef BANANA_DUCK_OWNER_TEST
++  if(!m_gl_context->SwapBuffers()) {
++    banana_duck_owner::display_failed.store(true);
++    return false;
++  }
++#else
+   m_gl_context->SwapBuffers();
++#endif
+ 
+   if (m_gpu_timing_enabled)
+     KickTimestampQuery();
+--- a/src/duckstation-nogui/vty_nogui_platform.cpp
++++ b/src/duckstation-nogui/vty_nogui_platform.cpp
+@@ -19,6 +19,9 @@
+ 
+ #ifdef WITH_DRMKMS
+ #include "common/drm_display.h"
++#ifdef BANANA_DUCK_OWNER_TEST
++#include "common/banana_duck_owner_test.h"
++#endif
+ #endif
+ 
+ VTYNoGUIPlatform::VTYNoGUIPlatform()
+@@ -99,6 +102,10 @@
+   }
+ #endif
+ 
++#ifdef BANANA_DUCK_OWNER_TEST
++  if(!banana_duck_owner::allowed()||wi.surface_width!=1080||wi.surface_height!=1920||
++     wi.surface_refresh_rate<45.0f||wi.surface_refresh_rate>65.0f)return std::nullopt;
++#endif
+   // This isn't great, but it's an approximation at least..
+   if (wi.surface_width > 0)
+     wi.surface_scale = std::max(0.1f, static_cast<float>(wi.surface_width) / 1280.0f);

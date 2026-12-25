@@ -21,3 +21,27 @@ submission and acknowledgement. Read time may include earlier GPU work.
 Unattributed time includes emulation, other scheduling and any stalls.
 Presentation rate alone does not establish emulation speed. Compare the
 same game segment with frame skipping off and the same thermal state.
+
+## Offline Lite core and launcher checks
+
+Use Python 3.12 or later with tarfile data filtering. In a new working directory
+place the source archives from lite-cores.json as PACKAGE.tar.gz (drop the
+libretro- prefix), and the separately pinned z8lua.tar.gz. Run
+`python3 build-core.py SYSTEM HOST WORK` once per key using the Lite Buildroot
+host directory. Run `python3 stage-cores.py WORK REFERENCE ROOT OUTPUT STRIP`
+with the .41 systems.conf, an extracted private Lite root, a fresh output path
+and the absolute path to aarch64-linux-strip. It builds an overlay only.
+Rebuild the image receipt when integrating. Do not use the overlay as an OTA.
+
+The six systems request RetroArch via BananaFront's existing launcher.
+This does not qualify their direct BananaFront renderer. PICO-8 selects the
+free fake-08 implementation only. MSX includes the C-BIOS profiles only.
+No commercial games, BIOS or user content are needed for these checks.
+
+Compile test-core.c with the target toolchain and -ldl. Run the resulting
+program under qemu-aarch64 using the image root for the dynamic loader and
+libraries and one locally built core path as argument. It checks symbol
+resolution, libretro API and metadata only. It loads code, so use it only
+on trusted local builds. Run `python3 verify-lite.py ROOT` on a root extracted
+with ownership preserved to check the separate private standalone launchers.
+This also checks the wrapper's supervisor hash in addition to both SDL pins.

@@ -1,0 +1,65 @@
+{
+  "dos": {
+    "package": "libretro-dosbox-pure",
+    "core": "dosbox_pure",
+    "revision": "e39497e7c2a32c67c26e6598dd14f6d58c384bfd",
+    "source": "https://codeload.github.com/libretro/dosbox-pure/tar.gz/e39497e7c2a32c67c26e6598dd14f6d58c384bfd",
+    "sha256": "2ab3a532739450563a93e5cb833cfdff72c2aedb9aa8fe543694d1fd1dfc188c",
+    "license": "GPL-2.0+",
+    "notice": "LICENSE",
+    "notice_sha256": "61e0922747762a12e88a47ab66ef4ed026148361900440086b4863145973a374"
+  },
+  "c64": {
+    "package": "libretro-vice",
+    "core": "vice_x64sc",
+    "revision": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+    "source": "https://codeload.github.com/libretro/vice-libretro/tar.gz/9dba3735d988a857a596cabcc0281ad20bcc90e4",
+    "sha256": "eb7109c41e944b1ec3b6726d611a5081330ee3594d3c899370db177352e79978",
+    "license": "GPL-2.0+",
+    "notice": "COPYING",
+    "notice_sha256": "b8a2f73f743dc1a51aff23f1aacbca4b868564db52496fa3c0caba755bfd1eaf"
+  },
+  "msx": {
+    "package": "libretro-bluemsx",
+    "core": "bluemsx",
+    "revision": "75de53a3c851e1e951f09add6b59314cdf06b46b",
+    "source": "https://codeload.github.com/libretro/blueMSX-libretro/tar.gz/75de53a3c851e1e951f09add6b59314cdf06b46b",
+    "sha256": "23ce53f09acdda4d0bdccb244ee098d1ba42ad0c021e67cce47d0968c8a4f9c5",
+    "license": "BSD-like, GPL-2.0+ (openMSX parts), BSD-2-Clause (C-BIOS)",
+    "notice": "license.txt",
+    "notice_sha256": "fd648253ebeb0d84e64106376f2aa8f2a5c52031dd8f4e6e3ca7bd082e7992db"
+  },
+  "zxspectrum": {
+    "package": "libretro-fuse",
+    "core": "fuse",
+    "revision": "e997e2bc32c888348f862f69f2c53babfedf7791",
+    "source": "https://codeload.github.com/libretro/fuse-libretro/tar.gz/e997e2bc32c888348f862f69f2c53babfedf7791",
+    "sha256": "3b8af49fda13ed29ac6b9b03038a2761e397cc06a004dc499be64d5d3917d4a0",
+    "license": "GPL-3.0",
+    "notice": "LICENSE",
+    "notice_sha256": "12ac5047f2af0522f06798b1589ffc4599bc29c91f954d7874e0320634e777c0"
+  },
+  "n64": {
+    "package": "libretro-mupen64plus-next",
+    "core": "mupen64plus_next",
+    "revision": "12edd2c74a517ff86dfa8cfc71ad75e4c10486d5",
+    "source": "https://codeload.github.com/libretro/mupen64plus-libretro-nx/tar.gz/12edd2c74a517ff86dfa8cfc71ad75e4c10486d5",
+    "sha256": "c2ea1cd75632e859b0d7cbe6d1e75e90c556aecdd204019ecf13a841bf96a021",
+    "license": "GPL-2.0",
+    "notice": "LICENSE",
+    "notice_sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+  },
+  "pico-8": {
+    "package": "libretro-fake08",
+    "core": "fake08",
+    "revision": "814991a2571ad3970e386cef48f3b148aa1c27b9",
+    "source": "https://codeload.github.com/jtothebell/fake-08/tar.gz/814991a2571ad3970e386cef48f3b148aa1c27b9",
+    "sha256": "c3ac9b0b93c0e4caa473128a48585e16c4304f8a1aa1b170f8622985202a852c",
+    "license": "MIT",
+    "notice": "LICENSE.MD",
+    "notice_sha256": "1884b0375588a1cbd536557991a037b2f747a2eda7f13bf93c3fd46e6b7ca139",
+    "submodule": "https://codeload.github.com/jtothebell/z8lua/tar.gz/e6928578d46b61fd5ea30cfcf547e855a30a0553",
+    "submodule_sha256": "e9fadd5bcc17bce83d242831c55a2b57a32b6997934278b1d960b3d13367b3a4",
+    "subnotice_sha256": "ae02e60f9f17ad3e3d5f874bfa78ae021ab35586e662d38bcc54e29d4b815cf6"
+  }
+}

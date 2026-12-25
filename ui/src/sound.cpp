@@ -377,7 +377,7 @@ namespace banana
 		snd_pcm_t* pcm = nullptr;
 		int openRate = 0, openCh = 0;
 		std::vector<int16_t> silence;
-		bool warmOnly = false, markFirst = false;
+		bool warmOnly = false, markFirst = false, primeRetried = false;
 		std::chrono::steady_clock::time_point warmUntil, firstRequest;
 		constexpr auto PRIME_WINDOW = std::chrono::milliseconds(60000);
 		Clock::time_point lastCueEnd{};
@@ -401,7 +401,7 @@ namespace banana
 					(long long)millis(dropped - start), (long long)millis(released - dropped),
 					(long long)millis(Clock::now() - released),dropRc,freeRc,closeRc);
 			}
-			warmOnly = markFirst = false;
+			warmOnly = markFirst = primeRetried = false;
 		};
 		// Where sound plays (speakers or headphones) is bananad's /run/banana/asound.conf, which it replaces when the
 		// jack changes. alsa-lib reads its configuration once per process (a file it loaded through a hook, as
@@ -665,6 +665,7 @@ namespace banana
 				}
 				format = warm;
 				warmOnly = true;
+				primeRetried = warmRetried;
 				warmUntil = Clock::now() + PRIME_WINDOW;
 			}
 			// A prime can finish after the iteration sampled "now"; the
@@ -720,7 +721,25 @@ namespace banana
 					if (stopping || (stalled >= std::chrono::milliseconds(100) && routeChanged()) ||
 					    (releasing && stalled >= RELEASE_GRACE) ||
 					    stalled >= DUO_STALL)
-					{ closeDev(); cur = nullptr; break; }
+					{
+                        // A stalled silence write can discard the only warm request.
+                        // Reopen once, without retaining any user audio or delaying release.
+                        const bool retry = warmOnly && !writingCue && !primeRetried &&
+                            !stopping && !releasing && stalled >= DUO_STALL;
+                        closeDev();
+                        cur = nullptr;
+                        if (retry && format)
+                        {
+                            std::lock_guard<std::mutex> l(m);
+                            if (!stop && !closeNow && enabled && duoOwned && !queued && !priming)
+                            {
+                                priming = format;
+                                primingRetried = true;
+                                if (trace) std::fprintf(stderr, "menu-audio prime-retry idle-stall\n");
+                            }
+                        }
+                        break;
+                    }
 					snd_pcm_wait(pcm, 10);
 					continue;
 				}

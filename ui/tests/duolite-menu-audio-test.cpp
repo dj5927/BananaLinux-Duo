@@ -253,6 +253,33 @@ int main(int argc, char** argv)
         std::cout << "PASS route change during cold prime retries once before first cue\n";
     }
     delayConfig=15;
+    {
+        banana::Sound menu(dir.string(),true,false);
+        const int before=configs.load(), silent=nSilent.load();
+        failWrites=true;
+        menu.prime();
+        await([&] { return configs==before+2; });
+        failWrites=false;
+        await([&] { return nSilent>silent; });
+        const int cue=nSelect.load();
+        menu.play("select");
+        await([&] { return nSelect>cue; });
+        menu.release();
+        assert(configs==before+2 && opens==closes);
+        std::cout << "PASS stalled prime recovers before input without reopening on click\n";
+    }
+    {
+        banana::Sound menu(dir.string(),true,false);
+        const int before=configs.load();
+        failWrites=true;
+        menu.prime();
+        await([&] { return configs==before+2 && opens==closes; });
+        std::this_thread::sleep_for(250ms);
+        assert(configs==before+2);
+        menu.release();
+        failWrites=false;
+        std::cout << "PASS persistent idle stall stops after one retry\n";
+    }
     rnds::themeFiles.sounds["ready"]="off";
     {
         banana::Sound alternative(dir.string(), true, false);

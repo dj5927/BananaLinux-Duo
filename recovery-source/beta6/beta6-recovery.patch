@@ -1,0 +1,2040 @@
+diff --git a/buildroot/board/duolite/owner-test/run-duckstation-lite-test b/buildroot/board/duolite/owner-test/run-duckstation-lite-test
+index 00ab76f7..0992fd4a 100755
+--- a/buildroot/board/duolite/owner-test/run-duckstation-lite-test
++++ b/buildroot/board/duolite/owner-test/run-duckstation-lite-test
+@@ -6,6 +6,7 @@ from pathlib import Path
+ 
+ TEST_REL=Path("banana/owner-sa-test/duckstation")
+ BIN=Path("/usr/lib/banana/duckstation/owner-test/duckstation-nogui")
++OWNER_CAPS=b"BANANA_SA_CAPS_V1:quit,save,load,fast\n"
+ EXT={".chd",".pbp",".cue"}  # initial single-container or strictly local CUE only
+ def require(ok,msg):
+     if not ok:raise ValueError(msg)
+@@ -81,13 +82,24 @@ def atomic(p,body):
+     finally:
+         try:os.unlink(tmp)
+         except FileNotFoundError:pass
++def title_key(data,rom):
++    return hashlib.sha256(os.fsencode(str(rom.relative_to(data/"roms/psx")))).hexdigest()
++def marker_exact(p,body):
++    try:
++        fd=os.open(p,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
++    except OSError:return False
++    try:
++        st=os.fstat(fd)
++        return (stat.S_ISREG(st.st_mode) and st.st_uid==os.geteuid() and st.st_nlink==1 and
++                not st.st_mode&0o22 and st.st_size==len(body) and os.read(fd,len(body)+1)==body)
++    finally:os.close(fd)
+ def prepare(data,rom):
+     bios=admit(data,rom);root=data/TEST_REL;user=root/"duckstation"
+     parents(data);safe(data,stat.S_ISDIR)
+     for p in (data/"banana",data/"banana/owner-sa-test",root,user,root/"home",root/"cards",root/"states"):
+         mkdir(p)
+     tree(root)
+-    key=hashlib.sha256(os.fsencode(str(rom.relative_to(data/"roms/psx")))).hexdigest()
++    key=title_key(data,rom)
+     cards=root/"cards"/key;states=root/"states"/key
+     mkdir(cards);mkdir(states)
+     card=cards/"card1.mcd"
+@@ -188,13 +200,13 @@ def run(rom):
+     lease=gate();run_dir=Path("/run/banana");parents(run_dir);safe(run_dir,stat.S_ISDIR)
+     fd=os.open("/run/banana/retroarch.cmd",os.O_RDWR|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
+     lockfd=None;child=None;quick=None;stopped=False;ready=False
+-    session=None;result=1
++    session=None;result=1;caps_qualified=False
+     def stop(sig,frame):
+         nonlocal stopped;stopped=True
+     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,stop)
+     status=Path(os.environ["BANANA_EASY_STATUS_FILE"])
+     def progress(phase,detail=""):
+-        atomic(status,(phase+"\n"+detail+"\n").encode())
++        atomic(status,(phase+"\n"+detail+"\n").encode()+(OWNER_CAPS if phase=="running" and caps_qualified else b""))
+     try:
+         st=os.fstat(fd);require(stat.S_ISFIFO(st.st_mode) and st.st_uid==0 and not st.st_mode&0o22,"Unsafe lower command pipe")
+         lockfd=os.open(run_dir/"duck-owner-test.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+@@ -202,8 +214,10 @@ def run(rom):
+         fcntl.flock(lockfd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+         progress("starting")
+         root,ini=prepare(Path("/data"),rom)
++        state_dir=root/"states"/title_key(Path("/data"),rom)
++        parents(state_dir);safe(state_dir,stat.S_ISDIR)
+         session=tempfile.TemporaryDirectory(prefix="duck-owner-",dir=run_dir)
+-        marks={x:Path(session.name)/x for x in ("ready","menu","quit","reset")}
++        marks={x:Path(session.name)/x for x in ("ready","menu","quit","reset","caps")}
+         quick=QuickBridge(run_dir,lambda d:progress("running",d),lambda m:print(m,flush=True))
+         env={k:v for k,v in os.environ.items() if k in ("LANG","LC_ALL","TZ","BANANA_TOP","BANANA_BOTTOM","BANANA_TOP_ROTATION","BANANA_TOUCH_TOP","BANANA_SA_PAUSE_FILE")}
+         env.update({"HOME":str(root/"home"),"XDG_CONFIG_HOME":str(root),"XDG_RUNTIME_DIR":"/run",
+@@ -211,6 +225,7 @@ def run(rom):
+                     "SDL_VIDEODRIVER":"offscreen","SDL_BANANA_PANELS":"top","SDL_BANANA_TOP":"DSI-1",
+                     "PREFER_GLES_CONTEXT":"1","BANANA_DUCK_RENDERER":"OpenGL","BANANA_DUCK_OWNER_TEST":"1",
+                     "BANANA_DRM_LEASE_FD":str(lease),"BANANA_DUCK_READY_FILE":str(marks["ready"]),
++                    "BANANA_DUCK_CAPS_FILE":str(marks["caps"]),"BANANA_DUCK_STATE_DIR":str(state_dir),
+                     "BANANA_SA_MENU_FILE":str(marks["menu"]),"BANANA_SA_QUIT_FILE":str(marks["quit"]),
+                     "BANANA_DUCK_RESET_FILE":str(marks["reset"]),
+                     "SDL_GAMECONTROLLERCONFIG":Path("/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt").read_text(encoding="ascii").strip()})
+@@ -220,7 +235,8 @@ def run(rom):
+         deadline=time.monotonic()+45;buf=b""
+         while child.poll() is None and not stopped:
+             quick.poll()
+-            if not ready and marks["ready"].is_file():
++            if not ready and marker_exact(marks["ready"],b"ready\n"):
++                caps_qualified=marker_exact(marks["caps"],OWNER_CAPS)
+                 ready=True;progress("running")
+             if not ready and time.monotonic()>deadline:raise RuntimeError("Boot timeout")
+             if select.select([fd],[],[],.1)[0]:
+@@ -232,7 +248,7 @@ def run(rom):
+                     if c==b"QUIT":stopped=True
+                     elif c==b"MENU_TOGGLE":marks["menu"].touch()
+                     elif c==b"RESET":marks["reset"].touch()
+-                    elif ready:quick.command(c)
++                    elif ready and caps_qualified:quick.command(c)
+         if stopped and child.poll() is None:
+             marks["quit"].touch();child.wait(timeout=6)
+         result=0 if ready and child.returncode==0 else 1
+diff --git a/buildroot/package/banana-duckstation-legacy/banana-duckstation-legacy.mk b/buildroot/package/banana-duckstation-legacy/banana-duckstation-legacy.mk
+index 7e8f1772..da2b56da 100644
+--- a/buildroot/package/banana-duckstation-legacy/banana-duckstation-legacy.mk
++++ b/buildroot/package/banana-duckstation-legacy/banana-duckstation-legacy.mk
+@@ -55,6 +55,7 @@ define BANANA_DUCKSTATION_LEGACY_APPLY_DUO_PATCHES
+ 	echo '1320e128a4283dd4477cba102bdaad3b4a093f1bf37f5a033105dd465f011584  $(BR2_EXTERNAL_BANANA_PATH)/../system/duckstation/duckstation-banana.patch' | sha256sum -c -
+ 	patch --batch -d $(@D) -p1 < $(BR2_EXTERNAL_BANANA_PATH)/../system/duckstation/duckstation-banana.patch
+ 	patch --batch -d $(@D) -p1 < $(BR2_EXTERNAL_BANANA_PATH)/package/banana-duckstation-legacy/duo-owner-guard.diff
++	patch --batch -d $(@D) -p1 < $(BR2_EXTERNAL_BANANA_PATH)/package/banana-duckstation-legacy/duo-owner-controls.diff
+ endef
+ BANANA_DUCKSTATION_LEGACY_POST_PATCH_HOOKS += BANANA_DUCKSTATION_LEGACY_APPLY_DUO_PATCHES
+ 
+diff --git a/buildroot/package/banana-duckstation-legacy/duo-owner-controls.diff b/buildroot/package/banana-duckstation-legacy/duo-owner-controls.diff
+new file mode 100644
+index 00000000..73654fab
+--- /dev/null
++++ b/buildroot/package/banana-duckstation-legacy/duo-owner-controls.diff
+@@ -0,0 +1,102 @@
++--- a/src/duckstation-nogui/nogui_host.cpp
+++++ b/src/duckstation-nogui/nogui_host.cpp
++@@ -47,6 +47,10 @@
++ #include <cstdlib>
++ #ifndef _WIN32
++ #include <unistd.h>
+++#ifdef BANANA_DUCK_OWNER_TEST
+++#include <sys/stat.h>
+++#include <cerrno>
+++#endif
++ #endif
++ 
++ Log_SetChannel(NoGUIHost);
++@@ -896,6 +900,27 @@
++ }
++ #include "banana_quick.h"
++ #include "core/banana_duo_storage_guard.h"
+++#ifdef BANANA_DUCK_OWNER_TEST
+++// The private launcher supplies the exact title-keyed SaveStates directory.
+++// A disc-supplied serial must never create a second path or traverse out.
+++static bool BananaPrivateStatePath(const std::string& serial, int slot, const std::string& file)
+++{
+++  const char* dir = std::getenv("BANANA_DUCK_STATE_DIR");
+++  if (!dir || !*dir || serial.empty() || serial.size()>64 || slot<1 || slot>5)
+++    return false;
+++  for (unsigned char c : serial)
+++    if (!((c>='A'&&c<='Z') || (c>='a'&&c<='z') || (c>='0'&&c<='9') || c=='-' || c=='_'))
+++      return false;
+++  if (file != std::string(dir)+"/"+serial+"_"+std::to_string(slot)+".sav")
+++    return false;
+++  struct stat st{};
+++  if (lstat(dir,&st)!=0 || !S_ISDIR(st.st_mode))
+++    return false;
+++  if (lstat(file.c_str(),&st)==0)
+++    return S_ISREG(st.st_mode) && st.st_nlink==1;
+++  return errno==ENOENT;
+++}
+++#endif
++ static void BananaControls()
++ {
++   static auto last = std::chrono::steady_clock::time_point{};
++@@ -924,7 +949,15 @@
++     } else if (System::GetGameSerial().empty()) banana_quick::reply(req,"blocked");
++     else {
++       auto file=System::GetGameSaveStateFileName(System::GetGameSerial(),req.slot);
+++#ifdef BANANA_DUCK_OWNER_TEST
+++      if(!BananaPrivateStatePath(System::GetGameSerial(),req.slot,file))
+++        banana_quick::reply(req,"blocked");
+++      // SaveState commits the new stream atomically. Do not move the last
+++      // accepted slot to a backup before knowing whether the new one commits.
+++      else if(req.op=="save") banana_quick::reply(req,System::SaveState(file.c_str(),false)?"ok":"failed");
+++#else
++       if(req.op=="save") banana_quick::reply(req,System::SaveState(file.c_str(),true)?"ok":"failed");
+++#endif
++       else if(!System::GetSaveStateInfo(System::GetGameSerial().c_str(),req.slot)) banana_quick::reply(req,"empty");
++       else banana_quick::reply(req,System::LoadState(file.c_str())?"ok":"failed");
++     }
++@@ -946,7 +979,14 @@
++   const uint64_t after=banana_duck_owner::ready_after.load();
++   if(after&&System::IsRunning()&&banana_duck_owner::displayed_frames.load()>=after) {
++     if(const char* path=std::getenv("BANANA_DUCK_READY_FILE")) {
++-      std::ofstream ready(path);ready<<"ready\n";
+++      // Advertise only the commands actually implemented by this build.
+++      // Menu is deliberately absent: consuming a marker is not a native menu.
+++      const char* caps=std::getenv("BANANA_DUCK_CAPS_FILE");
+++      if(caps) {
+++        std::ofstream capfile(caps);capfile<<"BANANA_SA_CAPS_V1:quit,save,load,fast\n";capfile.close();
+++        if(!capfile){s_banana_failure=true;Host::RequestExit(false);return;}
+++      }
+++      std::ofstream ready(path);ready<<"ready\n";ready.close();
++       if(!ready){s_banana_failure=true;Host::RequestExit(false);return;}
++     }
++     banana_duck_owner::ready_after.store(0);
++--- a/src/core/system.cpp
+++++ b/src/core/system.cpp
++@@ -1088,9 +1088,13 @@
++   Log_InfoPrintf("Saving state to '%s'...", filename);
++ 
++   const u32 screenshot_size = 256;
++-  const bool result = InternalSaveState(stream.get(), screenshot_size,
++-                                        g_settings.compress_save_states ? SAVE_STATE_HEADER::COMPRESSION_TYPE_ZSTD :
++-                                                                          SAVE_STATE_HEADER::COMPRESSION_TYPE_NONE);
+++  bool result = InternalSaveState(stream.get(), screenshot_size,
+++                                  g_settings.compress_save_states ? SAVE_STATE_HEADER::COMPRESSION_TYPE_ZSTD :
+++                                                                    SAVE_STATE_HEADER::COMPRESSION_TYPE_NONE);
+++#ifdef BANANA_DUCK_OWNER_TEST
+++  if (result)
+++    result = stream->Flush() && stream->Commit();
+++#endif
++   if (!result)
++   {
++     Host::ReportFormattedErrorAsync(TRANSLATE("OSDMessage", "Save State"),
++@@ -1103,7 +1107,9 @@
++     Host::AddIconOSDMessage(
++       "save_state", ICON_FA_SAVE,
++       fmt::format(TRANSLATE_FS("OSDMessage", "State saved to '{}'."), Path::GetFileName(display_name)), 5.0f);
+++#ifndef BANANA_DUCK_OWNER_TEST
++     stream->Commit();
+++#endif
++   }
++ 
++   Log_VerbosePrintf("Saving state took %.2f msec", save_timer.GetTimeMilliseconds());
+diff --git a/system/rootfs/usr/libexec/banana/media-layout b/system/rootfs/usr/libexec/banana/media-layout
+index 2ad39f39..21869dc9 100755
+--- a/system/rootfs/usr/libexec/banana/media-layout
++++ b/system/rootfs/usr/libexec/banana/media-layout
+@@ -10,7 +10,7 @@ mkdir -p "$D/saves/nds" "$D/states/nds" "$D/saves/psx" "$D/states/psx" "$D/saves
+ # needs a separate model-specific runtime/lease admission.
+ GPU_DEV_MARKER=$(dirname -- "$SYSTEMS")/duolite-gpu-sa-dev-inert
+ if [ -f "$GPU_DEV_MARKER" ] && [ ! -L "$GPU_DEV_MARKER" ] &&
+-   [ "$(cat "$GPU_DEV_MARKER")" = "duolite-gpu-sa-development-no-runtime-v1" ]; then
++   [ "$(cat "$GPU_DEV_MARKER")" = "duolite-gpu-sa-development-no-runtime-v1" ] || grep -qx '\[ps2\]' "$SYSTEMS"; then
+     for f in roms/psp roms/ps2 saves/psp/SAVEDATA saves/ps2/memcards states/psp/ppsspp-2.0.2 states/ps2/armsx2-28dba607 bios/ps2; do
+         q="$D"
+         old_ifs=$IFS; IFS=/
+diff --git a/system/rootfs/usr/libexec/banana/ra-settings.py b/system/rootfs/usr/libexec/banana/ra-settings.py
+index 62c82ff0..8cf5b186 100755
+--- a/system/rootfs/usr/libexec/banana/ra-settings.py
++++ b/system/rootfs/usr/libexec/banana/ra-settings.py
+@@ -959,9 +959,7 @@ class Settings:
+         own=self.profile(self.scope).get('values',{}) if self.game else {}
+         allowed={o['key']:o for o in self.options()}
+         swan=(backend=='retroarch' and self.system=='psx' and self.core_id=='swanstation')
+-        owner_bf=(backend=='bananafront' and self.duo_lite() and
+-                  os.environ.get('BANANA_DUO_BF_OWNER_TEST_APPROVED')=='1' and
+-                  (self.system,self.core_id) in (('pcengine','mednafen_pce_fast'),('pcenginecd','mednafen_pce_fast'),('fbneo','fbneo')))
++        owner_bf=owner_bf_profile_required(backend,self.system,self.core_id,self.duo_lite())
+         guarded=LITE_GUARDED_PROFILE_CORES.get((self.system,self.core_id)) if self.duo_lite() else None
+         if owner_bf and self.system=='fbneo':guarded=('FinalBurn Neo','FBNeo')
+         lite_guarded=(guarded is not None and (owner_bf or backend=='retroarch' or
+@@ -1134,6 +1132,14 @@ def parser():
+     p.add_argument('--shell',action='store_true')
+     return p
+ 
++def owner_bf_profile_required(backend,system,core,duolite=None):
++    if duolite is None:
++        try:duolite=system_path('/etc/banana/board').read_text().strip()=='duolite'
++        except OSError:duolite=False
++    return (backend=='bananafront' and duolite and
++            os.environ.get('BANANA_DUO_BF_OWNER_TEST_APPROVED')=='1' and
++            (system,core) in (('pcengine','mednafen_pce_fast'),('pcenginecd','mednafen_pce_fast'),('fbneo','fbneo')))
++
+ def main():
+     a=parser().parse_args()
+     if a.command=='probe': probe(Path(a.core),Path(a.output),a.language,a.game);return 0
+@@ -1149,7 +1155,8 @@ def main():
+                  system_path('/usr/lib/libretro/parallel_n64_libretro.so').is_file()) or
+                 (a.system=='pc98' and a.core in PC98_CORES) or
+                 (a.system=='pcenginecd' and a.core=='mednafen_pce_fast') or
+-                (a.system=='psx' and a.core=='swanstation' and a.frontend=='retroarch'))
++                (a.system=='psx' and a.core=='swanstation' and a.frontend=='retroarch') or
++                owner_bf_profile_required(a.frontend,a.system,a.core))
+             profiles=[store/'defaults'/a.system/(a.core+'.json')]
+             if game:profiles.append(store/'games'/a.system/a.core/(digest(game)+'.json'))
+             for p in profiles:
+diff --git a/system/rootfs/usr/libexec/banana/rom-folder-layout.py b/system/rootfs/usr/libexec/banana/rom-folder-layout.py
+index afae76f1..78cbb1f7 100644
+--- a/system/rootfs/usr/libexec/banana/rom-folder-layout.py
++++ b/system/rootfs/usr/libexec/banana/rom-folder-layout.py
+@@ -42,7 +42,7 @@ def safe_relative(name):
+     return p.parts
+ 
+ 
+-def add(root, folders):
++def add(root, folders, category="roms"):
+     # Operate relative to directory descriptors to avoid escaping through
+     # an existing card symlink or a directory changed between check/open.
+     ODIR=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
+@@ -52,9 +52,9 @@ def add(root, folders):
+     fd=os.open(root,ODIR)
+     errors=[]
+     try:
+-        try:os.mkdir("roms",dir_fd=fd)
++        try:os.mkdir(category,dir_fd=fd)
+         except FileExistsError:pass
+-        romfd=os.open("roms",ODIR,dir_fd=fd)
++        romfd=os.open(category,ODIR,dir_fd=fd)
+         try:
+             for name in folders:
+                 parts=safe_relative(name)
+@@ -79,7 +79,10 @@ def layout(root, registry, merged=None):
+     # card explicitly uses a custom relative folder for that same system.
+     entries=list(routes(registry))
+     if merged is not None:entries.extend(routes(merged))
+-    return add(root,dict.fromkeys(folder for _,folder in entries))
++    errors=add(root,dict.fromkeys(folder for _,folder in entries))
++    if any(system=="ps2" for system,_ in entries):
++        errors.extend("bios/"+name for name in add(root,["ps2"],"bios"))
++    return errors
+ 
+ 
+ if __name__=="__main__":
+diff --git a/system/rootfs/usr/libexec/banana/run-bananafront b/system/rootfs/usr/libexec/banana/run-bananafront
+index 25e443e7..d8b21dd7 100755
+--- a/system/rootfs/usr/libexec/banana/run-bananafront
++++ b/system/rootfs/usr/libexec/banana/run-bananafront
+@@ -85,7 +85,7 @@ if command -v ra_profile_prepare >/dev/null 2>&1; then
+     ra_profile_prepare bananafront "$rp_core" "${BANANA_ROM:-$ROM}" || exit 1
+ fi
+ if [ "$BF_OWNER_TEST" = 1 ]; then
+-    [ "${BANANA_RA_PROFILE_ACTIVE:-}" = 1 ] || exit 69
++    [ "${BANANA_RA_PROFILE_ACTIVE:-}" = 1 ] || { echo "run-bananafront: private BF launch profile inactive" >&2; exit 69; }
+     case "${BANANA_RA_PROFILE_CONFIG:-}" in /run/banana/ra-profile-*/config) ;; *) exit 69 ;; esac
+     case "${BANANA_RA_PROFILE_APPEND:-}" in /run/banana/ra-profile-*/frontend.cfg) ;; *) exit 69 ;; esac
+     [ -n "${BANANA_BF_PROBE_RECEIPT:-}" ] && [ -n "${BANANA_BF_PROBE_PID:-}" ] || exit 69
+diff --git a/system/rootfs/usr/libexec/banana/run-owner-flycast b/system/rootfs/usr/libexec/banana/run-owner-flycast
+index 98f13b9a..af6271c5 100755
+--- a/system/rootfs/usr/libexec/banana/run-owner-flycast
++++ b/system/rootfs/usr/libexec/banana/run-owner-flycast
+@@ -27,6 +27,8 @@ export HOME="$work" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+ export XDG_CONFIG_DIRS="$work/config" XDG_DATA_DIRS="$work/data" XDG_RUNTIME_DIR=/run
+ export BANANA_FLYCAST_OWNER_TEST=1 SDL_VIDEODRIVER=offscreen SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1 SDL_AUDIODRIVER=alsa
+ export LD_LIBRARY_PATH="$runtime"
++# Lite: keep inherited scheduler affinity instead of RGDS-specific little-core pinning.
++export EASYCAST_PIN=0
+ export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
+ . /usr/libexec/banana/emulator-defaults
+ if [ "$(BANANA_FACE_SETTINGS=/data/banana/settings.conf face_layout)" = xbox ]; then
+diff --git a/system/rootfs/usr/libexec/banana/saturn-supervisor.py b/system/rootfs/usr/libexec/banana/saturn-supervisor.py
+index a51d4dd9..e038eb08 100755
+--- a/system/rootfs/usr/libexec/banana/saturn-supervisor.py
++++ b/system/rootfs/usr/libexec/banana/saturn-supervisor.py
+@@ -70,8 +70,9 @@ def lite_storage(data):
+     lite_dir(states,create=True)
+     return saves,states
+ 
+-def prepare(data, run, rom, game, lite=False):
+-    opts = resolved(data/"banana","saturn",game)
++def prepare(data, run, rom, game, lite=False, profile_data=None):
++    profile_data = data if profile_data is None else profile_data
++    opts = resolved(profile_data/"banana","saturn",game)
+     home = run / "home"
+     native = home / ".yabasanshiro"
+     states = data / "states/saturn"
+@@ -86,7 +87,7 @@ def prepare(data, run, rom, game, lite=False):
+         "interlace half":int(opts["interlace"]=="on"),"cd volume":int(opts["cdda"]),
+         "sfx volume":int(opts["effects"]),"state path":str(states)}),encoding="utf-8")
+     (native/"default.config").write_text(json.dumps({"sound dsp":int(opts["dsp"]=="on")}),encoding="utf-8")
+-    bios = next((p for d in (data/"bios/saturn",data/"bios") for n in ("saturn_bios.bin","sega_101.bin","mpr-17933.bin")
++    bios = next((p for d in (profile_data/"bios/saturn",profile_data/"bios") for n in ("saturn_bios.bin","sega_101.bin","mpr-17933.bin")
+                  if (p:=d/n).is_file() and p.stat().st_size==524288),None)
+     if opts["bios"]=="real" and not bios:
+         raise ValueError("Saturn BIOS file missing (bios/saturn)")
+@@ -101,7 +102,7 @@ def prepare(data, run, rom, game, lite=False):
+                BANANA_SA_QUIT_FILE=str(run/"quit"),BANANA_SA_MENU_FILE=str(run/"menu"))
+     # Use Banana's installed Hangul font, independent of the Saturn BIOS language.
+     try:
+-        settings = (data/"banana/settings.conf").read_text(encoding="utf-8",errors="replace")
++        settings = (profile_data/"banana/settings.conf").read_text(encoding="utf-8",errors="replace")
+     except OSError:
+         settings = ""
+     langs = re.findall(r"^\s*language[ \t]*=[ \t]*([^\s#]+)",settings,re.MULTILINE)
+diff --git a/system/tests/duolite-folder-upgrade-test.py b/system/tests/duolite-folder-upgrade-test.py
+index f7b201af..fdf2156a 100644
+--- a/system/tests/duolite-folder-upgrade-test.py
++++ b/system/tests/duolite-folder-upgrade-test.py
+@@ -38,4 +38,16 @@ with tempfile.TemporaryDirectory(prefix="rom-folder-upgrade-") as tmp:
+     assert user.read_bytes()==b"original user game" and card.read_bytes()==previous
+     assert not list(outside.iterdir()) and (roms/"conflict").read_bytes()==b"keep this"
+     assert sorted(boot())==["conflict","link/subdir"]
+-    print("PASS first boot and upgraded stock/custom system folders; withheld/absolute/traversal/symlink/file safe; user bytes intact")
++    # An admitted PS2 engine creates its BIOS folder on existing cards, with
++    # no BIOS content copied. Existing owner BIOS files survive later boots.
++    assert not (data/"bios/ps2").exists()
++    img.write_text(img.read_text()+"[ps2]\nrun = run-owner-armsx2 %ROM%\n")
++    assert sorted(boot())==["conflict","link/subdir"]
++    bios=data/"bios/ps2"; assert bios.is_dir() and (roms/"ps2").is_dir()
++    (bios/"owner.bin").write_bytes(b"TEST ONLY")
++    assert sorted(boot())==["conflict","link/subdir"]
++    assert (bios/"owner.bin").read_bytes()==b"TEST ONLY"
++    (bios/"owner.bin").unlink(); bios.rmdir(); bios.symlink_to(outside)
++    assert sorted(boot())==["bios/ps2","conflict","link/subdir"]
++    assert not list(outside.iterdir())
++    print("PASS first boot and upgraded stock/custom system folders plus PS2 BIOS; user bytes intact, symlinks rejected")
+diff --git a/system/tests/ra-settings-test.py b/system/tests/ra-settings-test.py
+index dd5cd6f3..f151a19c 100644
+--- a/system/tests/ra-settings-test.py
++++ b/system/tests/ra-settings-test.py
+@@ -283,6 +283,33 @@ class NativeSettingsTest(unittest.TestCase):
+                 self.assertEqual(M.read_cfg(stage/'frontend.cfg')['config_save_on_exit'],'false')
+                 self.assertEqual(native.read_text(),'video_scale_integer = "true"\n')
+ 
++    def test_private_bf_owner_cli_fresh_card_requires_isolated_profile(self):
++        board=self.root/'etc/banana/board';board.write_text('duolite\n')
++        self.assertFalse((self.data/'ra-settings').exists())
++        for system,core,name,ext in [('fbneo','fbneo','FinalBurn Neo','.zip'),('pcengine','mednafen_pce_fast','Beetle PCE Fast','.pce')]:
++            with self.subTest(system=system):
++                csrc=self.root/(core+'.c')
++                csrc.write_text(CORE.replace('"TestCore"','"'+name+'"'))
++                subprocess.run(['cc','-shared','-fPIC',str(csrc),'-o',str(self.cores/(core+'_libretro.so'))],check=True)
++                cfg=self.ra/'config'/name;cfg.mkdir(parents=True,exist_ok=True)
++                native=cfg/(name+'.cfg');native.write_text('video_scale_integer = "true"\n')
++                args=[os.sys.executable,str(HELPER),'prepare','--shell','--data',str(self.data),'--system',system,
++                    '--core',core,'--game','/data/roms/'+system+'/game'+ext,'--frontend','bananafront','--run',str(self.root/'launch')]
++                with patch.dict(os.environ,{'BANANA_DUO_BF_OWNER_TEST_APPROVED':'1'}):
++                    env=subprocess.check_output(args,text=True).strip()
++                    self.assertTrue(env,'fresh owner BF must have an active profile')
++                    stage=Path(env).parent
++                    self.assertIn('BANANA_RA_PROFILE_ACTIVE=1',Path(env).read_text())
++                    self.assertEqual(M.read_cfg(stage/'frontend.cfg')['config_save_on_exit'],'false')
++                    self.assertEqual({p.name for p in (stage/'config').iterdir()},{name,'remaps'})
++                    self.assertTrue(all(not p.is_symlink() for p in (stage/'config').rglob('*')))
++                    board.write_text('rgds\n')
++                    self.assertEqual(subprocess.check_output(args,text=True).strip(),'')
++                    board.write_text('duolite\n')
++                with patch.dict(os.environ,{'BANANA_DUO_BF_OWNER_TEST_APPROVED':'0'}):
++                    self.assertEqual(subprocess.check_output(args,text=True).strip(),'')
++                self.assertEqual(native.read_text(),'video_scale_integer = "true"\n')
++
+     def test_pc98_font_profiles(self):
+         system='pc98'
+         game='/data/roms/pc98/shared.hdi'
+diff --git a/tools/duolite/owner-gpu-test/README.md b/tools/duolite/owner-gpu-test/README.md
+index 2f57aa7b..08a260c8 100644
+--- a/tools/duolite/owner-gpu-test/README.md
++++ b/tools/duolite/owner-gpu-test/README.md
+@@ -94,3 +94,17 @@ internal disk or claim public runtime qualification.
+   Main object. Compile presenter using the original target SDK and SDL3.
+   Host `test-mailbox.c` validates sealed-size and coherent frame publication
+   under concurrent writer/reader. No emulated or physical game proof.
++
++## Private Lite recovery (Beta6)
++
++After the original `armsx2-owner-headless.patch`, apply
++`armsx2-owner-controls.patch` and `armsx2-owner-async-readback.patch` to the
++same pinned source using exact-context patching. Keep the `BANANA_OWNER_ARMSX2_PRIVATE_TEST`
++compile gate. The former adds guarded CPU-thread commands and genuine operation
++acknowledgements; the latter retains the 640x360 transport dimensions, reuses
++three asynchronous Vulkan staging textures, and publishes only completed frames.
++The owner presenter records transport timing separately from emulated speed.
++No native-menu capability is advertised until a real lower settings editor is wired.
++Rebuild the exact affected native objects/presenter and rebind both manifests;
++ARMSX2's PPSSPP dependency must match the actual selected PPSSPP manifest.
++Private candidate only; no physical runtime or public distribution claim.
+\ No newline at end of file
+diff --git a/tools/duolite/owner-gpu-test/armsx2-presenter.c b/tools/duolite/owner-gpu-test/armsx2-presenter.c
+index 7e31374b..082656c1 100644
+--- a/tools/duolite/owner-gpu-test/armsx2-presenter.c
++++ b/tools/duolite/owner-gpu-test/armsx2-presenter.c
+@@ -54,18 +54,35 @@ int main(void){
+     uint64_t *seq=(uint64_t*)shared, last=0;
+     const SDL_FRect rect={-420.0f,420.0f,1920.0f,1080.0f};
+     int rc=0;bool first=true;
++    uint64_t report_start=SDL_GetTicksNS(), shown=0, skipped=0, torn=0, copy_ns=0, upload_ns=0, present_ns=0;
+     while(!stop && access(quit,F_OK)!=0){
+         SDL_Event e;while(SDL_PollEvent(&e))if(e.type==SDL_EVENT_QUIT)stop=1;
+         uint64_t a=__atomic_load_n(seq,__ATOMIC_ACQUIRE);
+         if(!a || (a&1) || a==last){SDL_Delay(5);continue;}
++        const uint64_t copy_start=SDL_GetTicksNS();
+         memcpy(pixels,shared+OFFSET,N);
+         __atomic_thread_fence(__ATOMIC_SEQ_CST);
+         uint64_t b=__atomic_load_n(seq,__ATOMIC_ACQUIRE);
+-        if(a!=b || (b&1))continue;
+-        if(!SDL_UpdateTexture(tex,NULL,pixels,W*4) || !SDL_SetRenderDrawColor(ren,0,0,0,255) ||
+-           !SDL_RenderClear(ren) || !SDL_RenderTextureRotated(ren,tex,NULL,&rect,270.0,NULL,SDL_FLIP_NONE) ||
+-           !SDL_RenderPresent(ren)){fprintf(stderr,"owner ARMSX2 frame present failed: %s\n",SDL_GetError());rc=1;break;}
++        if(a!=b || (b&1)){++torn;continue;}
++        const uint64_t copy_end=SDL_GetTicksNS();
++        const uint64_t upload_start=copy_end;
++        if(!SDL_UpdateTexture(tex,NULL,pixels,W*4)){fprintf(stderr,"owner ARMSX2 texture upload failed: %s\n",SDL_GetError());rc=1;break;}
++        const uint64_t upload_end=SDL_GetTicksNS();
++        if(!SDL_SetRenderDrawColor(ren,0,0,0,255) || !SDL_RenderClear(ren) ||
++           !SDL_RenderTextureRotated(ren,tex,NULL,&rect,270.0,NULL,SDL_FLIP_NONE) || !SDL_RenderPresent(ren)){
++            fprintf(stderr,"owner ARMSX2 frame present failed: %s\n",SDL_GetError());rc=1;break;
++        }
++        const uint64_t done=SDL_GetTicksNS();
++        if(last && b>last+2)skipped+=(b-last)/2-1;
+         last=b;
++        ++shown;copy_ns+=copy_end-copy_start;upload_ns+=upload_end-upload_start;present_ns+=done-upload_end;
++        if(done-report_start>=5000000000ULL){
++            const double seconds=(double)(done-report_start)/1e9;
++            fprintf(stderr,"Owner ARMSX2 present window=%.2fs accepted=%.1f/s skipped=%llu torn=%llu copy_ms=%.3f upload_ms=%.3f present_ms=%.3f (not emulation speed)\n",
++                seconds,shown/seconds,(unsigned long long)skipped,(unsigned long long)torn,
++                (double)copy_ns/shown/1e6,(double)upload_ns/shown/1e6,(double)present_ns/shown/1e6);
++            report_start=done;shown=skipped=torn=copy_ns=upload_ns=present_ns=0;
++        }
+         if(first){int r=open(ready,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(r>=0)close(r);first=false;}
+     }
+     free(pixels);SDL_DestroyTexture(tex);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();
+diff --git a/tools/duolite/owner-gpu-test/patches/armsx2-owner-async-readback.patch b/tools/duolite/owner-gpu-test/patches/armsx2-owner-async-readback.patch
+new file mode 100644
+index 00000000..d18487ce
+--- /dev/null
++++ b/tools/duolite/owner-gpu-test/patches/armsx2-owner-async-readback.patch
+@@ -0,0 +1,193 @@
++--- a/pcsx2/GS/Renderers/Common/GSHeadlessPresent.cpp
+++++ b/pcsx2/GS/Renderers/Common/GSHeadlessPresent.cpp
++@@ -17,6 +17,10 @@
++ #include <atomic>
++ #include <memory>
++ #if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
+++#include "GS/Renderers/Vulkan/GSDeviceVK.h"
+++#include "PerformanceMetrics.h"
+++#include <array>
+++#include <cstdio>
++ #include <chrono>
++ #include <cstdlib>
++ #include <cstring>
++@@ -48,45 +52,138 @@
++ 	}
++ 
++ #if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++-    // One bounded raw-frame mailbox, no network, debug socket, PNG, or disk
++-    // streaming. The parent creates a sealed-size anonymous memfd, never
++-    // shares the panel lease with the emulator process.
+++    // The renderer already submits normally before entering NotePresented().
+++    // Record readbacks on its next command buffer, then harvest ONLY signalled
+++    // staging buffers on later presents. Never Flush()/wait for an owner frame:
+++    // that serialized the Vulkan pipeline and artificially limited output to 20Hz.
+++    using OwnerClock=std::chrono::steady_clock;
+++    constexpr size_t OWNER_FRAME_BYTES=640u*360u*4u;
+++    struct OwnerSlot {
+++        std::unique_ptr<GSDownloadTexture> download;
+++        OwnerClock::time_point queued{};
+++        uint64_t serial=0;
+++        bool pending=false;
+++    };
+++    static std::array<OwnerSlot,3> owner_slots;
+++    static uint64_t owner_serial=0, owner_published_serial=0;
+++    static void* owner_shared=MAP_FAILED;
+++    static bool owner_map_tried=false;
+++    struct OwnerStats {
+++        OwnerClock::time_point start{};
+++        uint64_t calls=0, queued=0, published=0, ring_full=0, stale=0, failures=0;
+++        double scan_ms=0, record_ms=0, read_ms=0, publish_ms=0, latency_ms=0;
+++    };
+++    static OwnerStats owner_stats;
+++    static double OwnerMillis(OwnerClock::time_point start,OwnerClock::time_point end) {
+++        return std::chrono::duration<double,std::milli>(end-start).count();
+++    }
+++    static void OwnerReport(OwnerClock::time_point now) {
+++        auto& s=owner_stats;
+++        if(s.start==OwnerClock::time_point{})s.start=now;
+++        const double elapsed=OwnerMillis(s.start,now);
+++        if(elapsed<5000.0)return;
+++        PerformanceMetrics::WindowSnapshot m{};
+++        const bool metrics=PerformanceMetrics::TryGetWindowSnapshot(&m);
+++        const auto div=[](double total,uint64_t count){return count?total/count:0.0;};
+++        std::fprintf(stderr,
+++            "Owner ARMSX2 perf window=%.2fs gs_present=%.1f/s publish=%.1f/s queued=%llu full=%llu stale=%llu fail=%llu "
+++            "scan_ms=%.3f record_ms=%.3f read_ms=%.3f mailbox_ms=%.3f queue_age_ms=%.3f "
+++            "metrics_valid=%d speed_pct=%.1f ee_ms=%.2f gs_ms=%.2f gpu_timer=%d gpu_ms=%.2f gpu_waits_per_field=%.2f\n",
+++            elapsed/1000.0,s.calls*1000.0/elapsed,s.published*1000.0/elapsed,
+++            (unsigned long long)s.queued,(unsigned long long)s.ring_full,(unsigned long long)s.stale,(unsigned long long)s.failures,
+++            div(s.scan_ms,s.calls),div(s.record_ms,s.queued),div(s.read_ms,s.published),
+++            div(s.publish_ms,s.published),div(s.latency_ms,s.published),
+++            metrics?1:0,m.speed,m.ee_ms,m.gs_ms,m.has_gpu_timer?1:0,m.gpu_ms,m.gpu_waits_per_frame);
+++        s=OwnerStats{};s.start=now;
+++    }
+++    static void OwnerResetReadbacks() {
+++        // Called by GSDevice::Destroy() while the Vulkan device/allocator are
+++        // still alive. GSDownloadTextureVK defers destruction against that device.
+++        for(auto& slot:owner_slots)slot=OwnerSlot{};
+++        owner_serial=owner_published_serial=0;
+++        owner_stats=OwnerStats{};
+++    }
+++    template<class Slots>
+++    static auto OwnerHarvest(Slots& slots,uint64_t published,uint64_t& stale) -> typename Slots::value_type* {
+++        typename Slots::value_type* newest=nullptr;
+++        for(auto& slot:slots) {
+++            if(!slot.pending || !slot.download->Poll())continue;
+++            slot.pending=false;
+++            if(slot.serial<=published){++stale;continue;}
+++            if(!newest || slot.serial>newest->serial){
+++                if(newest)++stale;
+++                newest=&slot;
+++            }else ++stale;
+++        }
+++        return newest;
+++    }
++     static void OwnerPublishFrame(GSTexture* tex) {
++-        using namespace std::chrono;
++-        constexpr size_t n=640u*360u*4u;
++-        static void* shared=MAP_FAILED;
++-        static bool tried=false;
++-        static steady_clock::time_point last{};
++-        if(!tex || tex->GetWidth()!=640 || tex->GetHeight()!=360 || !g_gs_device)return;
++-        auto now=steady_clock::now();
++-        if(now-last<milliseconds(50))return;
++-        last=now;
++-        if(!tried){
++-            tried=true;
+++        if(!tex || tex->GetWidth()!=640 || tex->GetHeight()!=360 || tex->GetFormat()!=GSTexture::Format::Color ||
+++            !g_gs_device || g_gs_device->GetRenderAPI()!=RenderAPI::Vulkan)return;
+++        if(!owner_map_tried){
+++            owner_map_tried=true;
++             const char* fdstr=std::getenv("BANANA_OWNER_ARMSX2_FRAME_FD");
++             char* end=nullptr;long fd=fdstr?std::strtol(fdstr,&end,10):-1;
++             struct stat st{};
+++            const int seals=(fd>=3 && fd<=1048576)?fcntl(static_cast<int>(fd),F_GET_SEALS):-1;
++             if(fdstr && end && !*end && fd>=3 && fd<=1048576 && !fstat(static_cast<int>(fd),&st) &&
++-                S_ISREG(st.st_mode) && st.st_size==64+n)
++-                shared=mmap(nullptr,64+n,PROT_READ|PROT_WRITE,MAP_SHARED,static_cast<int>(fd),0);
+++                S_ISREG(st.st_mode) && st.st_size==64+OWNER_FRAME_BYTES &&
+++                seals>=0 && (seals&(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL))==(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL))
+++                owner_shared=mmap(nullptr,64+OWNER_FRAME_BYTES,PROT_READ|PROT_WRITE,MAP_SHARED,static_cast<int>(fd),0);
++         }
++-        if(shared==MAP_FAILED)return;
++-        std::unique_ptr<GSDownloadTexture> dl(g_gs_device->CreateDownloadTexture(640,360,GSTexture::Format::Color));
++-        if(!dl)return;
+++        if(owner_shared==MAP_FAILED)return;
+++        auto& st=owner_stats;
+++        const auto start=OwnerClock::now();
+++        if(st.start==OwnerClock::time_point{})st.start=start;
+++        ++st.calls;
+++        // A fence status scan is non-blocking; Poll will never submit/wait.
+++        GSDeviceVK::GetInstance()->ScanForCommandBufferCompletion();
+++        st.scan_ms+=OwnerMillis(start,OwnerClock::now());
+++        OwnerSlot* newest=OwnerHarvest(owner_slots,owner_published_serial,st.stale);
++         const GSVector4i rc(0,0,640,360);
++-        dl->CopyFromTexture(rc,tex,rc,0);dl->Flush();
++-        static std::vector<u32> pixels(640u*360u);
++-        if(!dl->ReadTexels(rc,pixels.data(),640*sizeof(u32)))return;
++-        if(g_gs_device->UsesLowerLeftOrigin()){
++-            for(size_t y=0;y<180;y++)std::swap_ranges(pixels.begin()+y*640,pixels.begin()+(y+1)*640,pixels.begin()+(359-y)*640);
+++        if(newest){
+++            static std::vector<u32> pixels(640u*360u);
+++            const auto read_start=OwnerClock::now();
+++            // Poll has completed AND cleared m_needs_flush: ReadTexels does not
+++            // call Flush here. No CPU read can race a pending GPU write.
+++            const bool ok=newest->download->ReadTexels(rc,pixels.data(),640*sizeof(u32));
+++            const auto read_end=OwnerClock::now();
+++            if(ok){
+++                if(g_gs_device->UsesLowerLeftOrigin()){
+++                    for(size_t y=0;y<180;y++)std::swap_ranges(pixels.begin()+y*640,pixels.begin()+(y+1)*640,pixels.begin()+(359-y)*640);
+++                }
+++                for(u32& px:pixels)px|=0xFF000000u;
+++                auto* seq=static_cast<uint64_t*>(owner_shared);
+++                uint64_t next=__atomic_load_n(seq,__ATOMIC_RELAXED)+1;
+++                if(!(next&1))++next;
+++                __atomic_store_n(seq,next,__ATOMIC_SEQ_CST);
+++                std::memcpy(static_cast<unsigned char*>(owner_shared)+64,pixels.data(),OWNER_FRAME_BYTES);
+++                __atomic_store_n(seq,next+1,__ATOMIC_RELEASE);
+++                const auto done=OwnerClock::now();
+++                owner_published_serial=newest->serial;
+++                ++st.published;
+++                st.read_ms+=OwnerMillis(read_start,read_end);
+++                st.publish_ms+=OwnerMillis(read_end,done);
+++                st.latency_ms+=OwnerMillis(newest->queued,done);
+++            }else ++st.failures;
++         }
++-        for(u32& px:pixels)px|=0xFF000000u;
++-        auto* seq=static_cast<uint64_t*>(shared);
++-        uint64_t next=__atomic_load_n(seq,__ATOMIC_RELAXED)+1;
++-        if(!(next&1))++next;
++-        __atomic_store_n(seq,next,__ATOMIC_SEQ_CST);
++-        std::memcpy(static_cast<unsigned char*>(shared)+64,pixels.data(),n);
++-        __atomic_store_n(seq,next+1,__ATOMIC_RELEASE);
+++        // One new record per actual GS present. Never reuse an in-flight slot.
+++        // If all 3 are busy, drop this transport frame, NOT the emulated frame.
+++        OwnerSlot* free_slot=nullptr;
+++        for(auto& slot:owner_slots)if(!slot.pending){free_slot=&slot;break;}
+++        if(free_slot){
+++            const auto t=OwnerClock::now();
+++            if(!free_slot->download)free_slot->download=g_gs_device->CreateDownloadTexture(640,360,GSTexture::Format::Color);
+++            if(free_slot->download){
+++                free_slot->download->CopyFromTexture(rc,tex,rc,0);
+++                free_slot->queued=t;
+++                free_slot->serial=++owner_serial;
+++                free_slot->pending=true;
+++                ++st.queued;
+++                st.record_ms+=OwnerMillis(t,OwnerClock::now());
+++            }else ++st.failures;
+++        }else ++st.ring_full;
+++        OwnerReport(OwnerClock::now());
++     }
++ #endif
++     void NotePresented(GSTexture* backbuffer)
++@@ -100,6 +197,9 @@
++ 
++ 	void ForgetPresented()
++ 	{
+++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
+++        OwnerResetReadbacks();
+++#endif
++ 		s_presented = nullptr;
++ 	}
++ 
+diff --git a/tools/duolite/owner-gpu-test/patches/armsx2-owner-controls.patch b/tools/duolite/owner-gpu-test/patches/armsx2-owner-controls.patch
+new file mode 100644
+index 00000000..7e12ff45
+--- /dev/null
++++ b/tools/duolite/owner-gpu-test/patches/armsx2-owner-controls.patch
+@@ -0,0 +1,222 @@
++--- a/pcsx2-sdl/Main.cpp
+++++ b/pcsx2-sdl/Main.cpp
++@@ -86,6 +86,9 @@
++ #include "pcsx2/PerformanceMetrics.h"
++ #include "pcsx2/SIO/Pad/Pad.h"
++ #include "pcsx2/VMManager.h"
+++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
+++#include "banana_owner_controls.h"
+++#endif
++ #ifdef ENABLE_OPENGL
++ #include "pcsx2/GS/Renderers/OpenGL/GLContext.h"
++ #endif
++@@ -822,6 +825,83 @@
++ 	}
++ }
++ 
+++
+++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
+++static void BananaOwnerPollCPU()
+++{
+++    using namespace banana_armsx2;
+++    // Only this private headless route owns the fixed work directory. Never
+++    // hand the presenter or the VM a new display FD, and never stop it by signal.
+++    const char* work=std::getenv("BANANA_OWNER_ARMSX2_WORKDIR");
+++    const char* states=std::getenv("BANANA_OWNER_ARMSX2_STATE_DIR");
+++    constexpr char stateDir[]="/data/banana/owner-gpu-test/ps2/ARMSX2/sstates";
+++    if(!work||std::string_view(work).substr(0,sizeof("/run/banana/owner-armsx2-")-1)!="/run/banana/owner-armsx2-"||
+++       !states||std::strcmp(states,stateDir)!=0)return;
+++    static Session session(work);
+++    if(!session.good())return;
+++    static bool admitted=false,ownerPaused=false;
+++    static auto last=std::chrono::steady_clock::time_point{};
+++    const auto now=std::chrono::steady_clock::now();
+++    if(now-last<std::chrono::milliseconds(20))return;
+++    last=now;
+++    if(!admitted) {
+++        if(VMManager::GetState()!=VMState::Running||!directoryExact(stateDir))return;
+++        admitted=session.publishCaps();
+++        if(!admitted)return;
+++    }
+++    Request req;
+++    if(!session.take(req))return;
+++    const auto answer=[&](const char* result) {
+++        if(!session.reply(req,result))Console.Error("Owner ARMSX2 control: acknowledgement failed");
+++    };
+++    if(!VMManager::HasValidVM()){answer("blocked");return;}
+++    const auto state=VMManager::GetState();
+++    if(req.op==Op::Pause) {
+++        if(state==VMState::Running) {
+++            VMManager::SetPaused(true);
+++            ownerPaused=VMManager::GetState()==VMState::Paused;
+++        }
+++        answer(ownerPaused&&VMManager::GetState()==VMState::Paused?"pause_ok":"blocked");
+++        return;
+++    }
+++    if(req.op==Op::Resume) {
+++        if(ownerPaused&&state==VMState::Paused) {
+++            VMManager::SetPaused(false);
+++            if(VMManager::GetState()==VMState::Running)ownerPaused=false;
+++        }
+++        answer(!ownerPaused&&VMManager::GetState()==VMState::Running?"resume_ok":"blocked");
+++        return;
+++    }
+++    if((state!=VMState::Running&&!(ownerPaused&&state==VMState::Paused))||
+++       Achievements::IsHardcoreModeActive()){answer("blocked");return;}
+++    if(req.op==Op::Fast) {
+++        if(state!=VMState::Running){answer("blocked");return;}
+++        const auto mode=VMManager::GetLimiterMode()==LimiterModeType::Turbo?
+++            LimiterModeType::Nominal:LimiterModeType::Turbo;
+++        VMManager::SetLimiterMode(mode);
+++        answer(VMManager::GetLimiterMode()!=mode?"failed":mode==LimiterModeType::Turbo?"fast_on":"fast_off");
+++        return;
+++    }
+++    VMManager::WaitForSaveStateFlush();
+++    const auto serial=VMManager::GetDiscSerial();
+++    const auto crc=VMManager::GetDiscCRC();
+++    const auto file=VMManager::GetSaveStateFileName(serial.c_str(),crc,req.slot,false);
+++    const auto path=stateFile(stateDir,serial,crc,req.slot,file);
+++    if(path==StateFile::Invalid){answer("blocked");return;}
+++    if(req.op==Op::Load) {
+++        if(path==StateFile::Missing){answer("empty");return;}
+++        Error error;
+++        answer(VMManager::LoadStateFromSlot(req.slot,false,&error)?"ok":"failed");
+++        return;
+++    }
+++    // This exact synchronous SaveState API calls the error callback on every
+++    // failure including zip_close. OnSaveStateSaved is NOT a completion ACK.
+++    bool failed=false;
+++    VMManager::SaveState(file.c_str(),false,false,[&](const std::string&){failed=true;});
+++    answer(!failed&&stateFile(stateDir,serial,crc,req.slot,file)==StateFile::Regular?"ok":"failed");
+++}
+++#endif
+++
++ void Host::PumpMessagesOnCPUThread()
++ {
++ 	// Honour SIGTERM / SIGINT picked up by the signal handler.
++@@ -829,6 +909,9 @@
++ 		VMManager::SetState(VMState::Stopping);
++ 
++ 	Pcsx2SDL::DrainCPUThreadQueue();
+++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
+++    BananaOwnerPollCPU();
+++#endif
++ }
++ 
++ void Host::RunOnCPUThread(std::function<void()> function, bool block)
++@@ -1233,6 +1316,9 @@
++ 		// PumpMessagesOnCPUThread, but must be drained in the no-VM idle
++ 		// state too).
++ 		Pcsx2SDL::DrainCPUThreadQueue();
+++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
+++        BananaOwnerPollCPU();
+++#endif
++ 
++ 		const VMState state = VMManager::GetState();
++ 		switch (state)
++--- /dev/null
+++++ b/pcsx2-sdl/banana_owner_controls.h
++@@ -0,0 +1,103 @@
+++// SPDX-License-Identifier: GPL-3.0-or-later
+++#pragma once
+++#include <charconv>
+++#include <cstdint>
+++#include <cstdio>
+++#include <cstdlib>
+++#include <string>
+++#include <string_view>
+++#include <cerrno>
+++#include <fcntl.h>
+++#include <sys/stat.h>
+++#include <unistd.h>
+++
+++namespace banana_armsx2 {
+++inline constexpr char Caps[]="BANANA_SA_CAPS_V1:quit,save,load,fast\n";
+++enum class Op { Save,Load,Fast,Pause,Resume };
+++struct Request { uint64_t id=0; Op op=Op::Save; int slot=0; };
+++inline bool parse(std::string_view s,Request& req) {
+++    const auto a=s.find(' '); if(a==s.npos||a==0)return false;
+++    uint64_t id=0; const auto result=std::from_chars(s.data(),s.data()+a,id);
+++    if(result.ec!=std::errc{}||result.ptr!=s.data()+a||id==0)return false;
+++    s.remove_prefix(a+1); const auto b=s.find(' '); if(b==s.npos)return false;
+++    const auto op=s.substr(0,b);s.remove_prefix(b+1);
+++    if(s.size()!=2||s[1]!='\n'||s[0]<'1'||s[0]>'5')return false;
+++    Op k;
+++    if(op=="save")k=Op::Save;
+++    else if(op=="load")k=Op::Load;
+++    else if(op=="fast")k=Op::Fast;
+++    else if(op=="pause")k=Op::Pause;
+++    else if(op=="resume")k=Op::Resume;
+++    else return false;
+++    if((k==Op::Fast||k==Op::Pause||k==Op::Resume)&&s[0]!='1')return false;
+++    req={id,k,int(s[0]-'0')};return true;
+++}
+++inline bool directoryExact(const std::string& p) {
+++    if(p.empty()||p[0]!='/')return false;
+++    struct stat st{};
+++    if(lstat(p.c_str(),&st)||!S_ISDIR(st.st_mode))return false;
+++    char* resolved=realpath(p.c_str(),nullptr);
+++    const bool same=resolved&&p==resolved;free(resolved);return same;
+++}
+++enum class StateFile { Invalid, Missing, Regular };
+++inline StateFile stateFile(const std::string& dir,std::string_view serial,uint32_t crc,int slot,const std::string& path) {
+++    if(!directoryExact(dir)||serial.empty()||serial.size()>64||slot<1||slot>5)return StateFile::Invalid;
+++    for(unsigned char c:serial)
+++        if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'||c=='_'))return StateFile::Invalid;
+++    char suffix[32];const int n=snprintf(suffix,sizeof suffix," (%08X).%02d.p2s",static_cast<unsigned>(crc),slot);
+++    if(n<=0||static_cast<size_t>(n)>=sizeof suffix||path!=dir+"/"+std::string(serial)+suffix)return StateFile::Invalid;
+++    struct stat st{};
+++    if(lstat(path.c_str(),&st)==0)return S_ISREG(st.st_mode)&&st.st_nlink==1?StateFile::Regular:StateFile::Invalid;
+++    return errno==ENOENT?StateFile::Missing:StateFile::Invalid;
+++}
+++class Session {
+++    int dir_=-1;uint64_t last_=0;
+++    bool writeAtomic(const char* name,const char* tmp,std::string_view body) {
+++        if(dir_<0)return false;
+++        const int f=openat(dir_,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+++        if(f<0)return false;
+++        size_t pos=0;
+++        while(pos<body.size()) {
+++            const ssize_t n=write(f,body.data()+pos,body.size()-pos);
+++            if(n<0&&errno==EINTR)continue;
+++            if(n<=0)break;
+++            pos+=size_t(n);
+++        }
+++        const bool closed=close(f)==0;
+++        const bool ok=closed&&pos==body.size()&&renameat(dir_,tmp,dir_,name)==0;
+++        if(!ok)unlinkat(dir_,tmp,0);
+++        return ok;
+++    }
+++public:
+++    explicit Session(const std::string& path) {
+++        if(!directoryExact(path))return;
+++        const int f=open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+++        struct stat st{};
+++        if(f<0)return;
+++        if(fstat(f,&st)||!S_ISDIR(st.st_mode)||st.st_uid!=geteuid()||(st.st_mode&077)!=0){close(f);return;}
+++        dir_=f;
+++    }
+++    ~Session(){if(dir_>=0)close(dir_);}
+++    Session(const Session&)=delete; Session& operator=(const Session&)=delete;
+++    bool good()const{return dir_>=0;}
+++    bool publishCaps(){return writeAtomic("control-caps","control-caps.tmp",Caps);}
+++    bool take(Request& out) {
+++        if(!good())return false;
+++        const int f=openat(dir_,"control-request",O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+++        if(f<0)return false;
+++        struct stat st{};char buf[65]{};ssize_t n=-1;
+++        const bool valid=fstat(f,&st)==0&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&st.st_nlink==1&&
+++            (st.st_mode&022)==0&&st.st_size>0&&st.st_size<=64;
+++        if(valid)do{n=read(f,buf,sizeof buf);}while(n<0&&errno==EINTR);
+++        close(f);
+++        if(!valid||n!=st.st_size||n<=0||n>64)return false;
+++        if(unlinkat(dir_,"control-request",0)!=0)return false;
+++        Request r;
+++        if(!parse(std::string_view(buf,size_t(n)),r)||r.id<=last_)return false;
+++        last_=r.id;out=r;return true;
+++    }
+++    bool reply(const Request& req,std::string_view result) {
+++        return writeAtomic("control-result","control-result.tmp",std::to_string(req.id)+" "+std::string(result)+"\n");
+++    }
+++};
+++}
+diff --git a/tools/duolite/owner-gpu-test/run-owner-armsx2 b/tools/duolite/owner-gpu-test/run-owner-armsx2
+index 64d421c9..e3cbb0e5 100755
+--- a/tools/duolite/owner-gpu-test/run-owner-armsx2
++++ b/tools/duolite/owner-gpu-test/run-owner-armsx2
+@@ -33,6 +33,93 @@ def clean_dir(root,relative):
+         if not p.exists():p.mkdir(mode=0o700)
+         need(p.is_dir() and not p.is_symlink() and p.resolve(strict=True)==p,"unexpected storage path "+str(p))
+     return p
++OWNER_CAPS=b"BANANA_SA_CAPS_V1:quit,save,load,fast\n"
++def read_owner_file(path,limit):
++    try:fd=os.open(path,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
++    except OSError:return None
++    try:
++        st=os.fstat(fd)
++        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.geteuid() or st.st_nlink!=1 or st.st_mode&0o22 or st.st_size>limit:return None
++        body=os.read(fd,limit+1)
++        return body if len(body)==st.st_size else None
++    finally:os.close(fd)
++def atomic_owner_file(path,body):
++    fd,tmp=tempfile.mkstemp(prefix=".owner-command-",dir=path.parent)
++    try:
++        with os.fdopen(fd,"wb") as f:f.write(body)
++        os.replace(tmp,path)
++    finally:
++        try:os.unlink(tmp)
++        except FileNotFoundError:pass
++class OwnerBridge:
++    def __init__(self,work,status,log,clock=time.monotonic):
++        self.work=work;self.status=status;self.log=log;self.clock=clock
++        self.req=work/"control-request";self.res=work/"control-result"
++        self.seq=0;self.pending=None;self.timed_out=False;self.admitted=False
++    def report(self,phase,detail=""):
++        if self.status is not None:
++            atomic_owner_file(self.status,(phase+"\n"+detail+"\n").encode()+(OWNER_CAPS if self.admitted and phase=="running" else b""))
++    def running(self):
++        if self.status is None:return False
++        if not self.admitted and read_owner_file(self.work/"ready",0)==b"" and read_owner_file(self.work/"control-caps",len(OWNER_CAPS))==OWNER_CAPS:
++            self.admitted=True;self.report("running");return True
++        return False
++    def command(self,line):
++        parts=line.split()
++        if not parts:return False
++        op={b"SAVE_STATE":"save",b"LOAD_STATE":"load",b"FAST_FORWARD":"fast"}.get(parts[0])
++        if parts==[b"BANANA_MENU",b"PAUSE"]:op="pause"
++        if parts==[b"BANANA_MENU",b"RESUME"]:op="resume"
++        if op is None:return False
++        if not self.admitted:return True
++        slot=1
++        if op in ("save","load"):
++            if len(parts)!=2 or parts[1] not in (b"1",b"2",b"3",b"4",b"5"):
++                self.report("running","Invalid state slot");return True
++            slot=int(parts[1])
++        elif op=="fast" and len(parts)!=1:return True
++        if self.pending is not None:
++            self.report("running","State request pending");return True
++        self.seq+=1
++        self.res.unlink(missing_ok=True)
++        atomic_owner_file(self.req,f"{self.seq} {op} {slot}\n".encode("ascii"))
++        self.pending=(self.seq,op,slot,self.clock());self.timed_out=False
++        self.report("running",{"save":"Saving state...","load":"Loading state...","fast":"Changing speed...","pause":"Pausing game...","resume":"Resuming game..."}[op])
++        self.log(f"Owner ARMSX2 control {self.seq} {op} {slot}")
++        return True
++    def poll(self):
++        if self.pending is None:return
++        seq,op,slot,started=self.pending
++        body=read_owner_file(self.res,64)
++        if body is not None:
++            self.res.unlink(missing_ok=True)
++            allowed={"save":("ok","failed","blocked"),"load":("ok","empty","failed","blocked"),
++                     "fast":("fast_on","fast_off","failed","blocked"),
++                     "pause":("pause_ok","failed","blocked"),"resume":("resume_ok","failed","blocked")}[op]
++            for result in allowed:
++                if body==f"{seq} {result}\n".encode("ascii"):
++                    self.pending=None;self.timed_out=False
++                    detail={"ok":"State saved" if op=="save" else "State loaded","empty":"State slot empty",
++                            "fast_on":"Fast forward on","fast_off":"Fast forward off",
++                            "pause_ok":"BANANA_MENU PAUSE OK","resume_ok":"BANANA_MENU RESUME OK",
++                            "failed":"State operation failed","blocked":"Unavailable during this game"}[result]
++                    if result in ("failed","blocked") and op in ("pause","resume"):
++                        detail="BANANA_MENU "+op.upper()+" ERR"
++                    self.report("running",detail)
++                    self.log(f"Owner ARMSX2 result {seq} {op} {result}")
++                    return
++        if not self.timed_out and self.clock()-started>45:
++            self.timed_out=True
++            # If not yet consumed, withdrawal prevents execution. Otherwise
++            # never retry/replace an action with an unknown completion.
++            try:self.req.unlink()
++            except FileNotFoundError:pass
++            else:self.pending=None
++            detail="BANANA_MENU "+op.upper()+" ERR" if op in ("pause","resume") else "State request timed out"
++            self.report("running",detail)
++            self.log(f"Owner ARMSX2 timeout {seq} {op}; no retry")
++
++
+ def main():
+     need(len(sys.argv)==2,"one absolute user-owned PS2 ROM path required")
+     need(exact(Path("/etc/banana/board"),b"duolite\n") and exact(Path("/etc/banana/owner-gpu-test"),b"duolite-owner-gpu-test-v1\n"),"private Lite marker missing")
+@@ -59,6 +146,7 @@ def main():
+     shared=mmap.mmap(frame,N,access=mmap.ACCESS_READ)
+     home=clean_dir(DATA,"banana/owner-gpu-test/ps2")
+     clean_dir(home,"ARMSX2")
++    state_dir=clean_dir(home,"ARMSX2/sstates")
+     logs=clean_dir(DATA,"banana/logs")
+     stop=False
+     def halt(*_):
+@@ -72,16 +160,22 @@ def main():
+             common={k:v for k,v in os.environ.items() if k not in {"LD_PRELOAD","LD_LIBRARY_PATH","EGL_PLATFORM","WAYLAND_DISPLAY","DISPLAY","XDG_RUNTIME_DIR","SDL_VIDEODRIVER","SDL_VIDEO_DRIVER","SDL_AUDIODRIVER","SDL_AUDIO_DRIVER","BANANA_DRM_LEASE_FD","BANANA_OWNER_GPU_SA_LEASE","BANANA_RA_CMD"} and not k.startswith("VK_")}
+             common.update(BANANA_OWNER_ARMSX2_FRAME_FD=str(frame),BANANA_OWNER_ARMSX2_WORKDIR=d,LD_LIBRARY_PATH=str(R),HOME=str(home),XDG_CONFIG_HOME=str(home),XDG_DATA_HOME=str(home),XDG_CACHE_HOME=str(home),XDG_RUNTIME_DIR=d,LANG="C.UTF-8",LC_CTYPE="C.UTF-8",SDL_GAMECONTROLLERCONFIG_FILE="/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt")
+             pe=dict(common,BANANA_OWNER_GPU_SA_LEASE="duolite-gles-v1",BANANA_DRM_LEASE_FD=str(lease),SDL_VIDEO_DRIVER="kmsdrm",SDL_VIDEODRIVER="kmsdrm")
+-            ee=dict(common,BANANA_OWNER_ARMSX2_HEADLESS="duolite-headless-v1",SDL_VIDEO_DRIVER="dummy",SDL_VIDEODRIVER="dummy",SDL_AUDIO_DRIVER="alsa",SDL_AUDIODRIVER="alsa",VK_DRIVER_FILES=str(icd))
++            ee=dict(common,BANANA_OWNER_ARMSX2_STATE_DIR=str(state_dir),BANANA_OWNER_ARMSX2_HEADLESS="duolite-headless-v1",SDL_VIDEO_DRIVER="dummy",SDL_VIDEODRIVER="dummy",SDL_AUDIO_DRIVER="alsa",SDL_AUDIODRIVER="alsa",VK_DRIVER_FILES=str(icd))
++            status=Path(os.environ.get("BANANA_EASY_STATUS_FILE",""))
++            if status!=Path("/run/banana/mkxp-status-"+str(os.getpid())):status=None
++            bridge=OwnerBridge(work,status,lambda message:log.write((message+"\n").encode("utf-8","replace")))
+             eng=present=None
+             try:
+-                log.write(b"Owner ARMSX2 direct-ROM test; render-only Vulkan 640x360, bounded 20fps mailbox, upper GLES 270-degree present; isolated cards/states. No PINE, full-card DRM, LSFG or full UI qualification.\n")
++                bridge.report("starting")
++                log.write(b"Owner ARMSX2 direct-ROM test; render-only Vulkan 640x360, bounded asynchronous frame mailbox; publish rate is not emulation speed, upper GLES 270-degree present; isolated cards/states. No PINE, full-card DRM, LSFG or full UI qualification.\n")
+                 present=subprocess.Popen([str(ARM/"armsx2-presenter")],env=pe,cwd=work,pass_fds=(lease,frame),stdout=log,stderr=subprocess.STDOUT)
+                 eng=subprocess.Popen([str(ARM/"armsx2-sdl"),"--headless","640x360",str(rom)],env=ee,cwd=work,pass_fds=(frame,),stdout=log,stderr=subprocess.STDOUT)
+                 deadline=time.monotonic()+90;ready=False;buf=b"";last=0;check=time.monotonic()
+                 while not stop and eng.poll() is None and present.poll() is None:
+                     now=time.monotonic()
+-                    if not ready and (work/"ready").is_file():ready=True;log.write(b"First real PS2 framebuffer presented.\n")
++                    if not ready and read_owner_file(work/"ready",0)==b"":
++                        ready=True;bridge.report("running");log.write(b"First real PS2 framebuffer presented.\n")
++                    if ready:bridge.running();bridge.poll()
+                     if not ready and now>deadline:raise RuntimeError("first frame timeout")
+                     if ready and now-check>=10:
+                         seq=struct.unpack_from("<Q",shared,0)[0]//2
+@@ -92,9 +186,12 @@ def main():
+                         chunks=buf.split(b"\n");buf=chunks.pop()[-4096:]
+                         for c in chunks:
+                             if c.strip()==b"QUIT":stop=True
+-                            elif c.strip():log.write(b"Unsupported owner test menu command.\n")
++                            elif c.strip() and not bridge.command(c.strip()):log.write(b"Unsupported owner test menu command.\n")
+                 if not stop:need(ready and eng.poll()==0 and present.poll() is None,"PS2 engine or presenter exited unexpectedly")
+                 return 0
++            except Exception:
++                bridge.report("failed","See game log")
++                raise
+             finally:
+                 (work/"quit").touch(mode=0o600)
+                 if eng and eng.poll() is None:eng.terminate()
+diff --git a/tools/duolite/owner-gpu-test/test-owner-harvest.cpp b/tools/duolite/owner-gpu-test/test-owner-harvest.cpp
+new file mode 100644
+index 00000000..b506a730
+--- /dev/null
++++ b/tools/duolite/owner-gpu-test/test-owner-harvest.cpp
+@@ -0,0 +1,39 @@
++#include <array>
++#include <cstdint>
++#include <cassert>
++#include <cstdio>
++#include <memory>
++struct FakeDownload { bool ready=false; int polls=0; bool Poll(){++polls;return ready;} };
++struct MockSlot { std::unique_ptr<FakeDownload> download; uint64_t serial=0; bool pending=false; };
++    template<class Slots>
++    static auto OwnerHarvest(Slots& slots,uint64_t published,uint64_t& stale) -> typename Slots::value_type* {
++        typename Slots::value_type* newest=nullptr;
++        for(auto& slot:slots) {
++            if(!slot.pending || !slot.download->Poll())continue;
++            slot.pending=false;
++            if(slot.serial<=published){++stale;continue;}
++            if(!newest || slot.serial>newest->serial){
++                if(newest)++stale;
++                newest=&slot;
++            }else ++stale;
++        }
++        return newest;
++    }
++
++int main(){
++ std::array<MockSlot,3> q;
++ for(int i=0;i<3;i++){q[i].download=std::make_unique<FakeDownload>();q[i].serial=i+1;q[i].pending=true;}
++ uint64_t stale=0;
++ assert(OwnerHarvest(q,0,stale)==nullptr);
++ for(auto& s:q)assert(s.pending&&s.download->polls==1);
++ q[0].download->ready=true;q[2].download->ready=true;
++ auto* latest=OwnerHarvest(q,0,stale);assert(latest==&q[2]&&latest->serial==3&&stale==1);
++ assert(!q[0].pending&&q[1].pending&&!q[2].pending);
++ q[1].download->ready=true;assert(!OwnerHarvest(q,3,stale)&&stale==2&&!q[1].pending);
++ // Reused slots may complete in either order; serial, never slot index, wins.
++ q[0].serial=9;q[0].pending=true;q[2].serial=8;q[2].pending=true;
++ q[0].download->ready=q[2].download->ready=true;
++ assert(OwnerHarvest(q,3,stale)==&q[0]&&stale==3);
++ assert(!q[0].pending&&!q[2].pending);
++ std::puts("PASS owner async queue: no pending read, newest serial wins, stale drop, slot reuse");
++}
+diff --git a/tools/duolite/pirry-owner-test/pirry-owner-test-guard.h b/tools/duolite/pirry-owner-test/pirry-owner-test-guard.h
+index 4d9fe635..e8535f7d 100644
+--- a/tools/duolite/pirry-owner-test/pirry-owner-test-guard.h
++++ b/tools/duolite/pirry-owner-test/pirry-owner-test-guard.h
+@@ -63,6 +63,58 @@ inline bool ready_path(const char* path) {
+         if(!((*c>='a'&&*c<='z')||(*c>='A'&&*c<='Z')||(*c>='0'&&*c<='9')||*c=='_'))return false;
+     return true;
+ }
++// A private one-in-flight external control is tagged so an unrelated
++// native SDL event can never acknowledge the parent's sequence.
++static char external_event_tag;
++inline bool control_path(const char* path,const char* leaf) {
++    static const char prefix[]="/run/banana/pirry-owner-";
++    if(!path||strncmp(path,prefix,sizeof(prefix)-1)!=0)return false;
++    const char* token=path+sizeof(prefix)-1;const char* slash=strchr(token,'/');
++    if(!slash||slash-token<6||slash-token>32||strcmp(slash+1,leaf))return false;
++    for(const char* c=token;c<slash;c++)
++        if(!((*c>='a'&&*c<='z')||(*c>='A'&&*c<='Z')||(*c>='0'&&*c<='9')||*c=='_'))return false;
++    return true;
++}
++inline unsigned take_control(const char* env_name,const char* leaf) {
++    const char* path=getenv(env_name);
++    if(!control_path(path,leaf))return 0;
++    int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
++    if(fd<0)return 0;
++    struct stat st{};char b[32]{};
++    ssize_t n=0;
++    bool ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&st.st_nlink==1&&
++        st.st_size>=2&&st.st_size<=11&&(n=read(fd,b,sizeof b))==st.st_size;
++    close(fd);
++    if(!ok||b[n-1]!='\n'||b[0]<'1'||b[0]>'9')return 0;
++    unsigned seq=0;
++    for(ssize_t i=0;i<n-1;i++) {
++        if(b[i]<'0'||b[i]>'9')return 0;
++        unsigned d=static_cast<unsigned>(b[i]-'0');
++        if(seq>(static_cast<unsigned>(INT_MAX)-d)/10)return 0;
++        seq=10*seq+d;
++    }
++    return unlink(path)==0?seq:0;
++}
++inline unsigned external_sequence(const SDL_Event& e) {
++    return e.user.data1==&external_event_tag && e.user.code>0?
++        static_cast<unsigned>(e.user.code):0;
++}
++inline void control_ack(unsigned seq,const char* op,const char* value) {
++    if(!seq)return;
++    const char* path=getenv("BANANA_SATURN_CONTROL_ACK");
++    if(!control_path(path,"control-ack"))return;
++    char tmp[128]{},data[64]{};
++    int m=snprintf(tmp,sizeof tmp,"%s.new",path);
++    int n=snprintf(data,sizeof data,"%u %s %s\n",seq,op,value);
++    if(m<=0||m>=static_cast<int>(sizeof tmp)||n<=0||n>=static_cast<int>(sizeof data))return;
++    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
++    if(fd<0)return;
++    bool ok=write(fd,data,n)==n;
++    if(close(fd)||!ok||rename(tmp,path))unlink(tmp);
++}
++inline void control_ack(const SDL_Event& e,const char* op,const char* value) {
++    control_ack(external_sequence(e),op,value);
++}
+ inline void fail(const char* error) {
+     if(!failed.exchange(true))fprintf(stderr,"Pirry owner test: display/lease failure: %s\n",error&&*error?error:"unknown");
+ }
+@@ -76,10 +128,28 @@ inline void publish_ready() {
+ }
+ inline void swap(SDL_Window* window) {
+     if(failed.load())return;
++    const Uint64 begin = SDL_GetPerformanceCounter();
+     SDL_ClearError();
+     SDL_GL_SwapWindow(window); // strict private SDL sets error for failed readback/flip/ack
+     const char* error=SDL_GetError();
+     if(error&&*error){fail(error);return;}
+     if(active.load()&&!ready.exchange(true))publish_ready();
++    if(active.load()) {
++        struct Sample { Uint64 since=0,total=0,maximum=0; unsigned count=0; };
++        thread_local Sample sample;
++        const Uint64 end=SDL_GetPerformanceCounter(), freq=SDL_GetPerformanceFrequency();
++        if(!sample.count)sample.since=begin;
++        const Uint64 dt=end>=begin?end-begin:0;
++        sample.total+=dt;
++        if(dt>sample.maximum)sample.maximum=dt;
++        ++sample.count;
++        if(freq && end>sample.since && end-sample.since>=2*freq) {
++            fprintf(stderr,"Pirry runtime: swap_calls=%u present_calls_per_sec=%.2f swap_avg_ms=%.2f swap_max_ms=%.2f\n",
++                    sample.count, sample.count*double(freq)/double(end-sample.since),
++                    1000.*sample.total/double(freq)/sample.count, 1000.*sample.maximum/double(freq));
++            fflush(stderr);
++            sample=Sample{};
++        }
++    }
+ }
+ } // namespace banana_pirry_owner
+diff --git a/tools/duolite/pirry-owner-test/pirry-owner-test-supervisor.py b/tools/duolite/pirry-owner-test/pirry-owner-test-supervisor.py
+index fb1037df..7cf2c66a 100644
+--- a/tools/duolite/pirry-owner-test/pirry-owner-test-supervisor.py
++++ b/tools/duolite/pirry-owner-test/pirry-owner-test-supervisor.py
+@@ -27,8 +27,8 @@ def preflight_files():
+         require(not p.exists() and not p.is_symlink(),"public/OTA marker forbidden")
+     require(os.access(RUNTIME/"yabasanshiro",os.X_OK) and not (RUNTIME/"yabasanshiro").is_symlink(),"missing private Pirry binary")
+     require(hashlib.sha256(immutable_file(RUNTIME/"yabasanshiro",4*1024*1024)).hexdigest()==
+-            "3964f56ab91517cfb465229da7770037e0bfa44fbabc702cb2836ccdd9ecd310","private exact Pirry binary mismatch")
+-    expected={RUNTIME/"libSDL2-2.0.so.0":"1d6249c3e1cea0d456b9df0f234b33da58fd53ebc61972f8a1a2d9a580662209",
++            "19faf35189ebc54f6e95f37edadaabaebff52385e32bb651e6a5bb4d196b546f","private exact Pirry binary mismatch")
++    expected={RUNTIME/"libSDL2-2.0.so.0":"dcc8dd54f6bdf6301122ed7d2fa2dc56b6d291c7a0585f3ad10db0fdc6109a52",
+         Path("/usr/share/banana/pirry/fonts/Roboto-Regular.ttf"):"b2efabca5ea4bc56eea829713706b5cd0788b82aca153bd4adde9b1573933b4f",
+         Path("/usr/share/banana/pirry/fonts/Roboto-Bold.ttf"):"9287925cae90ac480804094ff0876832065e2db116470da1f524d79ed9c18b70",
+         Path("/usr/share/banana/pirry/fonts/entypo.ttf"):"395b3c06111715f2c803d6e7b3b8b65824fccd5a6e67c586d6f4e7cd6f00bb0a"}
+@@ -65,6 +65,84 @@ def check_test_storage(root):
+         if path.exists() or path.is_symlink():
+             st=path.lstat()
+             require(stat.S_ISREG(st.st_mode) and st.st_nlink==1,"unsafe private Saturn mutable file")
++def replay_runtime_diagnostics(log):
++    st=os.fstat(log.fileno())
++    size=min(st.st_size,65536)
++    if size<=0:return
++    start=st.st_size-size
++    data=os.pread(log.fileno(),size,start)
++    if start:
++        data=data.partition(b"\n")[2]
++    rows=[line[:256] for line in data.splitlines() if line.startswith(b"Pirry runtime: ")]
++    for line in rows[-20:]:
++        print(line.decode("ascii","replace"),file=sys.stderr)
++
++# Only the actual FPS toggle command is admitted. The
++# sequence is produced by the supervisor (not passed from UI), returned by
++# the native handler when it changed state. No GPU state calls are enabled.
++class PrivateControls:
++    COMMANDS={b"TOGGLE_FPS":("fps",{"on":"FPS on","off":"FPS off"})}
++    def __init__(self,work,report,clock=time.monotonic):
++        self.work=work;self.report=report;self.clock=clock;self.seq=0
++        self.pending=None;self.blocked=False
++    def request(self,cmd):
++        if cmd not in self.COMMANDS:
++            self.report("running","Control unavailable")
++            return False
++        if self.pending or self.blocked:
++            self.report("running","Control busy" if self.pending else "Control not acknowledged")
++            return False
++        if self.seq>=2147483647:
++            self.blocked=True
++            self.report("running","Control unavailable")
++            return False
++        op,allowed=self.COMMANDS[cmd];self.seq+=1
++        target=self.work/op
++        if target.exists() or target.is_symlink():
++            self.blocked=True
++            self.report("running","Control unavailable")
++            return False
++        fd,name=tempfile.mkstemp(prefix="control-request-",dir=self.work)
++        try:
++            with os.fdopen(fd,"wb") as out:out.write(f"{self.seq}\n".encode("ascii"))
++            os.replace(name,target)
++        finally:
++            if os.path.lexists(name):os.unlink(name)
++        self.pending=(self.seq,op,allowed,self.clock()+3)
++        return True
++    def poll(self):
++        ack=self.work/"control-ack"
++        try:
++            fd=os.open(ack,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
++        except FileNotFoundError:fd=None
++        if fd is not None:
++            try:
++                st=os.fstat(fd)
++                require(stat.S_ISREG(st.st_mode) and st.st_uid==os.geteuid() and st.st_nlink==1 and
++                        0<st.st_size<=63,"unsafe private Saturn control ACK")
++                raw=os.read(fd,64)
++            finally:os.close(fd)
++            ack.unlink()
++            match=re.fullmatch(rb"([1-9][0-9]{0,9}) (fps) (on|off|failed)\n",raw)
++            if match and self.pending:
++                seq,op,allowed,deadline=self.pending
++                if int(match[1])==seq and match[2].decode("ascii")==op:
++                    val=match[3].decode("ascii")
++                    if val in allowed or val=="failed":
++                        self.pending=None
++                        self.report("running",allowed.get(val,"Control failed"))
++        if self.pending and self.clock()>=self.pending[3]:
++            target=self.work/self.pending[1]
++            target.unlink(missing_ok=True)
++            self.pending=None;self.blocked=True
++            self.report("running","Control not acknowledged")
++
++def status_payload(phase,detail,ready):
++    payload=phase+"\n"+detail+"\n"
++    if phase=="running" and ready:
++        payload+="BANANA_SA_CAPS_V1:quit,fps\n"
++    return payload
++
+ def original_supervisor():
+     p=Path(__file__).resolve().with_name("saturn-supervisor.py")
+     spec=importlib.util.spec_from_file_location("saturn_base",p)
+@@ -109,11 +187,12 @@ def run(rom):
+             nonlocal stop;stop=True
+         for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):signal.signal(sig,halt)
+         status=os.environ.get("BANANA_EASY_STATUS_FILE","")
++        ready=False
+         def report(phase,detail=""):
+             if re.fullmatch(r"/run/banana/mkxp-status-[0-9]+",status):
+                 tmpfd,name=tempfile.mkstemp(prefix="pirry-status-",dir=runtime)
+                 try:
+-                    with os.fdopen(tmpfd,"w") as stream:stream.write(phase+"\n"+detail+"\n")
++                    with os.fdopen(tmpfd,"w") as stream:stream.write(status_payload(phase,detail,ready))
+                     os.replace(name,status)
+                 finally:
+                     if os.path.lexists(name):os.unlink(name)
+@@ -121,19 +200,21 @@ def run(rom):
+             work=Path(tmp);report("starting","Pirry TEST")
+             # Pass the isolated data root to the same exact 8MiB backup guard
+             # and config generator. No existing canonical Saturn state used.
+-            env,args=base.prepare(root,work,rom,str(rom),True)
++            key=base.game_key("saturn",str(rom),os.environ.get("BANANA_GAME_KEY",""))
++            env,args=base.prepare(root,work,rom,key,True,profile_data=Path("/data"))
+             set_inputs(work)
+             env.update(SDL_VIDEODRIVER="offscreen",SDL_BANANA_PANELS="top",SDL_BANANA_TOP="DSI-1",
+                        SDL_AUDIODRIVER="alsa",BANANA_SATURN_OWNER_TEST="1",BANANA_SATURN_OWNER_TEST_SESSION=OWNER_SESSION,
+-                       BANANA_SATURN_LITE_NATIVE="1",LD_LIBRARY_PATH=str(RUNTIME))
++                       BANANA_SATURN_LITE_NATIVE="1",LD_LIBRARY_PATH=str(RUNTIME),
++                       BANANA_SATURN_CONTROL_ACK=str(work/"control-ack"))
+             for k in ("BANANA_QUICK_REQUEST","BANANA_QUICK_RESULT","LD_PRELOAD","LD_AUDIT","BANANA_SATURN_OSD_KOREAN_FONT",
+                       "SDL_KMSDRM_FIRST","SDL_BANANA_READBACK","DISPLAY","WAYLAND_DISPLAY"):
+                 env.pop(k,None)
+             # Stock source/strict SDL2 handle actual leased display; no game
+             # state claim, no QuickBridge saves/loads or RA network.
+             logs=root/"logs";base.lite_dir(logs,create=True)
+-            logfd=os.open(logs/"pirry-test.log",os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK,0o600)
+-            with os.fdopen(logfd,"wb",buffering=0) as log:
++            logfd=os.open(logs/"pirry-test.log",os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK,0o600)
++            with os.fdopen(logfd,"r+b",buffering=0) as log:
+                 st=os.fstat(logfd)
+                 require(stat.S_ISREG(st.st_mode) and st.st_nlink==1,"unsafe private Pirry log")
+                 os.ftruncate(logfd,0)
+@@ -147,12 +228,14 @@ def run(rom):
+                     try:return child.wait(timeout=2)
+                     except subprocess.TimeoutExpired:child.kill();child.wait();return 69
+                 try:
+-                    ready=False;deadline=time.monotonic()+45;buf=b""
++                    controls=PrivateControls(work,report)
++                    deadline=time.monotonic()+45;buf=b""
+                     while child.poll() is None and not stop:
+                         readyfile=work/"ready"
+                         if not ready and readyfile.is_file() and not readyfile.is_symlink() and readyfile.read_bytes()==b"ready\n":
+                             ready=True;report("running","Pirry TEST first valid presented frame")
+                         if not ready and time.monotonic()>deadline:raise RuntimeError("Pirry owner test first-frame timeout")
++                        controls.poll()
+                         if select.select([fd],[],[],.05)[0]:
+                             try:buf+=os.read(fd,4096)
+                             except BlockingIOError:continue
+@@ -160,7 +243,8 @@ def run(rom):
+                             for cmd in lines:
+                                 cmd=cmd.strip()
+                                 if cmd==b"QUIT":stop=True
+-                                # The private diagnostic frontend advertises QUIT only.
++                                elif ready:controls.request(cmd)
++                                else:report("starting","Control unavailable")
+                     if stop:
+                         result=graceful()
+                         if result!=0:raise RuntimeError("Pirry owner test graceful exit failed "+str(result))
+@@ -169,7 +253,9 @@ def run(rom):
+                     return 0
+                 except (ValueError,OSError,RuntimeError) as e:
+                     print(e,file=sys.stderr);report("failed","See private Pirry test log");return 69
+-                finally:graceful()
++                finally:
++                    graceful()
++                    replay_runtime_diagnostics(log)
+     finally:
+         os.close(fd)
+         if lock is not None:os.close(lock)
+diff --git a/tools/duolite/pirry-owner-test/prepare.py b/tools/duolite/pirry-owner-test/prepare.py
+index d7fc484c..aaf03d3d 100644
+--- a/tools/duolite/pirry-owner-test/prepare.py
++++ b/tools/duolite/pirry-owner-test/prepare.py
+@@ -10,6 +10,7 @@ HERE=Path(__file__).resolve().parent
+ REPO=HERE.parents[2]
+ PKG=REPO/"buildroot/package/banana-pirry-native"
+ PREPARED="6e5fd2beffc502415ea9b0f6b47d71b9f4299018239d2933f6fcc44f1952dbb1"
++THR_PREPARED="da6a1639e4fa039601dd34cf203a62bc780e52071b63d50016d8bd85cb626587"
+ def sha(p):return hashlib.file_digest(p.open("rb"),"sha256").hexdigest()
+ def need(ok,why):
+     if not ok:raise ValueError(why)
+@@ -48,7 +49,7 @@ def prepare(src):
+     s=once(s,"  SDL_GetWindowSize(wnd,&width,&height);",
+            '  SDL_GetWindowSize(wnd,&width,&height);\n  if(width!=1920 || height!=1080) { fprintf(stderr,"Pirry private test window geometry rejected\\n"); return 69; }')
+     needle="  inputmng->init(g_keymap_filename);"
+-    s=once(s,needle,'  const char* actual_gl=(const char*)glGetString(GL_VERSION);\n  if(!actual_gl || strncmp(actual_gl,"OpenGL ES 3",11)) { fprintf(stderr,"Pirry private test requires actual GLES3 context\\n"); return 69; }\n'+needle)
++    s=once(s,needle,'  const char* actual_gl=(const char*)glGetString(GL_VERSION);\n  if(!actual_gl || strncmp(actual_gl,"OpenGL ES 3",11)) { fprintf(stderr,"Pirry private test requires actual GLES3 context\\n"); return 69; }\n  fprintf(stderr, "Pirry runtime: renderer=%s version=%s vendor=%s\\n", glGetString(GL_RENDERER)?(const char*)glGetString(GL_RENDERER):"unknown", actual_gl, glGetString(GL_VENDOR)?(const char*)glGetString(GL_VENDOR):"unknown");\n'+needle)
+     s=once(s,'''  if (const char *ready = getenv("BANANA_SATURN_READY")) {
+     std::ofstream out(ready);
+     out << "ready\\n";
+@@ -60,6 +61,21 @@ def prepare(src):
+     s=once(s,'const char *request = getenv("BANANA_QUICK_REQUEST");','const char *request = nullptr; // test: no quick state')
+     s=once(s,"else if(e.type == evSaveState ){","else if(e.type == evSaveState ){ continue; // test: no GPU state writes")
+     s=once(s,"else if(e.type == evLoadState ){","else if(e.type == evLoadState ){ continue; // test: no GPU state restores")
++    # Lite has two clusters; RGDS hardcoded affinity indices and 0xF mask
++    # force emulation/render/audio workers onto little CPUs. Preserve the
++    # exact inherited scheduler/cpuset, do not widen a caller's mask.
++    s=once(s,"  YabThreadSetAffinityRaw(0xFu);","  /* Lite private: preserve inherited affinity. */")
++    thr=src/"yabause/src/thr-linux.cpp"
++    need(thr.is_file() and not thr.is_symlink() and sha(thr)==THR_PREPARED,"not exact prepared Pirry threads source")
++    th=thr.read_text()
++    for signature,arg in (("void YabThreadSetCurrentThreadAffinityMask(int mask)","mask"),('extern "C" void YabThreadSetAffinityRaw(unsigned int mask_val)',"mask_val")):
++        need(th.count(signature)==1,"unexpected private thread pinning")
++        a=th.index(signature+"\n{"); b=th.index("\n}\n",a)+len("\n}")
++        th=th[:a]+signature+"\n{\n    (void)"+arg+"; // Lite private: preserve inherited scheduler/cpuset.\n}"+th[b:]
++    thr.write_text(th)
++    s=once(s,'  auto event = [](Uint32 type) {\n    SDL_Event e{};\n    e.type = type;\n    SDL_PushEvent(&e);\n  };','  auto event = [](Uint32 type) {\n    SDL_Event e{};\n    e.type = type;\n    SDL_PushEvent(&e);\n  };\n  auto private_event = [](const char* env_name,const char* op,Uint32 type) {\n    const unsigned seq=banana_pirry_owner::take_control(env_name,op);\n    if(!seq)return;\n    SDL_Event e{};\n    e.type=type;\n    e.user.code=static_cast<Sint32>(seq);\n    e.user.data1=&banana_pirry_owner::external_event_tag;\n    if(SDL_PushEvent(&e)!=1)banana_pirry_owner::control_ack(seq,op,"failed");\n  };')
++    s=once(s,'      if (marker("BANANA_SATURN_FPS")) event(evToggleFps);','      private_event("BANANA_SATURN_FPS","fps",evToggleFps);')
++    s=once(s,'          g_EnagleFPS = 0;\n        }\n        hideMenuScreen();         \n      }\n\n      else if(e.type == evToggleFrameSkip','          g_EnagleFPS = 0;\n        }\n        hideMenuScreen();         \n        banana_pirry_owner::control_ack(e,"fps",g_EnagleFPS?"on":"off");\n      }\n\n      else if(e.type == evToggleFrameSkip')
+     header=main.with_name("pirry-owner-test-guard.h")
+     need(not header.exists(),"private guard already staged")
+     shutil.copyfile(HERE/header.name,header)
+@@ -67,6 +83,6 @@ def prepare(src):
+     out=src/"banana-pirry-owner-test-source.json"
+     need(not out.exists(),"private receipt already exists")
+     out.write_text(json.dumps({"scope":"private Lite owner test source, no runtime qualification", "base_prepared_main_sha256":PREPARED,
+-                            "main_sha256":sha(main),"guard_sha256":sha(header),"source_selection_sha256":sha(selection)},sort_keys=True,indent=2)+"\n")
++                            "main_sha256":sha(main),"thread_sha256":sha(thr),"base_prepared_thread_sha256":THR_PREPARED,"guard_sha256":sha(header),"source_selection_sha256":sha(selection)},sort_keys=True,indent=2)+"\n")
+     print("PASS private Pirry exact prepared source transformation",sha(main),sha(header))
+ if __name__=="__main__":prepare(sys.argv[1])
+diff --git a/tools/duolite/pirry-owner-test/run-pirry-owner-test b/tools/duolite/pirry-owner-test/run-pirry-owner-test
+index ba504168..c35a00a6 100755
+--- a/tools/duolite/pirry-owner-test/run-pirry-owner-test
++++ b/tools/duolite/pirry-owner-test/run-pirry-owner-test
+@@ -22,7 +22,7 @@ duo_top_lease && [ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+ runtime=/usr/lib/banana/owner-saturn-test
+ [ -x "$runtime/yabasanshiro" ] && [ ! -L "$runtime/yabasanshiro" ] &&
+ [ -f "$runtime/libSDL2-2.0.so.0" ] && [ ! -L "$runtime/libSDL2-2.0.so.0" ] &&
+-[ "$(sha256sum "$runtime/libSDL2-2.0.so.0" | cut -d' ' -f1)" = 1d6249c3e1cea0d456b9df0f234b33da58fd53ebc61972f8a1a2d9a580662209 ] || deny
++[ "$(sha256sum "$runtime/libSDL2-2.0.so.0" | cut -d' ' -f1)" = dcc8dd54f6bdf6301122ed7d2fa2dc56b6d291c7a0585f3ad10db0fdc6109a52 ] || deny
+ # Exactly the independently reviewed open-license external font files.
+ fonts=/usr/share/banana/pirry/fonts
+ for f in Roboto-Regular.ttf Roboto-Bold.ttf entypo.ttf; do
+@@ -35,4 +35,8 @@ printf '%s  %s\n' \
+    sha256sum -c - >&2 || deny
+ unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST
+ # The supervisor independently validates and probes the inherited lease before any storage write.
+-exec /usr/bin/python3 /usr/libexec/banana/pirry-owner-test-supervisor.py "$1"
++supervisor=/usr/libexec/banana/pirry-owner-test-supervisor.py
++[ -f "$supervisor" ] && [ ! -L "$supervisor" ] &&
++[ "$(stat -c '%u:%g:%a' "$supervisor" 2>/dev/null)" = 0:0:644 ] &&
++[ "$(sha256sum "$supervisor" | cut -d' ' -f1)" = 18fc488616ddec05858ced78ff41c0b5349e31edbe4e7480120d429dc3025ad2 ] || deny
++exec /usr/bin/python3 "$supervisor" "$1"
+diff --git a/ui/src/library.cpp b/ui/src/library.cpp
+index d53c5425..d60eafe8 100644
+--- a/ui/src/library.cpp
++++ b/ui/src/library.cpp
+@@ -1436,13 +1436,14 @@ namespace banana
+ 		return sh.def;
+ 	}
+ 
+-	void Library::recordPlay(int game, long seconds, int achA, int achB, bool countApps)
++	bool Library::recordPlay(int game, long seconds, int achA, int achB, bool countApps, bool persist)
+ 	{
+ 		int sys = lib;
+ 		Game* g = sourceOf(lib, game, &sys);
+-		if (!g) return;
++		if (!g) return false;
+ 		const std::string sid = systemOf(game).id;
+-		if (!countApps && playtimeApp(sid, g->rel)) return;	// (#348: nothing written, not even the last play)
++		if (!countApps && playtimeApp(sid, g->rel)) return false;	// (#348: nothing written, not even the last play)
++		if (!persist && seconds < 5 && achB <= 0) return false;
+ 		Stat& st = stats[sid + "/" + g->rel];
+ 		if (seconds >= 5)	// a start that failed straight away isn't a play
+ 		{
+@@ -1451,10 +1452,11 @@ namespace banana
+ 			st.last = time(nullptr);
+ 		}
+ 		if (achB > 0) { st.achA = achA; st.achB = achB; }
+-		saveStats();
++		if (persist) saveStats();
+ 		g->plays = st.plays; g->seconds = st.seconds; g->last = st.last; g->achA = st.achA; g->achB = st.achB;
+ 		changed = true;	// Recently played is arranged again once the shelf shows
+ 		if (shelves[lib].favorites) { Game& f = shelves[lib].games[game]; f.plays = st.plays; f.seconds = st.seconds; f.last = st.last; f.achA = st.achA; f.achB = st.achB; }
++		return true;
+ 	}
+ 
+ 	// ---- Source -----------------------------------------------------------------------------------------------------
+diff --git a/ui/src/library.h b/ui/src/library.h
+index 411e2928..8dc64986 100644
+--- a/ui/src/library.h
++++ b/ui/src/library.h
+@@ -136,7 +136,8 @@ namespace banana
+ 		// after a game ran: one more play, its time, now as its last play; and its RetroAchievements progress when the
+ 		// emulator wrote it (unlocked total in /run/banana/ra-progress, docs/EMULATORS.md), achB 0 when it didn't
+ 		// countApps false: an app's play (playtime.h) not recorded (Settings > System > Apps in play time, #348)
+-		void recordPlay(int game, long seconds, int achA = -1, int achB = 0, bool countApps = true);
++		bool recordPlay(int game, long seconds, int achA = -1, int achB = 0, bool countApps = true, bool persist = true);
++        void flushPlayStats() { saveStats(); }
+ 		std::function<void(const std::string&)> onCue;
+ 		bool twelveHour = false;
+ 		std::string dateFormat = "md";	// Settings > Look & sound > Date (lang::date's formats)
+diff --git a/ui/src/main.cpp b/ui/src/main.cpp
+index 6e20b51a..9932c928 100644
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -9,6 +9,7 @@
+ #include "duo-gbads-owner.h"
+ #include "duo-duck-owner-test.h"
+ #include "duo-owner-gpu-test.h"
++#include "sa-owner-controls.h"
+ #include "qt-parent-diagnostic.h"
+ #include "duo-superdrastic-owner-test.h"
+ #include "kairo98-owner-menu.h"
+@@ -467,10 +468,10 @@ static bool openPage(Settings& st, const std::string& page)
+ // a game's (or an app's) play added to playstats.tsv as it ends (runGame, and the headless "gameend <seconds>"). Settings >
+ // System > Apps in play time off (#348): an app's (the Store, Activity, Banana Player, PortMaster...: playtime.h) is left
+ // out, so the play time and Activity count games only
+-static void recordPlay(Host& lib, const std::string& data, int game, long secs, int achA, int achB)
++static bool recordPlay(Host& lib, const std::string& data, int game, long secs, int achA, int achB, bool persist=true)
+ {
+ 	const bool apps = getConfValue(data + "/settings.conf", "playtime_apps", settingDefault("playtime_apps")) != "off";
+-	lib.recordPlay(game, secs, achA, achB, apps);
++	return lib.recordPlay(game, secs, achA, achB, apps, persist);
+ }
+ 
+ // where the menu comes back to when a game or an app ends (runGame, and the headless "gameend"): a game to its
+@@ -2043,6 +2044,42 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant,
+ 			std::string key; cs>>key;
+ 			settings.rpgMenuKey(key=="up"?Key::UP:key=="down"?Key::DOWN:key=="left"?Key::LEFT:key=="right"?Key::RIGHT:key=="a"?Key::A:Key::B);
+ 		}
++        else if(op=="owner-dashboard-check") {
++            const float k=o.h/480.0f;
++            auto tap=[&](float x,float y) {
++                settings.gameTouch(x*k,y*k,true);
++                return settings.gameTouch(x*k,y*k,false);
++            };
++            for(const std::string sys:{"psp","ps2","saturn","dreamcast","duckstation"}) {
++                settings.gameClose(); settings.gameSystem(sys);
++                settings.gameRom("/data/roms/Fixture.iso");
++                settings.gameProjectKey(sys+"/Fixture.iso");
++                settings.gameOwnerExitOnly(true);
++                settings.gameOpen("SA Dashboard QA",sys,1,true);
++                settings.gameUpdate(1000); settings.gameUpdate(3000);
++                settings.gameRender();
++                if(!save(1,o.headless+sys+"-starting.png"))return 2;
++                if(tap(60,350)!=Settings::G_NONE || tap(182,350)!=Settings::G_NONE ||
++                   tap(304,350)!=Settings::G_NONE || tap(426,350)!=Settings::G_NONE ||
++                   tap(550,350)!=Settings::G_QUIT)return 2;
++                const std::string caps=sys=="saturn"?"BANANA_SA_CAPS_V1:quit,fps":"BANANA_SA_CAPS_V1:quit,save,load,fast";
++                settings.ownerSaLaunchStatus("running","",caps);
++                const bool duck=sys=="duckstation" || sys=="ps2";
++                if(tap(60,350)!=(duck?Settings::G_SAVE:Settings::G_NONE) ||
++                   tap(182,350)!=(duck?Settings::G_LOAD:Settings::G_NONE) ||
++                   tap(304,350)!=Settings::G_NONE ||
++                   tap(426,350)!=(duck?Settings::G_FFWD:sys=="saturn"?Settings::G_FPS:Settings::G_NONE))return 2;
++                tap(400,260);
++                if(settings.saQuickSlot()!=(duck?3:1))return 2;
++                settings.ownerSaLaunchStatus("running",sys=="saturn"?"FPS on":"Fast forward on",caps);
++                settings.gameRender();
++                if(!save(1,o.headless+sys+"-running.png"))return 2;
++                settings.ownerSaLaunchStatus("failed","See game log","");
++                if(tap(60,350)!=Settings::G_NONE || tap(550,350)!=Settings::G_QUIT)return 2;
++                settings.gameClose();
++            }
++            logf("PASS SA dashboard 5 engines; exact reviewed DuckStation, ARMSX2 and Saturn action admission, unsupported actions disabled");
++        }
+         else if (op == "fork-standalone-style-check") {
+             if(!settings.forkCompactMenusCheck([](const std::string& result){logf("%s",result.c_str());})) {
+                 logf("FAIL fork standalone compact menu production route");
+@@ -4150,7 +4187,7 @@ int main(int argc, char** argv)
+ 		auto handleNativeKey = [&](const InputEvent& ev) {
+ 			Settings::GameAction a;
+ 			if (!settingsView.rpgKeyEvent(ev,a)) return false;
+-            if(ownerExitOnly && a!=Settings::G_QUIT)return true;
++            if(ownerExitOnly && !settingsView.ownerSaActionAllowed(a))return true;
+ 			syncRpgPause();
+ 			if (a==Settings::G_QUIT) markMkxpQuit();
+ 			char stateCmd[32];
+@@ -4201,7 +4238,7 @@ int main(int argc, char** argv)
+             }
+ 			if(nativeKyuhachi) settingsView.rpgSetTopMenu(false);
+ 			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && !liteEasyRpg && !ownerExitOnly && paint && disp.rpgMenuAvailable());
+-			if (!ownerExitOnly && (nativePort || nativeEasy)) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
++			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
+ 			settingsView.gbaAttach(gbaHost.get());
+ 		}
+ 		gameNoticeScreen = panelScreen;	// (the notifications on the panel meanwhile)
+@@ -4391,10 +4428,16 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+ 				}
+ 				if ((gameSysId=="mkxp" || nativeEasy) && t>=nextStatus) {
+ 					nextStatus=t+250;
+-					std::ifstream f(launchStatusPath);
+-					std::string phase,runtime;
+-					if (std::getline(f,phase) && std::getline(f,runtime) &&
+-						phase.size()<32 && runtime.size()<32 && settingsView.rpgLaunchStatus(phase,runtime)) want=true;
++                    if(ownerExitOnly) {
++                        owner_sa::Status status;
++                        if(owner_sa::readStatus(launchStatusPath,status) &&
++                            settingsView.ownerSaLaunchStatus(status.phase,status.detail,status.caps))want=true;
++                    } else {
++                        std::ifstream f(launchStatusPath);
++                        std::string phase,runtime;
++                        if (std::getline(f,phase) && std::getline(f,runtime) &&
++                            phase.size()<32 && runtime.size()<32 && settingsView.rpgLaunchStatus(phase,runtime)) want=true;
++                    }
+ 				}
+ 				if ((nativeControl || nativeKyuhachi) && overlayShown && t>=nextOverlayRefresh) {
+ 					want=true; nextOverlayRefresh=t+2000;
+@@ -4547,7 +4590,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+ 					// (the tap's command goes to the emulator as a finger's would: a slot loaded from the States view...)
+ 					Settings::GameAction a = settingsView.gameTouch(tx * k, ty * k, false);
+                     if(kairoNoStates && (a==Settings::G_SAVE || a==Settings::G_LOAD || a==Settings::G_LOADSLOT)) a=Settings::G_NONE;
+-                    if(ownerExitOnly && a!=Settings::G_QUIT)a=Settings::G_NONE;
++                    if(ownerExitOnly && !settingsView.ownerSaActionAllowed(a))a=Settings::G_NONE;
+ 					syncRpgPause();
+ 					if (a == Settings::G_QUIT) markMkxpQuit();
+ 					char slotCmd[32];
+@@ -4775,7 +4818,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+ 						}
+ 						want = true;
+                         if(kairoNoStates && (a==Settings::G_SAVE || a==Settings::G_LOAD || a==Settings::G_LOADSLOT)) a=Settings::G_NONE;
+-                    if(ownerExitOnly && a!=Settings::G_QUIT)a=Settings::G_NONE;
++                    if(ownerExitOnly && !settingsView.ownerSaActionAllowed(a))a=Settings::G_NONE;
+ 						char slotCmd[32];
+ 						snprintf(slotCmd, sizeof slotCmd, "LOAD_STATE_SLOT %d\n", settingsView.gameSlot());
+ 						if(nativeEasy && (a==Settings::G_SAVE || a==Settings::G_LOAD))
+@@ -5933,10 +5976,12 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+         const double statsLockBegin=duoDisplayTrace ? nowMs() : 0;
+ 		std::lock_guard<std::mutex> l(worker.uiLock);
+         const double statsBegin=duoDisplayTrace ? nowMs() : 0;
++        const bool deferStats=duoUiPacing && disp.isOpen();
++        bool statsChanged=false;
+ 		if (!pspTool) {
+ 			int achA = -1, achB = 0;
+ 			std::ifstream(PROGRESS) >> achA >> achB;
+-			recordPlay(lib, o.data, game, secs, achA, achB);	// (a start that failed straight away isn't a play)
++			statsChanged=recordPlay(lib, o.data, game, secs, achA, achB, !deferStats);	// (a start that failed straight away isn't a play)
+ 		}
+         const double statsDone=duoDisplayTrace ? nowMs() : 0;
+ 		ui->dataChanged();
+@@ -5980,11 +6025,15 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+ 				dispRetryAt=nowMs()+100;
+ 			}
+ 		} else if (!duoUiPacing && disp.isOpen()) irisFromGame(disp, be, *ui);
++        // The first fresh frame must not wait for an unrelated SD-card stats fsync.
++        const double statsFlushBegin=duoDisplayTrace ? nowMs() : 0;
++        if (deferStats && statsChanged) lib.flushPlayStats();
++        const double statsFlushDone=duoDisplayTrace ? nowMs() : 0;
+         if (duoDisplayTrace)
+-            logf("duo-latency event=return-phases reap_to_cleanup_ms=%.2f nas_ms=%.2f nds_ms=%.2f owner_cleanup_ms=%.2f log_read_ms=%.2f log_print_ms=%.2f display_open_ms=%.2f stats_lock_ms=%.2f stats_sync_ms=%.2f return_present_path_completed=%d",
++            logf("duo-latency event=return-phases reap_to_cleanup_ms=%.2f nas_ms=%.2f nds_ms=%.2f owner_cleanup_ms=%.2f log_read_ms=%.2f log_print_ms=%.2f display_open_ms=%.2f stats_lock_ms=%.2f stats_mutation_ms=%.2f stats_sync_ms=%.2f return_present_path_completed=%d",
+                  duoActualReapAt>=0 ? cleanupStart-duoActualReapAt : -1.,nasDone-cleanupStart,ended-nasDone,
+                  ownersDone-ended,logReadDone-logBegin,logPrintDone-logReadDone,opened-openBegin,
+-                 statsBegin-statsLockBegin,statsDone-statsBegin,int(!duoFreshPending && disp.isOpen()));
++                 statsBegin-statsLockBegin,statsDone-statsBegin,deferStats?statsFlushDone-statsFlushBegin:statsDone-statsBegin,int(!duoFreshPending && disp.isOpen()));
+ 		if (!forceStorm && stormIrqs >= 0 && disp.isOpen())
+ 		{
+ 			long long c = Display::vopIrqCount();
+diff --git a/ui/src/sa-owner-controls.h b/ui/src/sa-owner-controls.h
+new file mode 100644
+index 00000000..c9e1bc42
+--- /dev/null
++++ b/ui/src/sa-owner-controls.h
+@@ -0,0 +1,87 @@
++#pragma once
++// SPDX-License-Identifier: MIT
++// Private native SA controls. A status claim is necessary but never sufficient:
++// only the matching reviewed driver may extend this static capability mask.
++#include <string>
++#include <string_view>
++#include <array>
++#include <sys/stat.h>
++#include <fcntl.h>
++#include <unistd.h>
++namespace banana::owner_sa {
++enum Cap : unsigned { Exit=1u, Save=2u, Load=4u, Menu=8u, Fast=16u, Fps=32u };
++inline unsigned reviewed(std::string_view system) {
++    // Only the exact reviewed owner adapters may expose extra actions. Enable additional
++    // capabilities with their exact native completion/ACK implementation.
++    if(system=="duckstation" || system=="ps2") return Exit|Save|Load|Fast;
++    if(system=="saturn") return Exit|Fps;
++    if(system=="psp" || system=="dreamcast") return Exit;
++    return 0;
++}
++inline const char* engine(std::string_view sys) {
++    if(sys=="psp") return "PPSSPP";
++    if(sys=="ps2") return "ARMSX2";
++    if(sys=="saturn") return "Yaba Sanshiro";
++    if(sys=="dreamcast") return "Flycast";
++    if(sys=="duckstation") return "DuckStation";
++    return "Standalone";
++}
++inline unsigned parse(std::string_view line) {
++    constexpr std::string_view prefix="BANANA_SA_CAPS_V1:quit";
++    if(line.substr(0,prefix.size())!=prefix) return Exit;
++    line.remove_prefix(prefix.size());
++    unsigned mask=Exit;
++    for(const auto& part:std::array<std::pair<std::string_view,unsigned>,5>{
++            {{",save",Save},{",load",Load},{",menu",Menu},{",fast",Fast},{",fps",Fps}}}) {
++        if(line.substr(0,part.first.size())==part.first) {mask|=part.second;line.remove_prefix(part.first.size());}
++    }
++    // Fast and FPS share one descriptor, never assume ambiguous controls.
++    return line.empty() && (mask&(Fast|Fps))!=(Fast|Fps)?mask:Exit;
++}
++inline unsigned admitted(std::string_view sys,std::string_view phase,std::string_view line) {
++    unsigned allowed=reviewed(sys);
++    return phase=="running" ? allowed&parse(line) : allowed&Exit;
++}
++inline unsigned tileCap(int i,unsigned mask) {
++    switch(i) {case 0:return Save;case 1:return Load;case 2:return Menu;case 3:return mask&Fast?Fast:Fps;case 4:return Exit;default:return 0;}
++}
++inline int hitTile(float x,float y,unsigned mask) {
++    if(y<300 || y>=420)return -1;
++    for(int i=0;i<5;i++)if(x>=18+i*122 && x<18+i*122+114 && (mask&tileCap(i,mask)))return i;
++    return -1;
++}
++inline int hitSlot(float x,float y,unsigned mask) {
++    if(!(mask&(Save|Load)) || y<237 || y>=289)return -1;
++    for(int i=0;i<5;i++)if(x>=194+i*86 && x<194+i*86+80)return i+1;
++    return -1;
++}
++struct Status {std::string phase,detail,caps;};
++inline bool readStatus(const std::string& path,Status& out,uid_t owner=0) {
++    // Existing status producer uses mkstemp + atomic rename per parent PID.
++    // Reject symlinks, device/FIFO, unexpected owner/write modes, oversized
++    // content or extra lines before treating a status as a control contract.
++    int fd=::open(path.c_str(),O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
++    if(fd<0)return false;
++    struct stat st{};
++    char data[257];
++    const bool regular=::fstat(fd,&st)==0 && S_ISREG(st.st_mode) && st.st_uid==owner &&
++        st.st_nlink==1 && !(st.st_mode&0022) && st.st_size>0 && st.st_size<=256;
++    ssize_t n=regular?::read(fd,data,sizeof(data)):-1;
++    ::close(fd);
++    if(n<=0 || n!=st.st_size || n>256)return false;
++    std::string_view text(data,size_t(n));
++    auto line=[&](std::string& dest,size_t max) {
++        const auto end=text.find('\n');
++        if(end==std::string_view::npos || end>=max)return false;
++        const auto row=text.substr(0,end);
++        for(char ch:row)if(ch=='\0'||ch=='\r'||(static_cast<unsigned char>(ch)<0x20))return false;
++        dest.assign(row);text.remove_prefix(end+1);return true;
++    };
++    Status tmp;
++    if(!line(tmp.phase,32) || !line(tmp.detail,64))return false;
++    if(!text.empty() && !line(tmp.caps,96))return false;
++    if(!text.empty())return false;
++    if(tmp.phase!="starting" && tmp.phase!="running" && tmp.phase!="failed" && tmp.phase!="user-exit")return false;
++    out=std::move(tmp);return true;
++}
++}
+diff --git a/ui/src/settings.cpp b/ui/src/settings.cpp
+index 7a350b33..47b7c9a9 100644
+--- a/ui/src/settings.cpp
++++ b/ui/src/settings.cpp
+@@ -1333,9 +1333,7 @@ namespace banana
+ 		else
+ 			add(S, "gear", "Updates", "Updates from Settings are disabled in this Duo Lite test build. Use a separate SD card and the matching Duo Lite image for a new version.",
+ 			    "", "sys_updates", { "Unavailable in this build" }, { "" }, Item::INFO);
+-        if(liteEmulatorQualification()&&qt_parent::available())
+-            add(S,"gear","Qt6 widgets","Private fixed display diagnostic. D-pad/A or upper touch changes the center color. B or Start returns; lower panel stays with BananaOS.",
+-                "","private_qt_widget",{},{},Item::ACTION);
++        // Qt renderer diagnostics are not a user-facing Settings feature.
+ 		add(D, "picture", "Scrape artworks", "Covers, logos and title screens: fetch them, for the systems you pick.", "", "sys_boxart", {}, {}, Item::PAGE);
+ 		// the account the first-time setup asks for, here too (#56: skipped there, logging in meant the whole setup again):
+ 		// A types its name, then its password, and the site says at once whether they work (startRaCheck)
+diff --git a/ui/src/settings.h b/ui/src/settings.h
+index 68e55f68..a0f4f614 100644
+--- a/ui/src/settings.h
++++ b/ui/src/settings.h
+@@ -193,7 +193,9 @@ namespace banana
+ 		bool psp20Settings() const;
+         bool psp20ForGame(const std::string& rom);
+ 		void portHotkeyOnly(bool on) { gPortBlind=on; }
+-        void gameOwnerExitOnly(bool on) { gOwnerExitOnly=on; }
++        void gameOwnerExitOnly(bool on) { gOwnerExitOnly=on; gOwnerSaCaps=1; }
++        bool ownerSaActionAllowed(GameAction action) const;
++        bool ownerSaLaunchStatus(const std::string& phase,const std::string& runtime,const std::string& caps);
+ 		// Only the dual PSP route can lose both Banana scanout surfaces.
+ 		void pspUseNativeMenuFallback() {
+ 			closeRunningGameSettings();
+@@ -1187,6 +1189,7 @@ namespace banana
+ 		std::string gRpgPhase, gRpgRuntime;
+ 		bool gPortBlind=false;
+         bool gOwnerExitOnly=false;
++        unsigned gOwnerSaCaps=1;
+ 		double gPortStart=-1;
+ 		int gPortSeconds=0, gPortBattery=-1, gPortBatteryTick=-1;
+ 		rnds::TexPtr gPortCover;
+diff --git a/ui/src/settings_gamepanel.cpp b/ui/src/settings_gamepanel.cpp
+index 84df4871..f65ba16e 100644
+--- a/ui/src/settings_gamepanel.cpp
++++ b/ui/src/settings_gamepanel.cpp
+@@ -3,6 +3,7 @@
+ // states, the on-screen keyboard; with a companion, its pages instead (the GBA Pokémon companion: gba/panel.h; any
+ // other GBA game with a definition: the game companion, gamecomp.h). Moved out of settings.cpp as it was.
+ #include "settings.h"
++#include "sa-owner-controls.h"
+ #include "swanstation_menu.h"
+ #include "rpg_projects.h"
+ #include "settings_draw.h"
+@@ -428,6 +429,9 @@ namespace banana
+             raw.reset(); gRpgMenu=gRpgPaused=gRpgTopMenu=false;
+             gRpgConfirm=0; gRpgFHeld=false; gRpgHeld.clear();
+             gRpgPhase="starting";gRpgRuntime.clear();gPortBlind=false;
++            gPortStart=-1;gPortSeconds=0;gPortBattery=-1;gPortBatteryTick=-1;gPortCover.reset();
++            gSaSlot=1;gSaYab=gSaFast=false;gSaHeld.clear();
++            gOwnerSaCaps=owner_sa::reviewed(gSysId)&owner_sa::Exit;
+             return;
+         }
+ 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) {
+@@ -680,7 +684,7 @@ namespace banana
+ 
+ 	void Settings::gameClose()
+ 	{
+-        gameNativeMenu(false); gNoStates=false; gOwnerExitOnly=false;
++        gameNativeMenu(false); gNoStates=false; gOwnerExitOnly=false;gOwnerSaCaps=owner_sa::Exit;
+ 		clearPc98Touch();
+ 		gSwanNative=gSwanMenu=gSwanOptions=false;
+ 		kyuhachiAction=kyuhachiAfterSave=G_NONE; kyuhachiConfirm=0;
+@@ -863,8 +867,7 @@ namespace banana
+ 	bool Settings::gameUpdate(double t)
+ 	{
+ 		now = t;
+-        if(gOwnerExitOnly)return false;
+-		if(pc98::tracksContacts(gSysId) && vmouse) {
++        if(!gOwnerExitOnly && pc98::tracksContacts(gSysId) && vmouse) {
+             if(gQuitConfirm || !gCombinedOpen || runningGameSettingsOpen()) clearPc98Touch();
+             else gPc98Pointer.sync(now,[&](int b,bool down){vmouse->button(b,down);});
+         }
+@@ -872,10 +875,10 @@ namespace banana
+ 			if (vmouse && gMouseButton != 0) vmouse->button(0, false);
+ 			gMouseTapUntil = 0;
+ 		}
+-		if(gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) {
++		if(gOwnerExitOnly || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) {
+ 			if(gPortStart<0) gPortStart=t;
+ 			int seconds=int((t-gPortStart)/1000);
+-			const bool vmuChanged=easyVmuUpdate(t);
++			const bool vmuChanged=!gOwnerExitOnly && easyVmuUpdate(t);
+ 			if(seconds==gPortSeconds && gPortBatteryTick>=0) return vmuChanged;
+ 			if(gPortBatteryTick<0 || seconds-gPortBatteryTick>=10) {
+ 				gPortBatteryTick=seconds;
+@@ -947,10 +950,16 @@ namespace banana
+ 	{
+ 		float lx = x / s, ly = y / s;
+         if(gOwnerExitOnly) {
+-            const bool hit=lx>=120 && lx<520 && ly>=340 && ly<424;
+-            if(down){gDown=hit?1:-1;return G_NONE;}
+-            const bool quit=hit&&gDown==1;gDown=-1;
+-            return quit?G_QUIT:G_NONE;
++            const int tile=owner_sa::hitTile(lx,ly,gOwnerSaCaps);
++            const int slot=owner_sa::hitSlot(lx,ly,gOwnerSaCaps);
++            const int hit=tile>=0?tile:slot>0?10+slot:-1;
++            if(down){gDown=hit;return G_NONE;}
++            const bool same=hit>=0 && hit==gDown;gDown=-1;
++            if(!same)return G_NONE;
++            if(slot>0){gSaSlot=slot;return G_NONE;}
++            const GameAction a=tile==0?G_SAVE:tile==1?G_LOAD:tile==2?G_MENU:
++                tile==3?(gOwnerSaCaps&owner_sa::Fast?G_FFWD:G_FPS):tile==4?G_QUIT:G_NONE;
++            return ownerSaActionAllowed(a)?a:G_NONE;
+         }
+         if (gRpgMenu && saKeepDashboard()) {
+             // The dashboard stays visible, but only its Menu tile can dismiss the top menu.
+@@ -2035,16 +2044,48 @@ namespace banana
+ 		gamePanelEnd();
+ 	}
+ 
++    bool Settings::ownerSaActionAllowed(GameAction action) const
++    {
++        if(!gOwnerExitOnly)return true;
++        unsigned bit=action==G_QUIT?owner_sa::Exit:action==G_SAVE?owner_sa::Save:
++            action==G_LOAD?owner_sa::Load:action==G_MENU?owner_sa::Menu:
++            action==G_FFWD?owner_sa::Fast:action==G_FPS?owner_sa::Fps:0u;
++        return bit && (gOwnerSaCaps&bit);
++    }
++    bool Settings::ownerSaLaunchStatus(const std::string& phase,const std::string& runtime,const std::string& caps)
++    {
++        const unsigned mask=owner_sa::admitted(gSysId,phase,caps);
++        const bool changed=mask!=gOwnerSaCaps;
++        gOwnerSaCaps=mask;
++        if(!(mask&(owner_sa::Fast|owner_sa::Fps)))gSaFast=false;
++        else if((mask&owner_sa::Fast) && (runtime=="Fast forward on" || runtime=="Fast forward off"))gSaFast=runtime=="Fast forward on";
++        else if((mask&owner_sa::Fps) && (runtime=="FPS on" || runtime=="FPS off"))gSaFast=runtime=="FPS on";
++        return rpgLaunchStatus(phase,runtime)||changed;
++    }
++
+ 	// Independent SA panel. No RetroAchievements or Libretro state slots.
+ 	bool Settings::rpgKeyEvent(const InputEvent& ev, GameAction& action)
+ 	{
+         if(gOwnerExitOnly) {
+             action=G_NONE;
+-            if(ev.type==InputEvent::RELEASE){gRpgHeld.erase(ev.key);if(ev.key==Key::MENU)gRpgFHeld=false;return false;}
+-            if(ev.type!=InputEvent::PRESS || !gRpgHeld.insert(ev.key).second)return false;
++            const int held=ev.code?ev.code:-(int(ev.key)+1);
++            if(ev.type==InputEvent::RELEASE){gSaHeld.erase(held);if(ev.key==Key::MENU)gRpgFHeld=false;return false;}
++            if(ev.type!=InputEvent::PRESS || !gSaHeld.insert(held).second)return false;
+             if(ev.key==Key::MENU){gRpgFHeld=true;return true;}
+-            if(gRpgFHeld && ev.key==Key::START){action=G_QUIT;gRpgFHeld=false;return true;}
+-            return false;
++            if(!gRpgFHeld)return false;
++            if(ev.key==Key::START){action=G_QUIT;gRpgFHeld=false;}
++            else if(ev.key==Key::X)action=G_MENU;
++            else if(ev.code==BTN_TL2)action=G_FPS;
++            else if(ev.code==BTN_TR2)action=G_FFWD;
++            else if(ev.code==BTN_TL || ev.code==KEY_PAGEUP || (!ev.code && ev.key==Key::L))action=G_LOAD;
++            else if(ev.code==BTN_TR || ev.code==KEY_PAGEDOWN || (!ev.code && ev.key==Key::R))action=G_SAVE;
++            else if(ev.key==Key::LEFT || ev.key==Key::RIGHT) {
++                if(gOwnerSaCaps&(owner_sa::Save|owner_sa::Load))
++                    gSaSlot=(gSaSlot-1+5+(ev.key==Key::LEFT?-1:1))%5+1;
++                return true;
++            } else return false;
++            if(!ownerSaActionAllowed(action))action=G_NONE;
++            return true;
+         }
+ 		const bool easy = saQuickPanel();
+ 		const bool isRpg = rpg::isSystem(gSysId);
+@@ -2203,8 +2244,8 @@ namespace banana
+ 		box("screen",false,0,0,640,480);
+ 		text(fit(gTitle,true,25,600),true,25,20,12,p.ink);
+ 		const bool port=gSysId=="ports";
+-		const bool easy=gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation" || gSysId=="saturn";
+-		text(port?"PortMaster":gSysId=="psp"?"EasyPSP / PPSSPP":gSysId=="dreamcast"?"EasyCast / Flycast":gSysId=="saturn"?(gSaYab?"Yabadabadoo":"Sega Saturn"):gSysId=="duckstation"?"DuckStation SA":gSysId=="mkxp"?"mkxp-z SA":"EasyRPG Player SA",false,18,20,48,p.muted);
++		const bool easy=gOwnerExitOnly || gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation" || gSysId=="saturn";
++		text(gOwnerExitOnly?owner_sa::engine(gSysId):port?"PortMaster":gSysId=="psp"?"EasyPSP / PPSSPP":gSysId=="dreamcast"?"EasyCast / Flycast":gSysId=="saturn"?(gSaYab?"Yabadabadoo":"Sega Saturn"):gSysId=="duckstation"?"DuckStation SA":gSysId=="mkxp"?"mkxp-z SA":"EasyRPG Player SA",false,18,20,48,p.muted);
+ 		auto button = [&](float x,float y,float w,float h,const std::string& label) {
+ 			box("slot",false,x,y,w,h);
+ 			auto l=fit(lang::tr(label),true,19,w-12);
+@@ -2223,7 +2264,7 @@ namespace banana
+ 		}
+ 		box("hero",false,18,88,604,easy?140:198);
+ 		if(port || easy) {
+-			const bool vmu=!gEasyVmu.empty();
++			const bool vmu=!gOwnerExitOnly && !gEasyVmu.empty();
+ 			const int x=vmu?38:(gPortCover?276:38);
+             const int stateWidth=vmu?190:590-x;
+ 			if(vmu) easyVmuDraw();
+@@ -2233,7 +2274,7 @@ namespace banana
+ 				float w=gPortCover->w*k,h=gPortCover->h*k;
+ 				be->draw(gPortCover,X(38+(218-w)/2),X(103+(hmax-h)/2),X(w),X(h),Color(1,1,1,1));
+ 			}
+-			const char* state=gRpgPaused?"Paused":easy && gRpgPhase=="copying"?"Copying runtime":easy && gRpgPhase=="downloading"?"Downloading runtime":easy && gRpgPhase=="verifying"?"Verifying checksum":easy && gRpgPhase=="installing"?"Installing runtime":easy && gRpgPhase=="starting"?"Starting game...":easy && gRpgPhase=="failed"?"Game could not start":"Game running";
++			const char* state=gOwnerExitOnly?(gRpgPhase=="failed"?"Game could not start":gRpgPhase=="running"?"Game running":"Starting game..."):gRpgPaused?"Paused":easy && gRpgPhase=="copying"?"Copying runtime":easy && gRpgPhase=="downloading"?"Downloading runtime":easy && gRpgPhase=="verifying"?"Verifying checksum":easy && gRpgPhase=="installing"?"Installing runtime":easy && gRpgPhase=="starting"?"Starting game...":easy && gRpgPhase=="failed"?"Game could not start":"Game running";
+ 			text(fit(lang::tr(state),true,25,stateWidth),true,25,x,110,p.ink);
+ 			if(easy && !gRpgRuntime.empty()) text(fit(lang::tr(gRpgRuntime),false,17,stateWidth),false,17,x,140,p.accent);
+ 			char elapsed[32];
+@@ -2245,12 +2286,13 @@ namespace banana
+ 			text(gPortBattery>=0?std::to_string(gPortBattery)+"%":"--",true,28,bx,190,p.ink);
+ 			if(easy) {
+ 				text("State slot",true,22,24,239,p.ink);
+-				text("F + < / >",false,15,24,269,p.muted);
++				text(gOwnerExitOnly && !(gOwnerSaCaps&(owner_sa::Save|owner_sa::Load))?(lang::current().code=="ko"?"준비 중":"Unavailable"):"F + < / >",false,15,24,269,p.muted);
+ 				for(int i=0;i<5;i++) {
+ 					float sx=194+i*86;
+-					bool on=gSaSlot==i+1;
++					bool enabled=!gOwnerExitOnly || (gOwnerSaCaps&(owner_sa::Save|owner_sa::Load));
++					bool on=enabled && gSaSlot==i+1;
+ 					box(on?"pick":"slot",on,sx,237,80,52);
+-					Color fg=on?p.onPick:p.ink;
++					Color fg=on?p.onPick:enabled?p.ink:p.muted;
+ 					auto num=std::to_string(i+1);
+ 					float nw=text(num,true,29,0,0,fg,false,0,true);
+ 					text(num,true,29,sx+40-nw/2,248,fg);
+@@ -2276,24 +2318,26 @@ namespace banana
+ 		if(easy) {
+ 			for(int i=0;i<5;i++) {
+ 				const float x=18+i*122,w=114,y=300;
+-				const bool on=gFlash==i || (i==3 && gSaFast);
++				const bool enabled=!gOwnerExitOnly || (gOwnerSaCaps&owner_sa::tileCap(i,gOwnerSaCaps));
++				const bool on=enabled && (gFlash==i || (i==3 && gSaFast));
+ 				box(on?"pick":"slot",on,x,y,w,120);
+-				Color fg=on?p.onPick:(i==4?Color::hex(0xff8a96):p.ink);
++				Color fg=on?p.onPick:!enabled?p.muted:(i==4?Color::hex(0xff8a96):p.ink);
+ 				int k=std::max(1,int(std::lround(3*s)));
+ 				float ix=std::round(X(x+w/2)-6*k),iy=std::round(X(y+16));
+ 				static const char* const fpsIcon[12]={"............",".........##.",".........##.",".........##.",".....##..##.",".....##..##.",".....##..##.",".##..##..##.",".##..##..##.",".##..##..##.","############","............"};
+ 				const bool saturn=gSysId=="saturn";
+-				const auto icon=saturn&&!gSaYab&&i==3?fpsIcon:GTILES[i].icon;
++				const bool fps=i==3 && (gOwnerExitOnly?bool(gOwnerSaCaps&owner_sa::Fps):saturn&&!gSaYab);
++				const auto icon=fps?fpsIcon:GTILES[i].icon;
+ 				for(int r=0;r<12;r++) for(int c=0;c<12;c++) if(icon[r][c]=='#') be->fill(ix+c*k,iy+r*k,float(k),float(k),fg);
+-				auto label=fit(saturn&&!gSaYab&&i==3?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
++				auto label=fit(fps?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
+ 				float tw=text(label,true,19,0,0,fg,false,0,true);
+ 				text(label,true,19,x+(w-tw)/2,y+60,fg);
+-				const char* keys=i==0?"F + R1":i==1?"F + L1":
+-				           i==3 && saturn && !gSaYab?"F + L2":GTILES[i].keys;
++				const char* keys=!enabled?(lang::current().code=="ko"?"준비 중":"Unavailable"):i==0?"F + R1":i==1?"F + L1":
++				           fps?"F + L2":GTILES[i].keys;
+ 				float sw=text(keys,false,14,0,0,fg,false,0,true);
+ 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
+ 			}
+-			wrapped("Touch a tile or use F shortcuts.",16,22,438,596,2,p.muted);
++			wrapped(gOwnerExitOnly?(lang::current().code=="ko"?"비활성 메뉴는 에뮬레이터 연동 중입니다.":"Unavailable actions need native engine support."):"Touch a tile or use F shortcuts.",16,22,438,596,2,p.muted);
+ 			gamePanelEnd();
+             if(keepDashboard) saMenuFrame(1-gScreen);
+ 			return;
+@@ -2323,21 +2367,7 @@ namespace banana
+ 
+ 	void Settings::gameFrame()
+ 	{
+-        if(gOwnerExitOnly) {
+-            const auto p=pal(light);
+-            gamePanelBegin(gScreen);box("screen",false,0,0,640,480);
+-            text(fit(gTitle,true,25,600),true,25,20,16,p.ink);
+-            const char* engine=gSysId=="psp"?"PPSSPP":gSysId=="ps2"?"ARMSX2":
+-                gSysId=="saturn"?"Yaba Sanshiro":gSysId=="dreamcast"?"Flycast":"DuckStation";
+-            text(engine,true,22,20,68,p.muted);
+-            text(fit(gSystem,false,20,600),false,20,20,110,p.ink);
+-            text("Controller gameplay",false,18,20,172,p.ink);
+-            text("F + START",false,20,20,215,p.ink);
+-            if(gRpgPhase=="failed")text("Launch failed - see game log",true,20,20,260,p.ink);
+-            box("slot",false,120,340,400,84);
+-            text(lang::tr("Quit"),true,26,292,367,p.ink);
+-            gamePanelEnd();return;
+-        }
++        if(gOwnerExitOnly){rpgPanelFrame();return;}
+ 		if(swanMenuActive() && !(kyuhachiMenu && gRpgTopMenu)) { swanMenuFrame(gScreen); return; }
+ 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) { rpgPanelFrame(); return; }
+ 		SPal p = pal(light);
+diff --git a/ui/tests/arcade-tile-test.cpp b/ui/tests/arcade-tile-test.cpp
+index 3e0216b6..15ae27eb 100644
+--- a/ui/tests/arcade-tile-test.cpp
++++ b/ui/tests/arcade-tile-test.cpp
+@@ -99,7 +99,15 @@ int main(int argc, char** argv)
+ 		const int neo = place(lib, "neogeo");
+ 		lib.openLibrary(neo);
+ 		check(lib.systemOf(0).id == "neogeo" && lib.gameKey(0) == "neogeo/mslug.zip", "a Neo Geo game inside the group isn't Neo Geo's: " + lib.gameKey(0));
+-		lib.recordPlay(0, 120);
++		check(!lib.recordPlay(0,3,-1,0,true,false),"short failed launch changed deferred stats");
++        const auto statPath=data+"/playstats.tsv";
++        const bool hadStats=fs::exists(statPath);
++        const auto priorWrite=hadStats?fs::last_write_time(statPath):fs::file_time_type{};
++        check(lib.recordPlay(0,120,-1,0,true,false),"deferred record refused a real play");
++        check(lib.gameAt(0).seconds==120 && lib.gameAt(0).plays==1,"deferred record did not update live UI data");
++        check(fs::exists(statPath)==hadStats && (!hadStats || fs::last_write_time(statPath)==priorWrite),"deferred record wrote before first render");
++        lib.flushPlayStats();
++        check(fs::exists(statPath),"deferred record was not persisted on flush");
+ 		lib.toggleGameFav(0);
+ 		// B: the home row on the tile; A again comes back to Neo Geo, where the group was left
+ 		at = lib.leaveGroup(neo);

@@ -1,0 +1,215 @@
+From: BananaOS owner test qualification
+Subject: [PATCH] Explicit offline isolated private GBADS test session
+
+--- a/src/main.c
++++ b/src/main.c
+@@ -76,6 +76,46 @@
+ }
+ #endif
+ 
++
++#if defined(GBADS_BANANA_DUOLITE_OWNER_TEST)
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <errno.h>
++#define TESTROOT "/data/banana/owner-sa-test/gbads"
++static bool test_marker(const char *path,const char *value) {
++    char bytes[128];struct stat st;struct statvfs fs;
++    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
++    if(fd<0)return false;
++    size_t n=strlen(value);
++    bool good=n<sizeof bytes&&!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==0&&
++       !(st.st_mode&022)&&!fstatvfs(fd,&fs)&&(fs.f_flag&ST_RDONLY)&&
++       st.st_size==(off_t)n&&read(fd,bytes,sizeof bytes)==(ssize_t)n&&!memcmp(bytes,value,n);
++    close(fd);return good;
++}
++static bool test_gate(int argc,char **argv) {
++    struct stat st;
++    const char *session=getenv("BANANA_GBADS_OWNER_TEST");
++    const char *lease=getenv("BANANA_DRM_LEASE_FD");
++    const char *lower=getenv("BANANA_GBADS_LOWER_FD");
++    return argc==2&&argv[1][0]=='/'&&session&&!strcmp(session,"1")&&lease&&lower&&
++        lstat("/etc/banana/duolite-gbads-owner-qualified",&st)<0&&errno==ENOENT&&
++        lstat("/etc/banana/update-enabled",&st)<0&&errno==ENOENT&&
++        test_marker("/etc/banana/board","duolite\n")&&
++        test_marker("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n")&&
++        test_marker("/etc/banana/duolite-gbads-owner-test","duolite-gbads-owner-test-v1\n");
++}
++static void test_paths(Config *c) {
++    strcpy(c->dataDir,TESTROOT);strcpy(c->assetDir,TESTROOT);
++    strcpy(c->stateDir,TESTROOT "/states");strcpy(c->saveDir,TESTROOT "/saves");
++    strcpy(c->saveExt,"srm");strcpy(c->stateFolder,"gbads");c->saveFrom[0]=0;
++    strcpy(c->patchDir,TESTROOT "/patches");strcpy(c->screenshotDir,TESTROOT "/screenshots");
++    strcpy(c->raMode,"off");c->raUser[0]=c->raPassword[0]=0;
++    c->perfMax=false;c->gbaBios=false;c->autoLoad=false;
++    c->inputScript[0]=c->loadState[0]=c->bench[0]=0;
++}
++#endif
++
+ int main(int argc, char** argv) {
+ #ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
+ 	/* Not a runtime target. The stock backend opens both panels and its
+@@ -85,8 +125,19 @@
+ 		printf("GBA DS %s\n", GBADS_VERSION);
+ 		return 0;
+ 	}
+-	fputs("GBA DS: Duo Lite compile qualification only\n", stderr);
+-	return 2;
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    if(!test_gate(argc,argv)) {
++        fputs("GBA DS: private owner-test session refused\n",stderr);return 2;
++    }
++    const char *base=strrchr(argv[1],'/'),*dot=strrchr(argv[1],'.');
++    char testSave[1024];
++    if(!base||!dot||dot<=base+1)return 2;
++    int nsave=snprintf(testSave,sizeof testSave,TESTROOT "/saves/%.*s.srm",(int)(dot-base-1),base+1);
++    if(nsave<0||nsave>=(int)sizeof testSave||!emu_lite_save_admit(argv[1],testSave))return 2;
++#else
++    fputs("GBA DS: Duo Lite compile qualification only\n", stderr);
++    return 2;
++#endif
+ #endif
+ 
+ 	trace_init(); /* the clock for every "[+ms]" line (trace.h) */
+@@ -173,13 +224,20 @@
+ 		config_usage(argv[0]);
+ 		return 1;
+ 	}
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    test_paths(&cfg);
++#endif
+ 	/* GBA DS's data folder (states/, cheats/, overlays/, logos/...): the
+ 	 * app's folder, or data_dir, moved there when that changes (paths.c) */
+ 	char dataDir[480];
+ 	snprintf(dataDir, sizeof(dataDir), "%s", exeDir);
+ #if !defined(__ANDROID__) && !defined(__wasi__)
+ 	snprintf(path, sizeof(path), "%s/data-folder.cfg", exeDir);
+-	data_dir_setup(exeDir, configOverride ? NULL : path, cfg.dataDir, false, dataDir, sizeof(dataDir));
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    snprintf(dataDir,sizeof dataDir,"%s",TESTROOT);
++#else
++    data_dir_setup(exeDir, configOverride ? NULL : path, cfg.dataDir, false, dataDir, sizeof(dataDir));
++#endif
+ #endif
+ 	if (strcmp(dataDir, exeDir) || data_dir_note()[0])
+ 		fprintf(stderr, "data folder: %s%s%s\n", dataDir, data_dir_note()[0] ? " - " : "", data_dir_note());
+@@ -206,6 +264,9 @@
+ 	snprintf(path, sizeof(path), "%s/hotkeys.cfg", cfg.stateDir);
+ 	config_load_file(&cfg, path);
+ 	config_parse_args(&cfg, argc, argv);
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    test_paths(&cfg);
++#endif
+ 	if (firstInstall && library_language_ask_built()) {
+ 		/* kept as pending in prefs.cfg, so a first run that never reaches the game list or the pause menu asks next time */
+ 		cfg.languageAsked = false;
+@@ -216,7 +277,9 @@
+ 	} else if (!cfg.languageAsked && !library_language_ask_built()) {
+ 		cfg.languageAsked = true; /* (pending from a build that asks, now run by one that doesn't) */
+ 	}
+-	library_bios_apply(&cfg);
++#ifndef GBADS_BANANA_DUOLITE_OWNER_TEST
++    library_bios_apply(&cfg);
++#endif
+ 	tMain = trace_since("main: settings loaded", tMain);
+ 	emu_solar_level = cfg.solarLevel; /* (the sun sensor's reading, Boktai) */
+ 	if (cfg.overlayMode == OVM_LEGACY) {
+@@ -229,8 +292,10 @@
+ 
+ #ifndef __ANDROID__
+ 	/* keep EmulationStation's entry for GBA DS current, if it's switched on */
+-	es_integration_refresh(&cfg);
+-	banana_integration_refresh();
++#ifndef GBADS_BANANA_DUOLITE_OWNER_TEST
++    es_integration_refresh(&cfg);
++    banana_integration_refresh();
++#endif
+ #else
+ 	/* and ES-DE's, on Android (ES-DE's RetroArch SAF mode may have changed) */
+ 	esde_integration_refresh();
+@@ -247,7 +312,9 @@
+ 	signal(SIGABRT, on_crash);
+ #endif
+ 	/* the Performance setting (clocks.c; the game list's Settings) */
+-	if (cfg.perfMax || clocks_available()) clocks_set(cfg.perfMax);
++#ifndef GBADS_BANANA_DUOLITE_OWNER_TEST
++    if (cfg.perfMax || clocks_available()) clocks_set(cfg.perfMax);
++#endif
+ 	signal(SIGTERM, on_signal);
+ 	signal(SIGINT, on_signal);
+ 	signal(SIGHUP, on_signal);
+@@ -307,10 +374,18 @@
+ 	tMain = trace_since("exit: RetroAchievements stopped", tMain);
+ 	ui_shutdown();
+ 	tMain = trace_since("exit: screens and SDL shut down", tMain);
+-	if (cfg.perfMax) clocks_set(false); /* (the governors as they were) */
++#ifndef GBADS_BANANA_DUOLITE_OWNER_TEST
++    if (cfg.perfMax) clocks_set(false);
++#endif
++    /* parent owns clocks in private test */ /* (the governors as they were) */
+ 	trace("main: returning to the system (%.0f ms into the process)", trace_ms());
+ #ifdef GBADS_BANANA_DUOLITE_COMPILE_ONLY
+     if(emu_lite_save_failed())return 3; // durable-save failure is not a normal exit
+ #endif
+-	return update_restart_if_installed(); /* an update was installed: start it */
+-}
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    return 0;
++#else
++    return update_restart_if_installed();
++#endif
++     /* an update was installed: start it */
++}
+--- a/src/game.c
++++ b/src/game.c
+@@ -6720,10 +6720,17 @@
+     const char *base=strrchr(rom,'/');if(!base||!base[1])return false;base++;
+     const char *dot=strrchr(base,'.');if(!dot||dot==base)return false;
+     char canonical[1024];
+-    int n=snprintf(canonical,sizeof canonical,"/data/saves/gba/%.*s.srm",(int)(dot-base),base);
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    const char *saveDir="/data/banana/owner-sa-test/gbads/saves";
++    const char *stateDir="/data/banana/owner-sa-test/gbads/states";
++#else
++    const char *saveDir="/data/saves/gba";
++    const char *stateDir="/data/states/gba/gbads/native";
++#endif
++    int n=snprintf(canonical,sizeof canonical,"%s/%.*s.srm",saveDir,(int)(dot-base),base);
+     if(n<0||(size_t)n>=sizeof canonical||!emu_lite_save_admit(rom,canonical))return false;
+-    strcpy(c->saveDir,"/data/saves/gba");strcpy(c->saveExt,"srm");c->saveFrom[0]=0;
+-    strcpy(c->stateDir,"/data/states/gba/gbads/native");strcpy(c->stateFolder,"gbads");
++    strcpy(c->saveDir,saveDir);strcpy(c->saveExt,"srm");c->saveFrom[0]=0;
++    strcpy(c->stateDir,stateDir);strcpy(c->stateFolder,"gbads");
+     return true;
+ }
+ #endif
+--- a/src/http.c
++++ b/src/http.c
+@@ -278,6 +278,12 @@
+ 
+ int http_get(const char* url, const char* userAgent, int timeoutSec, const char* outPath, char** body, size_t* len,
+              char* err, size_t errSize, volatile bool* cancel) {
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++    if(body)*body=NULL;
++    if(len)*len=0;
++    if(err&&errSize)snprintf(err,errSize,"Offline owner-test session");
++    return -1;
++#endif
+ 	char dummy[8];
+ 	if (!err) err = dummy, errSize = sizeof(dummy);
+ 	err[0] = 0;
+--- a/src/emu.c
++++ b/src/emu.c
+@@ -165,7 +165,11 @@
+     if(pid<0)return false;
+     if(!pid) {
+         execl("/usr/bin/python3","python3","-B",
++#ifdef GBADS_BANANA_DUOLITE_OWNER_TEST
++          "/usr/libexec/banana/gbads-native-owner-test.py",rom,path,(char*)NULL);
++#else
+           "/usr/libexec/banana/gbads-native-save-admission.py",rom,path,(char*)NULL);
++#endif
+         _exit(126);
+     }
+     int status;pid_t w;do{w=waitpid(pid,&status,0);}while(w<0&&errno==EINTR);

@@ -20,6 +20,7 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 }
 #include "board.h"
 #include "duolite-qualified.h"
+#include "duo-gbads-owner.h"
 #include "sm7750-game-caps.h"
 #include "sm7750-owner-brightness.h"
 #include "settings_storage.h"
@@ -552,6 +553,7 @@ namespace banana
         if(path.empty()) return {};
         const std::string chosen=perGame("ra-game-cores.conf",gameCoreKey("gba",path));
         if(chosen=="inherit") return {};
+        if(chosen=="gbads_test" && liteEmulatorQualification()) return chosen;
         if (liteEmulatorQualification() && chosen=="gbads") return "banana";
         if(chosen=="gbads" || chosen=="banana") return chosen;
         if(!chosen.empty()) return gameCoreOverride("gba",path);
@@ -8679,6 +8681,9 @@ namespace banana
                 }
                 if(!liteEmulatorQualification() && !gbarun::installed(data).empty()) {
                     pgCoreNames.push_back("GBA DS"); pgCoreValues.push_back("gbads");
+                }
+                if(liteEmulatorQualification() && DuoGbadsOwner::ownerTest()) {
+                    pgCoreNames.push_back("GBA DS (TEST)"); pgCoreValues.push_back("gbads_test");
                 }
             }
 

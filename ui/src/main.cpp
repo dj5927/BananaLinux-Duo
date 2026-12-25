@@ -388,6 +388,7 @@ static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::stri
 	const std::string& image, const std::string& rom, const std::string& listRun)
 {
 	std::string choice=sv.gbaGameChoice(rom);
+    if(choice=="gbads_test") return DuoGbadsOwner::route; // explicit test selection only, no auto/fallback
     const bool explicitGbads=choice=="gbads";
     if(choice.empty()) {
         const auto fallback=conf.count("core.gba") && !conf.at("core.gba").empty()?"banana":"auto";
@@ -4834,7 +4835,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                 (std::filesystem::path(rom).filename()=="GBADS.sh" || std::filesystem::path(rom).filename()=="GBA DS.sh")));
         const bool liteWrongGbadsRoute=banana::detectBoard()=="duolite" &&
             DuoGbadsOwner::exactRoute(run) && !nativeGbads;
-        if(liteStockGbads || liteWrongGbadsRoute || (nativeGbads && (!DuoGbadsOwner::qualified() ||
+        if(liteStockGbads || liteWrongGbadsRoute || (nativeGbads && (!(DuoGbadsOwner::qualified() || (settingsView.gbaGameChoice(rom)=="gbads_test" && DuoGbadsOwner::ownerTest())) ||
                 !disp.duoEasyRpgReady() || !input.hasTouch(1)))) {
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);

@@ -1,0 +1,37 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Explicit immutable private test session; no stock fallback or user save access."""
+import os, stat, sys
+from pathlib import Path
+from importlib.machinery import SourceFileLoader
+
+ROOT=Path("/data/banana/owner-sa-test/gbads")
+BIN=Path("/usr/lib/banana/gbads/lite/gba-ds")
+HELPER=Path("/usr/libexec/banana/gbads-native-owner-test.py")
+def main():
+    sys.dont_write_bytecode=True
+    mod=SourceFileLoader("owner",str(HELPER)).load_module()
+    if len(sys.argv)!=2: raise ValueError("Select exactly one GBA ROM")
+    mod.gate()
+    rom=Path(sys.argv[1])
+    # Parent owns both panels and supplies precise inherited upper lease and lower memfd.
+    for name in ("BANANA_DRM_LEASE_FD","BANANA_GBADS_LOWER_FD","BANANA_GBADS_LOWER_GENERATION"):
+        v=os.environ.get(name,"")
+        if not v.isascii() or not v.isdecimal() or int(v)<1 or int(v)>2147483647:
+            raise ValueError("Missing exact parent owner session")
+    lease=int(os.environ["BANANA_DRM_LEASE_FD"]);lower=int(os.environ["BANANA_GBADS_LOWER_FD"])
+    if min(lease,lower)<3 or lease==lower or not stat.S_ISCHR(os.fstat(lease).st_mode) or not stat.S_ISREG(os.fstat(lower).st_mode):
+        raise ValueError("Invalid inherited parent descriptors")
+    mod.immutable(BIN, executable=True)
+    if (os.environ.get("BANANA_TOP"),os.environ.get("BANANA_BOTTOM"),os.environ.get("BANANA_TOP_ROTATION")) != ("DSI-1","DP-1","270"):
+        raise ValueError("Wrong native panel profile")
+    mod.admit(Path("/data"),rom,ROOT/"saves"/(rom.stem+".srm"),True)
+    env={k:v for k,v in os.environ.items() if k.startswith("BANANA_") or k in ("LANG","LC_ALL","TZ","SDL_GAMECONTROLLERCONFIG","SDL_GAMECONTROLLERCONFIG_FILE")}
+    env.update({"HOME":str(ROOT),"GBADS_HOME":str(ROOT),"GBADS_CONFIG":"/dev/null","PATH":"/usr/bin:/bin",
+                "BANANA_GBADS_OWNER_TEST":"1","SDL_AUDIODRIVER":"alsa","SDL_VIDEODRIVER":"evdev",
+                "SDL_RENDER_DRIVER":"software","SDL_BANANA_PANELS":"top","SDL_BANANA_TOP":"DSI-1"})
+    os.chdir(ROOT);os.execve(BIN,[str(BIN),str(rom)],env)
+if __name__=="__main__":
+    try: main()
+    except (ValueError,OSError) as e:
+        print("GBADS private owner-test refused:",e,file=sys.stderr);sys.exit(69)

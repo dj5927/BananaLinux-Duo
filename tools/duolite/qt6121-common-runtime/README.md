@@ -119,7 +119,7 @@ python3 -B tools/duolite/qt6121-common-runtime/audit-target.py "$FINAL_TARGET"
 ```
 
 The last command checks real finalized target AArch64 shared objects, versioned
-Qt SONAME/filenames, required Wayland QPA plugin, all Qt plugins, matching XKB
+Qt SONAME/filenames, required Wayland QPA plugin, selected runtime plugins, matching XKB
 files, recursive ELF dependencies within the same target, no host build tools,
 and no build RPATH. It deliberately does not prove physical runtime or legal
 admission. Current target builds must still show actual legacy Qt CMake ABI
@@ -127,6 +127,20 @@ compile/link/QEMU receipt if that path is used, and a known-good lease-aware,
 model-specific compositor/display lifecycle before any graphical Qt SA can run.
 Qt libraries alone do not turn an SDL VulkanDirect PS2 renderer into a visible
 leased output. Do not enable Qt apps merely by including these libraries.
+
+The separate actual private runtime projection keeps only the exact Wayland
+platform plugin under Qt's `platforms/`. The observed Qt 6.12.1 raw target
+configuration can build VNC, Vulkan display, minimal/offscreen and other
+Qt QPA platforms as siblings; they are **not** part of this fixed private
+Wayland display route. `inventory-runtime.py` records the actual excluded
+platform leaves and resolved bytes/SHA/alias/reason without admitting
+them or their unnecessary closure. Required Wayland client integrations,
+image formats, styles, audio/multimedia and actual recursive providers remain
+subject to the ordinary exact inventory. `audit-projection-abi.py` rechecks
+the exclusion identities against the actual named output;
+`audit-target.py` refuses every non-Wayland QPA in the final projected root.
+This is a projection-only refinement, not a change or rebuild of the
+independently reviewed native compile graph.
 
 Private local test artifacts only while distribution, device and rollback gates
 remain incomplete. Preserve Qt LGPL/GPL notices and relinking/corresponding

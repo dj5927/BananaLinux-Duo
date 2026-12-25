@@ -108,7 +108,8 @@ def inventory(target, prior):
         need(f.name == name + ".12.1", "wrong exact Qt runtime ABI version")
         required[f] = name
         pending.add(f)
-    plugins, qpa = A.discover_plugins(target)
+    excluded_platforms = {}
+    plugins, qpa = A.discover_plugins(target, excluded_platforms=excluded_platforms)
     pending.update(plugins)
     # Mesa dynamic loader plugins, Vulkan ICD/configs, Qt QPA/plugins and
     # data loaded via runtime paths rather than DT_NEEDED are explicit.
@@ -116,6 +117,7 @@ def inventory(target, prior):
                     "usr/share/vulkan/icd.d", "usr/share/glvnd/egl_vendor.d",
                     "usr/share/X11/xkb", "usr/share/fontconfig", "etc/fonts"):
         for rel in sorted(target_tree(target, dirname)):
+            if rel in excluded_platforms: continue
             if any(x in Path(rel).parts for x in ("include", "cmake", "pkgconfig")): continue
             if dirname in ("usr/lib/dri", "usr/lib/gbm", "usr/lib/qt6/plugins", "usr/plugins"):
                 if not rel.endswith(".so"): continue
@@ -154,6 +156,9 @@ def inventory(target, prior):
         for dep in item["needed"]:
             pending.add(A.provider(target, dep))
     qpa_info = checked[qpa]
+    need(not set(excluded_platforms) & chosen and
+         not {v["resolved"] for v in excluded_platforms.values()} & chosen,
+         "unselected QPA reached private runtime closure")
     need("libQt6WaylandClient.so.6" in qpa_info["needed"] and "libQt6Gui.so.6" in qpa_info["needed"],
          "Qt Wayland plugin not linked to actual client")
     for rel in ("usr/share/X11/xkb/rules/evdev", "usr/share/X11/xkb/symbols/us"):
@@ -186,6 +191,7 @@ def inventory(target, prior):
         directories[rel] = {"actual": now, "prior": old, "change": "add" if old is None else "same" if old == now else "preserve-original-review"}
     return {"scope": "actual postcompile Qt/Mesa runtime paths, independent projection review required",
             "files": paths, "directories": directories,
+            "excluded_qpa_platforms": excluded_platforms,
             "elf": {f.relative_to(target).as_posix(): checked[f] for f in sorted(checked)},
             "regular_bytes": sum(v["actual"]["bytes"] for v in paths.values() if v["actual"]["kind"] == "regular"),
             "regular_count": sum(v["actual"]["kind"] == "regular" for v in paths.values()),

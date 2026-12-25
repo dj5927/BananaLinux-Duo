@@ -78,6 +78,17 @@ class Inventory(unittest.TestCase):
         with patch.object(I, "elf_info", self.info), self.assertRaises((OSError, ValueError)):
             I.inventory(self.root, self.prior)
 
+    def test_nonwayland_qpa_excluded_but_required_integration_retained(self):
+        unexpected=["usr/lib/qt6/plugins/platforms/"+n for n in ("libqvnc.so","libqvkkhrdisplay.so","libqoffscreen.so","libqminimal.so")]
+        required="usr/lib/qt6/plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so"
+        for rel in unexpected+[required]: self.fake(rel)
+        with patch.object(I,"elf_info",self.info):
+            d=I.inventory(self.root,self.prior)
+        self.assertEqual(set(d["excluded_qpa_platforms"]),set(unexpected))
+        self.assertTrue(set(unexpected).isdisjoint(d["files"]))
+        self.assertIn(required,d["files"])
+        self.assertIn("usr/lib/qt6/plugins/platforms/libqwayland.so",d["files"])
+
     def test_prior_symlink_ancestor_refused(self):
         (self.prior / "etc").symlink_to("/etc")
         self.put(self.root, "etc/fonts/fonts.conf", b"fixture")

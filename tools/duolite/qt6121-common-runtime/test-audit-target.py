@@ -58,6 +58,19 @@ class Target(unittest.TestCase):
         (self.platforms / "libqeglfs.so").write_bytes(b"foreign")
         with self.assertRaises(ValueError): self.check()
 
+    def test_other_qpa_refused_final_but_exactly_recognized_raw(self):
+        for name in ("libqvnc.so", "libqvkkhrdisplay.so", "libqoffscreen.so", "libqminimal.so"):
+            (self.platforms/name).write_bytes(name.encode())
+        with self.assertRaises(ValueError): self.check()
+        excluded={}
+        plugins,qpa=a["discover_plugins"](self.root,excluded_platforms=excluded)
+        self.assertEqual(plugins,{self.qpa})
+        self.assertEqual(qpa,self.qpa)
+        self.assertEqual(len(excluded),4)
+        for rel,row in excluded.items():
+            self.assertEqual(row["sha256"],a["file_digest"](self.root/rel))
+            self.assertEqual(row["reason"],"private-fixed-wayland-only")
+
     def test_no_host_tools(self):
         tool = self.root / "usr/bin/moc"
         tool.parent.mkdir()

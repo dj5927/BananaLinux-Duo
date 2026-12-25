@@ -93,7 +93,7 @@ def file_digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def discover_plugins(root):
+def discover_plugins(root, *, excluded_platforms=None):
     qa_names = {"libqwayland.so", "libqwayland-generic.so"}
     candidates = set()
     plugin_files = set()
@@ -112,12 +112,26 @@ def discover_plugins(root):
                 original = Path(base) / name
                 p = resolve(root, original.relative_to(root).as_posix())
                 need(p.is_file(), "plugin not an ordinary ELF")
-                need(not (original.parent.name == "platforms" and name in {"libqxcb.so", "libqeglfs.so", "libqlinuxfb.so"}),
-                     "forbidden direct graphical backend")
+                if original.parent.name == "platforms" and name not in qa_names:
+                    # Raw named builds can contain additional Qt QPA plugins
+                    # (e.g. VNC or VK_KHR_display). They are not part of the
+                    # fixed private Wayland projection. A final-root audit
+                    # never accepts additional platform plugin leaves.
+                    need(excluded_platforms is not None, "unexpected non-Wayland QPA in final target")
+                    need(name not in {"libqxcb.so", "libqeglfs.so", "libqlinuxfb.so"},
+                         "forbidden direct graphical backend in raw graph")
+                    item = {"resolved": p.relative_to(root).as_posix(), "bytes": p.stat().st_size,
+                            "sha256": file_digest(p), "reason": "private-fixed-wayland-only"}
+                    if original.is_symlink(): item["symlink_target"] = os.readlink(original)
+                    excluded_platforms[original.relative_to(root).as_posix()] = item
+                    continue
                 plugin_files.add(p)
                 if original.parent.name == "platforms" and name in qa_names:
                     candidates.add(p)
     need(len(candidates) == 1, "missing or ambiguous Wayland platform plugin")
+    if excluded_platforms is not None:
+        need(not {root / v["resolved"] for v in excluded_platforms.values()} & plugin_files,
+             "non-Wayland platform aliases an admitted plugin")
     return plugin_files, candidates.pop()
 
 

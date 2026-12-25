@@ -80,6 +80,11 @@ def audit(target, ref, proposed):
          "dedicated distinct canonical roots required")
     need(proposed["projection_approved"] is False and proposed["physical_qualified"] is False, "unexpected projection claim")
     paths, elfs = proposed["files"], proposed["elf"]
+    excluded={}
+    A.discover_plugins(target, excluded_platforms=excluded)
+    need(proposed["excluded_qpa_platforms"]==excluded and
+         not set(excluded)&set(paths) and not {v["resolved"] for v in excluded.values()}&set(paths),
+         "unselected QPA inventory identity or projection drift")
     checked, errors = {}, []
     for rel, info in paths.items():
         need(info["actual"] == I.file_info(target, rel), "proposed actual bytes or metadata drift " + rel)

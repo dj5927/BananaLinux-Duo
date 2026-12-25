@@ -44,3 +44,24 @@ c64, dodakvarter, gameandwatch, n64, pico-8, rocknixdsstore and zxspectrum
 sections from the observed reference. SM7750 also lacked nds. The shared
 prototype has one root and cannot be used as an A/B release. See
 SM7750-OTA-ADMISSION.md. No release qualification is claimed.
+
+## Lite beta7 measurements before P1
+
+For an offline log, use python3 tools/duo-audio-report.py < banana-ui.log.
+The report omits unrelated log data. ALSA accepted_ms is a software timestamp.
+Measure speaker output independently. Capture steady frame times separately
+from the kernel GPU frequency.
+
+On the tested beta7 Lite, a Saturn session reported Freedreno FD610 GLES 3.2.
+The GPU moved from powersave at 320 MHz into simple_ondemand, reaching
+950 MHz and returning to powersave after exit. This rules out a permanent
+320 MHz cap in that session. It does not verify emulation speed.
+Two recorded game launches had 1875.7 and 1729.3 ms of residual PCM wait.
+The last recorded close took 1484 ms and the post-game prime setup 700 ms.
+Do not reduce the close deadline and allow concurrent direct PCM owners.
+
+The local beta7 UI is newer than the public main snapshot. It already has
+capability acknowledgements for selected save/load/fast and Saturn FPS
+actions. Preserve those. A local display page can operate without falsely
+advertising a native emulator settings or save command. Private development
+images, identities and device logs are excluded from this branch.

@@ -130,10 +130,18 @@ scan, **not** archive admission: actual archive/member hashes and card identity
 are still verified by the dedicated writer after the owner selects a package
 and explicitly presses A twice with the backup/disposable SD warning.
 While the writer runs the UI locks input and waits for its actual child exit
-and exact success status. Only then does it offer supervised restart; it
+and a fresh exact success status; it never unlinks another writer's status
+record, and generic Settings close/reopen cannot discard a live writer.
+Only then does it offer supervised restart; it
 makes no physical boot/automatic rollback claim. No network requests or
 private key files are involved in this Settings route. Before the prepared
 profile exists, the old disabled Settings row remains informational.
+The power daemon defers ordinary voluntary sleep/lid/power-button shutdown
+only while this exact immutable private profile and a real live dedicated
+writer holding the update flock are observed. A stale status or PID is not
+enough. Critical battery/thermal shutdown or hardware emergency power-off
+is not disabled. Keep reliable external power and do not remove the card or
+hold a hardware emergency reset while the update runs.
 
 Before staging, the verifier checks exact ordered live FDT, immutable read-only
 SquashFS identity, external removable SD parent/disk generation, `/boot` FAT
@@ -166,6 +174,8 @@ python3 -B system/tests/duo-ota-feed-policy-test.py
 python3 -B tools/duolite/test-finalize-private-ota-root.py -v
 g++ -std=c++17 -Wall -Wextra -Werror ui/tests/private-ota-settings-test.cpp -o /tmp/private-ota-settings-test
 /tmp/private-ota-settings-test
+gcc -std=c11 -Wall -Wextra -Werror system/bananad/tests/private-ota-hold-test.c -o /tmp/private-ota-hold-test
+/tmp/private-ota-hold-test
 sh -n system/rootfs/usr/libexec/banana/update-duolite-rgds
 ```
 

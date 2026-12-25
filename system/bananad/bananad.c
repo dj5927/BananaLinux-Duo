@@ -64,6 +64,7 @@
 #include "sleep-tree.h"
 #include "duolite-hardware.h"
 #include "duolite-volume-repeat.h"
+#include "private_ota_hold.h"
 
 #define MAXDEV 32
 
@@ -1246,6 +1247,16 @@ static void suspend_now(const char *why)
 {
 	/* (stopping: a TERM the loop took while it was busy, the stop next: no sleep before it) */
 	if (powering_off() || stopping) { static int told; if (!told++) say("no sleep (%s): shutting down", why); return; }
+	/* A signed owner-local writer has the actual inactive-slot lock.
+	 * Voluntary sleep/lid must not interrupt it. Do this before audio/power
+	 * quiesce. A shut lid may darken the panels but remains awake. */
+	if (duolite && private_ota_hold_active()) {
+		if (!strncmp(why,"lid",3)) {
+			if (!lid_held) sleep_log("lid closed during signed local update: dark and awake");
+			lid_held=1; backlights_power(0);
+		} else sleep_log("sleep deferred (%s): signed local update writer active",why);
+		return;
+	}
 	if (duolite) {
 		duo_volume_cancel(&duo_volume_hold);
 		if (duo_shared_sleep_quiesce() < 0) {
@@ -1511,6 +1522,13 @@ static void suspend_now(const char *why)
 
 static void shutdown_now(const char *why)
 {
+	/* Only voluntary physical power-button shutdown is deferred. Critical
+	 * battery/thermal or external emergency power-off is never overridden;
+	 * the user must still keep power connected during the supervised test. */
+	if (duolite && private_ota_voluntary_power_reason(why) && private_ota_hold_active()) {
+		sleep_log("power-button shutdown deferred: signed local update writer active");
+		return;
+	}
 	term_to_loop = 0;	/* (a TERM during its wait for the game: gone at once) */
 	say("shutting down (%s)", why);
 	shutting_down = 1;

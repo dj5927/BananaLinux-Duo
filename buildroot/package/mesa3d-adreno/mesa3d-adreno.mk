@@ -17,9 +17,21 @@ MESA3D_ADRENO_CONF_OPTS = \
 ifeq ($(BR2_PACKAGE_MESA3D_ADRENO_DESKTOP),y)
 MESA3D_ADRENO_PROVIDES += libgl
 MESA3D_ADRENO_DEPENDENCIES += xlib_libX11 xlib_libXext xlib_libXdamage xlib_libXfixes xlib_libXrandr xlib_libXxf86vm xlib_libxshmfence xorgproto libxcb
-MESA3D_ADRENO_CONF_OPTS += -Dplatforms=x11 -Dglx=dri -Dglx-direct=true
+MESA3D_ADRENO_PLATFORMS = x11
+MESA3D_ADRENO_CONF_OPTS += -Dglx=dri -Dglx-direct=true
 else
-MESA3D_ADRENO_CONF_OPTS += -Dplatforms= -Dglx=disabled
+MESA3D_ADRENO_PLATFORMS =
+MESA3D_ADRENO_CONF_OPTS += -Dglx=disabled
 endif
+
+# The existing board profiles intentionally keep their original platform
+# list. Only the separate Qt runtime source candidate adds Wayland EGL/WSI.
+# Client libraries alone cannot provide the lease-aware compositor or prove
+# native rendering, and this does not install or launch one.
+ifeq ($(BR2_PACKAGE_QT6BASE_BANANA_WAYLAND_RUNTIME),y)
+MESA3D_ADRENO_PLATFORMS += wayland
+MESA3D_ADRENO_DEPENDENCIES += host-wayland wayland wayland-protocols
+endif
+MESA3D_ADRENO_CONF_OPTS += -Dplatforms=$(subst $(space),$(comma),$(strip $(MESA3D_ADRENO_PLATFORMS)))
 
 $(eval $(meson-package))

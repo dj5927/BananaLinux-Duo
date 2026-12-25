@@ -1,0 +1,43 @@
+diff --git a/package/qt6/qt6base/Config.in b/package/qt6/qt6base/Config.in
+--- a/package/qt6/qt6base/Config.in
++++ b/package/qt6/qt6base/Config.in
+@@ -30,7 +30,8 @@
+ 	# linuxfb if nothing is enabled.
+ 	select BR2_PACKAGE_QT6BASE_LINUXFB if \
+ 	       !BR2_PACKAGE_QT6BASE_XCB && \
+-	       !BR2_PACKAGE_QT6BASE_EGLFS
++	       !BR2_PACKAGE_QT6BASE_EGLFS && \
++	       !BR2_PACKAGE_QT6BASE_BANANA_WAYLAND_RUNTIME
+ 	help
+ 	  This option enables the Qt6Gui library.
+ 
+@@ -86,6 +87,17 @@
+ 	  Enable QtBase's Wayland client and matching host protocol scanner
+ 	  only in the disposable Duo Lite package QA profile.
+ 
++config BR2_PACKAGE_QT6BASE_BANANA_WAYLAND_RUNTIME
++	bool "BananaOS common Wayland client runtime candidate"
++	depends on BR2_PACKAGE_QT6BASE_GUI
++	depends on BR2_PACKAGE_QT6_GL_SUPPORTS
++	depends on !BR2_PACKAGE_QT6BASE_WAYLAND_QA
++	select BR2_PACKAGE_WAYLAND
++	select BR2_PACKAGE_WAYLAND_PROTOCOLS
++	select BR2_PACKAGE_LIBXKBCOMMON
++	help
++	  Client-only runtime for independent rootfs candidate qualification.
++
+ config BR2_PACKAGE_QT6BASE_DEFAULT_QPA
+ 	string "Default graphical platform"
+ 	help
+diff --git a/package/qt6/qt6base/qt6base.mk b/package/qt6/qt6base/qt6base.mk
+--- a/package/qt6/qt6base/qt6base.mk
++++ b/package/qt6/qt6base/qt6base.mk
+@@ -332,7 +332,7 @@
+ 
+ # Qt 6.11+ provides the default Wayland QPA and scanner in QtBase.
+ # Supply direct build prerequisites, not whatever a later package installs.
+-ifeq ($(BR2_PACKAGE_QT6BASE_WAYLAND_QA),y)
++ifneq ($(filter y,$(BR2_PACKAGE_QT6BASE_WAYLAND_QA) $(BR2_PACKAGE_QT6BASE_BANANA_WAYLAND_RUNTIME)),)
+ QT6BASE_DEPENDENCIES += host-wayland wayland libegl libxkbcommon
+ QT6BASE_CONF_OPTS += -DFEATURE_wayland=ON -DFEATURE_waylandscanner=ON -DFEATURE_egl=ON
+ HOST_QT6BASE_DEPENDENCIES += host-wayland

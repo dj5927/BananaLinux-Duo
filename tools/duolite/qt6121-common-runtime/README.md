@@ -1,0 +1,92 @@
+# Qt 6.12.1 common ARM64 runtime candidate
+
+The user requested Qt6 libraries in both private owner test image families.
+The previously sealed Lite and SM7750 targets had `BR2_PACKAGE_QT6` unset.
+Their current standalone emulator candidates mostly use SDL/native KMS, not
+Qt. The new distinct profile explicitly requests a future Qt client runtime;
+it does not switch those frontends, run a compositor or enable display/OTA.
+
+## Actual source/config lane
+
+Start from a new canonical native Linux workspace with enough free disk and
+memory, independent exact public-source build tree and read-only preserved
+resolved `.config` of the corresponding owner-clean Lite or SM common target.
+The original target, toolchain and package recipes must remain untouched.
+The two SM models can share the common ARM64 Qt userspace, but board-specific
+graphics/lease admission stays separate. Do not swap Lite and SM binaries.
+
+Apply the existing Qt 6.12.1 backport and QtBase client/scanner patch to a
+fresh Buildroot 2026.02.3 (`679b9ead7620bbf193620d1ebf56f53c1764d37a`) checkout,
+then apply `buildroot-runtime-wayland.patch` in that order. This creates a
+runtime-only explicit option separate from the QA profile. `profile.py`
+generates a fresh config retaining all selected previous core and SA symbols.
+For Lite use the exact owner-clean seven-SA config; for SM use the exact
+common candidate config, not a Lite config or a firmware carrier. It requests
+QtBase Core, GUI, Widgets, Network, Concurrent, DBus, OpenGL ES, Vulkan WSI,
+QtBase Wayland client, fontconfig, PNG/JPEG, ALSA Multimedia and ShaderTools,
+XKB data and Wayland protocols. It forbids Weston, old QtWayland, QA flag,
+XCB/EGLFS/linuxfb backends, target Linguist/SDK tools and extra multimedia
+backends. QtBase defaults to `wayland`; missing compositor is a refusal, not
+permission to take the display or reach internal storage. The custom Mesa
+recipe selects Wayland EGL/WSI **only when this runtime profile is selected**,
+retaining the original desktop X11 choice and direct DRM/GBM functionality.
+
+The following metadata-only procedure is in a fresh output tree. It must
+never be treated as a build permit:
+
+```sh
+# Paths here must refer to genuinely distinct canonical local directories.
+git -C "$BR" apply "$SRC/tools/duolite/qt6121-common-sdk/buildroot-qt6121.patch"
+git -C "$BR" apply "$SRC/tools/duolite/qt6121-common-sdk/buildroot-qtbase-wayland.patch"
+git -C "$BR" apply "$SRC/tools/duolite/qt6121-common-runtime/buildroot-runtime-wayland.patch"
+python3 -B "$SRC/tools/duolite/qt6121-common-runtime/profile.py" \
+  --model "$MODEL" --base "$PRESERVED_CONFIG" --generate "$OUT/.config"
+make -C "$BR" O="$OUT" BR2_EXTERNAL="$SRC/buildroot" olddefconfig
+python3 -B "$SRC/tools/duolite/qt6121-common-runtime/observe-graph.py" \
+  --model "$MODEL" --br "$BR" --out "$OUT" --external "$SRC/buildroot" \
+  --base-config "$PRESERVED_CONFIG" --baseline-show-info "$PRESERVED_SHOW_INFO" \
+  --prior-isolated-qt-metadata "$QT_METADATA_RECEIPT"
+```
+
+The actual metadata must show the pinned Qt sources, selected client scanner,
+`QT_QPA_DEFAULT_PLATFORM=wayland`, Adreno Mesa `x11,wayland` when the desktop
+profile is selected, and Wayland Vulkan WSI. Compare all changed existing
+dependencies as well as new packages. The previous isolated SDK legal receipt
+is useful identity evidence for matching source archives only, not permission
+to reuse a different combined graph. Review the actual source/recipe inventory,
+strict declared archive hashes and HTTPS transport, run a fresh offline actual
+legal-info witness for the Qt runtime closure under each combined config,
+preserve all notices, and require an independent review before compile.
+No old public build lock or old seven-SA legal receipt admits this profile.
+
+Named runtime targets can compile the actual Qt, Mesa and WSI closure in a
+separate output after source/rights review, with bounded parallelism and no
+network access during compilation. Do not relabel old prebuilt libraries,
+reuse another board's SDK, mix userspace from unrelated builds, or add host
+tools to final images. A fresh full combined target is preferred. A private
+composition must independently prove exact ABI/package/source provenance,
+every changed provider (including Mesa, Vulkan, and affected shared libs),
+immutable root inventory and recursive closure before replacing a file.
+
+## Validation and actual device obligations
+
+```sh
+python3 -B tools/duolite/qt6121-common-runtime/test-profile.py -v
+python3 -B tools/duolite/qt6121-common-runtime/test-audit-target.py -v
+python3 -B tools/duolite/qt6121-common-runtime/audit-target.py "$FINAL_TARGET"
+```
+
+The last command checks real finalized target AArch64 shared objects, versioned
+Qt SONAME/filenames, required Wayland QPA plugin, all Qt plugins, matching XKB
+files, recursive ELF dependencies within the same target, no host build tools,
+and no build RPATH. It deliberately does not prove physical runtime or legal
+admission. Current target builds must still show actual legacy Qt CMake ABI
+compile/link/QEMU receipt if that path is used, and a known-good lease-aware,
+model-specific compositor/display lifecycle before any graphical Qt SA can run.
+Qt libraries alone do not turn an SDL VulkanDirect PS2 renderer into a visible
+leased output. Do not enable Qt apps merely by including these libraries.
+
+Private local test artifacts only while distribution, device and rollback gates
+remain incomplete. Preserve Qt LGPL/GPL notices and relinking/corresponding
+source obligations. Never upload owner firmware or source/binary artifacts
+from this diagnostic. No change to old public Qt SDK workflow or artifact.

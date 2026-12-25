@@ -214,3 +214,46 @@ independent non-device evidence, not a Qt display qualification.
    live display claim. Pixman software diagnostic is not GPU-capable
    PS2, Dreamcast or modern Qt emulator WSI qualification.
 
+### Exact nondevice projected-root probe
+
+`probe-qemu-widget.py` is a separate source-only controller, not a compile or
+composition permit. Only after actual matching target providers, fixed bridge
+artifacts, ABI/closure and the private projected SquashFS are independently
+reviewed, supply the exact candidate and its projection receipt with an
+independent JSON review:
+
+- scope: `reviewed private fixed Qt projected root nondevice fixture only`
+- model: `lite` or `sm7750`; geometry width/height 1707/960 or 1920/1080.
+- candidate: exact bytes/sha256 of the ordinary reviewed SquashFS.
+- projection_receipt_sha256: exact actual projected root receipt SHA.
+- artifacts: exact relative paths and bytes/sha256 for the six fixed
+  Weston/backend/kiosk/module/peer/Widget artifacts and actual Wayland QPA
+  plugin(s) (the fixed allowlist in the controller).
+- physical_qualified and distribution_approved both false.
+
+Run as the unprivileged native build owner, isolated two-CPU affinity,
+minimum 5 GiB RAM/40 GiB disk, a **new** ordinary output directory, and the
+actual parent network namespace identity. The controller extracts its own
+scratch root from the exact candidate, refuses special nodes, stages only
+its fixed local x86_64 QEMU executable/loader/five dependent libraries in
+the scratch (never in the candidate/distributable root), then starts the
+inner probe in a distinct user/network/mount namespace with only the build
+owner mapped to the fixture root. It mounts no real device or host path.
+Three fixed children use per-child chroot, direct parent PID and descriptor
+allowlist; interruption kills only those children.
+
+The positive receipt requires actual guest AArch64 Weston/peer/Widget
+processes, exact authenticated SESSION_READY and frame packets in the
+parent's resize-sealed memfd, actual three RGB bands and center change on
+confirm, another real capture on virtual pointer click, Escape/clean app
+exit, module then peer STOP, matching STOPPED, all three exit 0, actual
+Wayland Qt plugin load trace and no guest DRM/evdev/seat path open attempts.
+The exact reviewed candidate remains unchanged. All guest stdout/stderr
+including QEMU syscall/Qt/Wayland debug logs remain in the separate probe
+output; the receipt is **not** a physical KMS/lower-screen/menu-return,
+physical input/rotation, performance, or public release claim.
+
+`test-probe-qemu-widget.py` verifies real native ancillary credentials and
+foreign FD rejection, fixed control bytes, XRGB sampling, trace rejection
+and special-node refusal. These host fixtures do not run target children.
+

@@ -6,14 +6,17 @@ source lock plus a separate actual legal/rights permit are mandatory before
 any source/legal or named compilation. Never stage SA runtime, kernel,
 firmware, images or OTA. Do not normalize unknown paths or borrow Lite ELF.
 """
-import csv,hashlib,json,os,re,runpy,subprocess,sys
+import csv,hashlib,json,os,re,runpy,stat,subprocess,sys
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 g=runpy.run_path(str(HERE.parent/"duolite/public-build-gate.py"))
 need=g["need"];canon=g["canon"];digest=g["digest"]
-SCHEMA="sm7750-private-sa-source-plan-v2"
+SCHEMA="sm7750-private-sa-source-plan-v3"
 SCOPE="private-sm7750-a53-source-only-named-sa-core-witness"
 LOCK="tools/sm7750/sa-source-lock.json"
+LOCAL_LOCK="sm7750-sa-local-source-lock.json"
+STAGE_RECEIPT="v3-all-existing-source-staging-receipt.json"
+TRACKED_NULL={"schema":"sm7750-private-sa-tracked-lock-v3","scope":SCOPE,"approved_source_plan_sha256":None,"approved_actual_compile_permit_sha256":None}
 ARMS_NAME="armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.tar"
 ARMS_SHA="7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3"
 PIRRY_NAME="pirry-4b7b7721ad9de6039281390762372f364a1f30a6-selected-source.tar"
@@ -32,6 +35,12 @@ def sha_file(p):
     return g["file_digest"](p)
 def obj(p):
     p=Path(p).absolute();sha_file(p);return json.loads(p.read_text())
+def private_obj(p):
+    p=Path(p).absolute()
+    need(p.resolve(strict=True)==p and not p.is_symlink(),"private receipt path is not canonical")
+    st=p.stat()
+    need(stat.S_ISREG(st.st_mode) and stat.S_IMODE(st.st_mode)==0o400 and st.st_uid==os.getuid() and st.st_nlink==1,"private receipt must be one owner-only read-only ordinary file")
+    return obj(p)
 def git(repo,*args):
     return subprocess.check_output(["git","-C",str(repo),*args],env={"PATH":"/usr/bin:/bin","LC_ALL":"C","HOME":"/home/banana","GIT_CONFIG_GLOBAL":"/dev/null","GIT_CONFIG_NOSYSTEM":"1","GIT_OPTIONAL_LOCKS":"0"})
 def inventory(src):
@@ -42,7 +51,6 @@ def inventory(src):
         if not v:continue
         left,name=v.split(b"\t",1);mode,kind,oid=left.decode().split();name=name.decode()
         need(kind=="blob" and g["path_ok"](name),"unexpected Git source entry")
-        if name==LOCK:continue
         rows.append([name,mode,oid])
     return {"entries":len(rows),"sha256":digest(canon(rows))}
 def cfg_identity(cfg):
@@ -57,6 +65,7 @@ def graph(src,br,cfg,info,cache,dl):
     src,br,cfg,info,cache,dl=(Path(p).resolve(strict=True) for p in (src,br,cfg,info,cache,dl))
     need(git(br,"rev-parse","HEAD").decode().strip()==g["BUILDROOT"] and not git(br,"status","--porcelain").strip(),"not exact pinned clean Buildroot")
     config=cfg_identity(cfg)
+    need(obj(src/LOCK)==TRACKED_NULL and not (cfg.parent/LOCAL_LOCK).exists() and not (cfg.parent/LOCAL_LOCK).is_symlink(),"metadata observation requires tracked hard-null and no local approval")
     pirry_cache=cache.parent/"pirry-selected-source-cache"
     need(pirry_cache.resolve(strict=True)==pirry_cache and not any(pirry_cache.iterdir()) and not any(cache.iterdir()) and not any(dl.iterdir()),"metadata observation cannot fetch or use populated source archives")
     package=src/"buildroot/package/banana-pirry-native"
@@ -109,13 +118,25 @@ def graph(src,br,cfg,info,cache,dl):
             archives[key]=row["sha256"];downloads.append(row)
         rows[k]={"version":v.get("version"),"licenses":v.get("licenses"),"license_files":v.get("license_files",[]),"redistributable":v.get("redistributable"),"dl_dir":v.get("dl_dir"),"dependencies":sorted(v.get("dependencies",[])),"downloads":downloads,"install_target":v.get("install_target"),"install_staging":v.get("install_staging"),"install_images":v.get("install_images")}
     need(archives.get("banana-pirry-native/"+PIRRY_NAME)==PIRRY_SHA and not any(n.startswith("banana-pirry-native/banana-pirry-native-") for n in archives),"whole Pirry upstream archive forbidden in SM witness")
-    return {"schema":SCHEMA,"scope":SCOPE,"reviewed":False,"derived_sources":DERIVED,"derived_sources_sha256":digest(canon(DERIVED)),"source_inventory":inventory(src),"buildroot_commit":g["BUILDROOT"],"config_sha256":config,"canonical_graph":rows,"graph_sha256":digest(canon(rows)),"archive_sha256s":archives,"archive_map_sha256":digest(canon(archives)),"package_count":len(rows),"archive_count":len(archives),"runtime_admitted":False,"bootable":False,"ota_ready":False,"redistribution_admitted":False}
+    return {"schema":SCHEMA,"scope":SCOPE,"reviewed":False,"source_commit":git(src,"rev-parse","HEAD").decode().strip(),"derived_sources":DERIVED,"derived_sources_sha256":digest(canon(DERIVED)),"source_inventory":inventory(src),"buildroot_commit":g["BUILDROOT"],"config_sha256":config,"canonical_graph":rows,"graph_sha256":digest(canon(rows)),"archive_sha256s":archives,"archive_map_sha256":digest(canon(archives)),"package_count":len(rows),"archive_count":len(archives),"runtime_admitted":False,"bootable":False,"ota_ready":False,"redistribution_admitted":False}
 def exact_plan(p,cfg,src,br):
     p=Path(p).resolve(strict=True);src=Path(src).resolve(strict=True);br=Path(br).resolve(strict=True)
-    plan=obj(p);lock=obj(src/LOCK)
+    cfg=Path(cfg).absolute()
+    need(p.name=="sm7750-sa-source-plan.json" and cfg.parent==p.parent and cfg.name==".config" and cfg.resolve(strict=True)==cfg,"foreign plan/config location")
+    plan=obj(p)
+    need(obj(src/LOCK)==TRACKED_NULL,"tracked source approval must remain hard-null")
     need(plan.get("schema")==SCHEMA and plan.get("scope")==SCOPE and plan.get("reviewed") is False and plan.get("runtime_admitted") is False and plan.get("bootable") is False and plan.get("ota_ready") is False and plan.get("redistribution_admitted") is False,"wrong source-only observation scope")
-    need(lock.get("schema")=="sm7750-private-sa-source-lock-v2" and lock.get("scope")==SCOPE and lock.get("approved_source_plan_sha256") is not None,"NO independently reviewed exact SM SA source graph")
-    need(lock["approved_source_plan_sha256"]==sha_file(p) and plan["config_sha256"]==cfg_identity(cfg)==lock["config_sha256"] and plan["source_inventory"]==inventory(src)==lock["source_inventory"] and plan["buildroot_commit"]==git(br,"rev-parse","HEAD").decode().strip()==g["BUILDROOT"],"exact SM SA config/source/plan changed")
+    local=p.parent/LOCAL_LOCK
+    need(local.is_file(),"NO independently reviewed exact SM SA source graph")
+    lock=private_obj(local)
+    need(lock.get("schema")=="sm7750-private-sa-local-source-lock-v3" and lock.get("scope")==SCOPE and lock.get("approved_source_plan_sha256") is not None,"NO independently reviewed exact SM SA source graph")
+    need(lock["approved_source_plan_sha256"]==sha_file(p) and plan["config_sha256"]==cfg_identity(cfg)==lock["config_sha256"] and plan["source_inventory"]==inventory(src)==lock["source_inventory"] and plan["source_commit"]==git(src,"rev-parse","HEAD").decode().strip()==lock["source_commit"] and plan["buildroot_commit"]==git(br,"rev-parse","HEAD").decode().strip()==g["BUILDROOT"],"exact SM SA config/source/plan changed")
+    receipt_path=p.parent.parent/STAGE_RECEIPT
+    receipt=private_obj(receipt_path)
+    need(sha_file(receipt_path)==lock.get("approved_source_staging_receipt_sha256") and receipt.get("schema")=="sm7750-private-sa-v3-all-existing-source-staging-v1" and receipt.get("source_plan_sha256")==sha_file(p) and receipt.get("archive_count")==plan["archive_count"] and receipt.get("compile_admitted") is False and receipt.get("runtime_admitted") is False and receipt.get("public_admitted") is False and receipt.get("bootable") is False and receipt.get("ota_ready") is False,"wrong exact scoped source staging receipt")
+    need(set(receipt["archive_rows"])==set(plan["archive_sha256s"]) and all(receipt["archive_rows"][n]["sha256"]==h for n,h in plan["archive_sha256s"].items()),"staging receipt archive roster changed")
+    for n,h in plan["archive_sha256s"].items():
+        need(g["path_ok"](n) and sha_file(p.parent.parent/"dl"/n)==h,"approved actual source archive absent/different "+n)
     need(plan["graph_sha256"]==digest(canon(plan["canonical_graph"]))==lock["graph_sha256"] and plan["archive_map_sha256"]==digest(canon(plan["archive_sha256s"]))==lock["archive_map_sha256"],"SM SA exact graph/archive digest changed")
     cache=p.parent.parent/"armsx2-source-cache"
     need(cache.resolve(strict=True)==cache and {x.name for x in cache.iterdir()}=={ARMS_NAME} and sha_file(cache/ARMS_NAME)==ARMS_SHA and (cache/ARMS_NAME).stat().st_size==70041600,"exact filtered ARMS source input absent/different")
@@ -131,13 +152,13 @@ def gate(phase,cfg,p,src,br):
     if phase=="compile":
         permit=Path(p).parent/"sm7750-sa-compile-permit.json"
         need(lock.get("approved_actual_compile_permit_sha256") is not None,"NO independently reviewed exact actual legal/compile permit")
-        q=obj(permit)
+        q=private_obj(permit)
         need(sha_file(permit)==lock["approved_actual_compile_permit_sha256"] and q.get("schema")=="sm7750-private-sa-compile-permit-v1" and q.get("scope")=="private-sm7750-a53-named-compile-only" and q.get("source_plan_sha256")==lock["approved_source_plan_sha256"] and q.get("actual_legal_exit_code")==0 and q.get("actual_notice_reviewed") is True and q.get("bootable") is False and q.get("ota_ready") is False and q.get("runtime_admitted") is False and q.get("redistribution_admitted") is False,"wrong actual scoped compile permit")
         # Actual archive and legal report bytes must still match review before
         # any named package build, not just a previous Lite receipt.
         work=Path(p).parent.parent
         for name,h in plan["archive_sha256s"].items():need(g["path_ok"](name) and sha_file(work/"dl"/name)==h,"actual approved source changed "+name)
-        need(sha_file(Path(p).parent/"sm7750-sa-legal-result.json")==q["actual_legal_result_sha256"],"actual reviewed legal result changed")
+        need(private_obj(Path(p).parent/"sm7750-sa-legal-result.json").get("actual_legal_exit_code")==0 and sha_file(Path(p).parent/"sm7750-sa-legal-result.json")==q["actual_legal_result_sha256"],"actual reviewed legal result changed")
     return True
 def legal_report(p,cfg,src,br,rc):
     plan,lock=exact_plan(p,cfg,src,br);p=Path(p).resolve(strict=True);work=p.parent.parent
@@ -171,6 +192,7 @@ def legal_report(p,cfg,src,br,rc):
     result={"schema":"sm7750-private-sa-legal-result-v1","scope":SCOPE,"source_plan_sha256":sha_file(p),"actual_legal_exit_code":int(rc),"warnings":warnings,"errors":errors,"manifests":manifests,"notice_count":len(notices),"notice_sha256s":notices,"bootable":False,"runtime_admitted":False,"redistribution_admitted":False,"ota_ready":False}
     out=p.parent/"sm7750-sa-legal-result.json"
     with out.open("xb") as f:f.write(canon(result))
+    out.chmod(0o400)
     print("Actual SM SA legal observation; independent review still required",sha_file(out))
 if __name__=="__main__":
     try:

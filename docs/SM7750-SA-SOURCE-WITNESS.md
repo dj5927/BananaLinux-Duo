@@ -90,3 +90,22 @@ The new plan/lock schema v2 binds these source-only inputs. Original source
 plan remains separate and the new hard-null lock admits no build by default.
 Pirry source GPL and mixed notices/EULA are preserved; no agreement to
 supplied-binary EULA, no public redistribution, no runtime admission.
+
+## Source identity and private approval v3
+
+Buildroot Kconfig writes the external source Git version into the raw
+`.config` during syncconfig. Updating a tracked approval lock commit would
+therefore change the exact configuration even when every selector is the
+same. Do not normalize or ignore that raw difference. Keep the tracked
+source lock permanently hard-null and the source checkout clean. A reviewed
+local-only source authorization is a fixed ordinary one-link owner-only
+mode0400 file `sm7750-sa-local-source-lock.json` alongside the exact plan
+in the isolated output. No Make/environment path override is admitted.
+It binds the exact current Git commit/tree, raw config, canonical graph,
+archive map, both derived source pins, and the actual private source
+staging receipt `v3-all-existing-source-staging-receipt.json` at the fixed
+work root. Every archive is rehashed before source/legal/compile. The
+separate actual legal result and independent compile permit remain required;
+the latter is also ordinary owner-only read-only and local only. Never
+commit private approval receipts or publish them. All default/no-private-lock
+builds remain refused. No runtime, firmware, image or OTA is admitted.

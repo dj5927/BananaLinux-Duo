@@ -954,9 +954,11 @@ duo_exit_stamp() {
     fi
 }
 duo_exit_stamp child-reaped
-if [ "$DUO" = 1 ] && [ -s /run/banana/retroarch.log ]; then
-    awk 'match($0,/\[ALSA\] Duo audio drop_ms=[0-9]+ close_ms=[0-9]+/){print substr($0,RSTART,RLENGTH)}' \
-        /run/banana/retroarch.log | tail -n 4 >&2 || :
+# Only summarize recent audio teardown. Leave the full failure log intact.
+if [ "$DUO" = 1 ] && [ -f /run/banana/retroarch.log ] && [ -s /run/banana/retroarch.log ]; then
+    tail -c 65536 /run/banana/retroarch.log |
+        awk 'match($0,/\[ALSA\] Duo audio drop_ms=[0-9]+ close_ms=[0-9]+/){print substr($0,RSTART,RLENGTH)}' |
+        tail -n 4 >&2 || :
 fi
 if [ "$S" -ne 0 ] && [ -s /run/banana/retroarch.log ]; then
     # The menu can show the actual core load error, rather than the core banner.

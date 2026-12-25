@@ -54,6 +54,7 @@
 #include "colors.h"
 #include "zip.h"
 #include "sound.h"
+#include "launcher-log.h"
 #include "menu.h"
 #include "carts.h"
 #include "layout.h"
@@ -5719,8 +5720,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		if (gameLogFd >= 0) { ::close(gameLogFd); gameLogFd = -1; }
 		{
 			std::ifstream f(gameLog);
-			std::string ln;
-			while (std::getline(f, ln) && said.size() < 16384) said += ln + "\n";
+			said = banana::launcherPreview(f);
 		}
         const double logReadDone=duoDisplayTrace ? nowMs() : 0;
 		if (!said.empty())

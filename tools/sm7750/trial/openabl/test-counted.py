@@ -21,7 +21,7 @@ def reject(*args):
     raise AssertionError('accepted inconsistent BLI evidence')
 
 
-def run(root,model,pair,picker,runner,confirm):
+def run(root,model,pair,picker,runner,confirm,lab=None):
     image=root/'esp.fat'
     esp=root/'esp'
     esp.mkdir()
@@ -39,6 +39,9 @@ def run(root,model,pair,picker,runner,confirm):
     version='0.8.0.41'
     bodies={key:f'title Lab {model} {slot}\nlinux /fixture/{slot}/Image\ninitrd /fixture/{slot}/initrd\n'.encode()
             for key,slot in zip(('trial','previous'),pair)}
+    if lab:
+        bodies=dict(zip(("trial","previous"),(lab[slot][0] for slot in pair)))
+        digest=lab[pair[0]][1]
     pins={k:hashlib.sha256(v).digest() for k,v in bodies.items()}
 
     def mount():
@@ -56,13 +59,17 @@ def run(root,model,pair,picker,runner,confirm):
     entries.mkdir(parents=True)
     (entries/(trial+'+2.conf')).write_bytes(bodies['trial'])
     (entries/previous).write_bytes(bodies['previous'])
+    config=esp/'loader/loader.conf'
+    config.write_text(f'timeout 0\neditor no\ndefault {trial}.conf\n')
     record.write_text(f'{pair[0]} {pair[1]} {version} {digest} 0\n')
     close()
     for n in range(3):
         mount()
         before=inventory()
         need(record.read_text()==f'{pair[0]} {pair[1]} {version} {digest} {n}\n')
-        args=[picker,trial+'.conf']
+        default=config.read_text().splitlines()[-1].split()
+        need(default==["default",trial+".conf"])
+        args=[picker,default[1]]
         picked=subprocess.check_output(args+sorted(before),text=True).splitlines()
         need(picked==subprocess.check_output(args+sorted(before,reverse=True),text=True).splitlines())
         selected=wire(picked[0])
@@ -115,13 +122,18 @@ def run(root,model,pair,picker,runner,confirm):
 if __name__=='__main__':
     os.unshare(os.CLONE_NEWNS)
     subprocess.run(['mount','--make-rprivate','/'],check=True)
+    lab=None
+    if sys.argv[1]=="--lab":
+        from lab import inputs
+        lab=inputs(Path(sys.argv[2]),Path(sys.argv[3]))
+        del sys.argv[1:4]
     picker=str(Path(sys.argv[1]).resolve())
     runner=[str(Path(a).resolve()) if '/' in a else a for a in sys.argv[2:]]
     for model in ('retroid-duo','retroid-duo-lite-plus'):
         for pair,confirm in [(p,c) for p in ('ab','ba') for c in (-1,0,1)]:
             folder=Path(tempfile.mkdtemp(dir='/dev/shm'))
             try:
-                run(folder,model,pair,picker,runner,confirm)
+                run(folder,model,pair,picker,runner,confirm,lab)
             finally:
                 if os.path.ismount(folder/'esp'):
                     subprocess.run(['umount',folder/'esp'],check=True)

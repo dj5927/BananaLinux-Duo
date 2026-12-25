@@ -1,0 +1,1055 @@
+--- a/system/rootfs/usr/libexec/banana/duo-ota-feed-policy
++++ b/system/rootfs/usr/libexec/banana/duo-ota-feed-policy
+@@ -20,7 +20,7 @@
+ MAX_FEED = 8 * 1024 * 1024
+ MAX_SELECTION = 16 * 1024
+ LITE = "duolite"
+-VERSION = re.compile(r"([0-9]+(?:\.[0-9]+){2,3})(?:-duo-(alpha|beta)\.([0-9]+)|-beta([0-9]+))")
++VERSION = re.compile(r"([0-9]+(?:\.[0-9]+){2,3})(?:-duo-(alpha|beta)\.([0-9]+)|-beta([0-9]+))?")
+ BOARDS = {
+     LITE: {
+         "board": LITE, "model": "retroid-duo-lite", "soc": "SM6125",
+@@ -73,6 +73,8 @@
+     match = VERSION.fullmatch(value)
+     need(match is not None, "invalid Duo version")
+     base = tuple(int(n) for n in match.group(1).split("."))
++    if match.group(3) is None and match.group(4) is None:
++        return base + (0,) * (4 - len(base)), 2, 0
+     stage = 0 if match.group(2) == "alpha" else 1
+     ordinal = int(match.group(3) or match.group(4))
+     need(ordinal > 0, "invalid prerelease ordinal")
+@@ -120,34 +122,56 @@
+     return value
+ 
+ 
++def admit_assets(assets, expected, tag):
++    """Admit exact RGDS compact index or full uploaded GitHub asset objects.
++    Derive basename only for the literal two-field compact record. For full
++    objects insist on explicit name and uploaded state; neither format may
++    redirect a required asset across repositories/tags or hide a duplicate.
++    """
++    if type(assets) is not list or any(type(a) is not dict for a in assets):
++        return None
++    admitted = {}
++    schema = None
++    for asset in assets:
++        url = asset.get("browser_download_url")
++        compact = set(asset) == {"size", "browser_download_url"}
++        basename = url.rsplit("/", 1)[-1] if isinstance(url, str) else ""
++        name = basename if compact else asset.get("name")
++        if not isinstance(name, str) or name not in expected:
++            if basename in expected:
++                return None
++            continue
++        size = asset.get("size")
++        if (name in admitted or type(size) is not int or not 0 < size <= expected[name]
++                or (not compact and asset.get("state") != "uploaded")
++                or url != RELEASES + tag + "/" + name):
++            return None
++        if schema is not None and schema != compact:
++            return None
++        schema = compact
++        admitted[name] = (size, url)
++    return admitted if set(admitted) == set(expected) else None
++
++
+ def release_candidate(release, policy):
+-    # Only prerelease versions admitted by the existing archive verifier exist
+-    # for this source. A source-only tag or non-prerelease beta must not
+-    # masquerade as a firmware release.
++    # Stable and trial versions use exact matching GitHub metadata;
++    # a source-only tag or mismatched prerelease flag cannot masquerade as firmware.
+     tag = release.get("tag_name")
+     if (not isinstance(tag, str) or not tag.startswith("v")
+-            or release.get("draft") is not False or release.get("prerelease") is not True):
++            or release.get("draft") is not False or type(release.get("prerelease")) is not bool):
+         return None
+     version = tag[1:]
+     try:
+         key = version_key(version)
+     except ValueError:
+         return None
++    if release["prerelease"] != (key[1] < 2):
++        return None
+     package = policy["package_prefix"] + version + ".update.tar"
+     checksum = policy["checksum"]
+     expected = {package: MAX_ARCHIVE, checksum: MAX_SELECTION}
+-    admitted = {}
+-    for asset in release.get("assets", []):
+-        name = asset.get("name")
+-        if not isinstance(name, str) or name not in expected:
+-            continue
+-        size = asset.get("size")
+-        url = asset.get("browser_download_url")
+-        if (name in admitted or type(size) is not int or not 0 < size <= expected[name]
+-                or asset.get("state") != "uploaded" or url != RELEASES + tag + "/" + name):
+-            return None
+-        admitted[name] = (size, url)
+-    if set(admitted) != set(expected):
++    admitted = admit_assets(release.get("assets", []), expected, tag)
++    if admitted is None:
+         return None
+     body = release.get("body")
+     # The shell/UI protocol is one key per line. Never emit release-body lines
+@@ -155,7 +179,7 @@
+     notes = ""
+     if isinstance(body, str):
+         notes = " ".join("".join(ch if ch.isprintable() else " " for ch in body).split())[:1024]
+-    return key, {"state": "newer", "latest": version, "tag": tag, "prerelease": "1",
++    return key, {"state": "newer", "latest": version, "tag": tag, "prerelease": str(int(release["prerelease"])),
+                  "file": package, "url": admitted[package][1], "size": str(admitted[package][0]),
+                  "sums": admitted[checksum][1], "notes": notes}
+ 
+@@ -164,8 +188,6 @@
+     policy = board_policy(board)
+     current_key = version_key(current)
+     need(prerelease in ("on", "off"), "invalid prerelease setting")
+-    if prerelease == "off":
+-        return {"state": "none"}
+     ranked = {}
+     ambiguous = set()
+     for release in releases:
+@@ -173,6 +195,7 @@
+         if candidate is None:
+             continue
+         key, fields = candidate
++        if prerelease=="off" and fields["prerelease"]=="1":continue
+         if key in ranked:
+             ambiguous.add(key)
+         else:
+--- a/system/rootfs/usr/libexec/banana/duolite-ota-preflight
++++ b/system/rootfs/usr/libexec/banana/duolite-ota-preflight
+@@ -11,16 +11,18 @@
+ FAMILY = b"duolite-rgds-v1\n"
+ DTB = "sm6125-retroid-pocket-duo-lite.dtb"
+ REQUIRED = {"Image", DTB, "rootfs.squashfs", "VERSION", "board", "family"}
+-VERSION = r"[0-9]+(?:\.[0-9]+){2,3}(?:-duo-(?:alpha|beta)\.[0-9]+|-beta[0-9]+)"
++VERSION = r"[0-9]+(?:\.[0-9]+){2,3}(?:-duo-(?:alpha|beta)\.[0-9]+|-beta[0-9]+)?"
+ 
+ def version_key(value):
+     # The numerical base is unchanged between alpha.6 and public beta1.
+     # Normalise historical Duo names before comparing their stage/ordinal.
+-    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+){2,3})(?:-duo-(alpha|beta)\.([0-9]+)|-beta([0-9]+))", value)
++    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+){2,3})(?:-duo-(alpha|beta)\.([0-9]+)|-beta([0-9]+))?", value)
+     if not match:
+         raise ValueError("invalid Duo version")
+     base = tuple(int(n) for n in match.group(1).split("."))
+     numbers = base + (0,) * (4 - len(base))
++    if match.group(3) is None and match.group(4) is None:
++        return numbers, 2, 0
+     stage = 0 if match.group(2) == "alpha" else 1
+     ordinal = int(match.group(3) or match.group(4))
+     if ordinal < 1:
+--- a/system/rootfs/usr/libexec/banana/duo-signed-online-foundation.py
++++ b/system/rootfs/usr/libexec/banana/duo-signed-online-foundation.py
+@@ -6,7 +6,7 @@
+ from pathlib import Path
+ from importlib.machinery import SourceFileLoader
+ from importlib.util import spec_from_loader,module_from_spec
+-import re
++import re,stat
+ def module(name, filename):
+     spec=spec_from_loader(name,SourceFileLoader(name,str(Path(__file__).with_name(filename))))
+     result=module_from_spec(spec);spec.loader.exec_module(result);return result
+@@ -15,34 +15,30 @@
+ need=feed.need
+ SCHEMA="banana-duolite-public-owner-clean-release-v1"
+ PROFILE="owner-clean-reconstruct-on-device-v1"
++DIRECT_PROFILE="direct-prebuilt-root-v1"
+ def signed_candidate(row,board):
+     policy=feed.board_policy(board)
+     candidate=feed.release_candidate(row,policy)
+     if candidate is None:return None
+     ver,fields=candidate
+     prefix=fields["file"]
+-    names={prefix+".release-manifest.json":16384,prefix+".release-manifest.sig":64}
+-    found={}
+-    for asset in row.get("assets",[]):
+-        name=asset.get("name")
+-        if not isinstance(name,str) or name not in names:continue
+-        size=asset.get("size")
+-        if (name in found or type(size) is not int or not 0<size<=names[name] or
+-            (name.endswith(".sig") and size!=64) or asset.get("state")!="uploaded" or
+-            asset.get("browser_download_url")!=feed.RELEASES+fields["tag"]+"/"+name):return None
+-        found[name]=(asset["browser_download_url"],size)
+-    if set(found)!=set(names):return None
+-    return ver,{**fields,"manifest":found[prefix+".release-manifest.json"][0],"manifest_size":found[prefix+".release-manifest.json"][1],"signature":found[prefix+".release-manifest.sig"][0]}
++    names={prefix:feed.MAX_ARCHIVE,policy["checksum"]:feed.MAX_SELECTION,
++           prefix+".release-manifest.json":16384,prefix+".release-manifest.sig":64}
++    found=feed.admit_assets(row.get("assets", []),names,fields["tag"])
++    if found is None or found[prefix+".release-manifest.sig"][0]!=64:return None
++    return ver,{**fields,"manifest":found[prefix+".release-manifest.json"][1],
++                "manifest_size":found[prefix+".release-manifest.json"][0],
++                "signature":found[prefix+".release-manifest.sig"][1]}
+ def select_signed(releases,board,current,prerelease):
+     feed.board_policy(board)
+     cur=feed.version_key(current)
+     need(prerelease in ("on","off"),"invalid prerelease setting")
+-    if prerelease=="off":return {"state":"none"}
+     ranked={}; ambiguous=set()
+     for row in releases:
+         candidate=signed_candidate(row,board)
+         if candidate is None:continue
+         version,fields=candidate
++        if prerelease=="off" and fields["prerelease"]=="1":continue
+         if version in ranked:ambiguous.add(version)
+         ranked[version]=fields
+     for key in ambiguous:ranked.pop(key,None)
+@@ -51,7 +47,8 @@
+     return ranked[best] if best>cur else {"state":"current"}
+ def digest(value):
+     return isinstance(value,str) and private.SHA.fullmatch(value) is not None
+-def verify_release_metadata(releases,board,current,prerelease,data,signature,release_key,pinned_key_sha256,installed_policy_sha256,work_parent=None):
++def verify_release_metadata(releases,board,current,prerelease,data,signature,release_key,pinned_key_sha256,installed_policy_sha256,work_parent=None,*,profile=PROFILE):
++    need(profile in (PROFILE,DIRECT_PROFILE),"unknown verified release profile")
+     chosen=select_signed(releases,board,current,prerelease)
+     need(chosen["state"]=="newer","no exact signed release candidate")
+     need(len(data)==chosen["manifest_size"] and len(signature)==64,"signed metadata differs from selected release size")
+@@ -60,7 +57,7 @@
+     keys={"schema","profile","repository","tag","board","family","layout","release","from_releases","archive","members","owner_firmware_policy_sha256","source_receipt_sha256"}
+     need(set(m)==keys,"wrong public release schema")
+     need((m["schema"],m["profile"],m["repository"],m["tag"],m["board"],m["family"],m["layout"],m["release"])==
+-        (SCHEMA,PROFILE,feed.REPOSITORY,chosen["tag"],board,private.FAMILY,private.LAYOUT,chosen["latest"]),"foreign release identity")
++        (SCHEMA,profile,feed.REPOSITORY,chosen["tag"],board,private.FAMILY,private.LAYOUT,chosen["latest"]),"foreign release identity")
+     versions=m["from_releases"]
+     need(type(versions) is list and 0<len(versions)<=16 and all(isinstance(v,str) for v in versions) and len(set(versions))==len(versions) and current in versions,"unqualified starting release")
+     need(all(feed.version_key(v)<feed.version_key(m["release"]) for v in versions),"non-monotonic starting releases")
+@@ -74,3 +71,47 @@
+         need(type(value) is dict and set(value)=={"bytes","sha256"} and type(value["bytes"]) is int and 0<value["bytes"]<=cap and digest(value["sha256"]),"bad member hash/size")
+     private.verify_signature({"key_sha256":pinned_key_sha256},release_key,data,signature,work_parent)
+     return chosen,m
++
++def verify_direct_downloaded_file(path, manifest, extract=None):
++    """Reuse strict existing RGDS-style full tar validator; no reconstruction.
++    Caller must first independently verify the detached signed release manifest.
++    Extraction is to an ordinary fresh staging directory only; no slot access.
++    """
++    need(manifest["schema"] == SCHEMA and manifest["profile"] == DIRECT_PROFILE,
++         "not authenticated complete prebuilt root profile")
++    private.verify_archive(Path(path), {"release": manifest["release"]}, manifest, extract)
++    return manifest
++
++def verify_direct_package(releases,board,current,prerelease,data,signature,
++                          release_key,pinned_key_sha256,installed_policy_sha256,
++                          archive,extract=None,work_parent=None):
++    chosen,manifest=verify_release_metadata(releases,board,current,prerelease,data,
++        signature,release_key,pinned_key_sha256,installed_policy_sha256,
++        work_parent,profile=DIRECT_PROFILE)
++    verify_direct_downloaded_file(archive, manifest, extract)
++    return chosen,manifest
++
++def verify_direct_local_metadata(path, current, data, signature, release_key,
++                                 pinned_key_sha256, installed_policy_sha256,
++                                 work_parent=None):
++    # Local archive has no live feed; reuse same exact selection contract via
++    # the signed self-description, and verify independently with pinned key.
++    path=Path(path)
++    m=private.parse(data)
++    need(m.get("profile")==DIRECT_PROFILE and m.get("repository")==feed.REPOSITORY,
++         "not direct local release metadata")
++    row=m["archive"]; tag=m["tag"]
++    sizes={row["name"]:row["bytes"],"SHA256SUMS-duolite-rgds.txt":1,
++           row["name"]+".release-manifest.json":len(data),
++           row["name"]+".release-manifest.sig":len(signature)}
++    releases=[{"tag_name":tag,"draft":False,"prerelease":feed.version_key(m["release"])[1]<2,
++        "assets":[{"name":n,"size":size,"state":"uploaded",
++            "browser_download_url":feed.RELEASES+tag+"/"+n} for n,size in sizes.items()]}]
++    _,m=verify_release_metadata(releases,"duolite",current,"on",data,signature,
++                    release_key,pinned_key_sha256,installed_policy_sha256,
++                    work_parent,profile=DIRECT_PROFILE)
++    st=path.lstat()
++    need(path.name==m["archive"]["name"] and path.resolve()==path.absolute() and
++         stat.S_ISREG(st.st_mode) and st.st_size==m["archive"]["bytes"],
++         "wrong local direct archive path or size")
++    return m
+--- a/system/rootfs/usr/libexec/banana/duolite-leaf-online
++++ b/system/rootfs/usr/libexec/banana/duolite-leaf-online
+@@ -7,22 +7,23 @@
+ from pathlib import Path
+ from importlib.machinery import SourceFileLoader
+ from importlib.util import spec_from_loader,module_from_spec
+-import urllib.request,urllib.parse,ssl,json,os,stat,tempfile,hashlib,struct,subprocess,sys,fcntl,time,re,secrets
++import urllib.request,urllib.parse,ssl,json,os,stat,tempfile,hashlib,struct,subprocess,sys,fcntl,time,re,secrets,shutil
+ _s=spec_from_loader("leaf_online",SourceFileLoader("leaf_online",str(Path(__file__).with_name("duo-signed-leaf-online.py"))))
+ leaf=module_from_spec(_s);_s.loader.exec_module(leaf)
+ q=leaf.private;feed=leaf.feed;need=leaf.need
+-FEED="https://api.github.com/repos/dj5927/BananaLinux-Duo/releases?per_page=20"
++F=leaf.base
++FEED="https://raw.githubusercontent.com/dj5927/BananaLinux-Duo/refs/heads/beta6-recovery-source/ota/duolite/releases.json"
+ RELEASE_KEY=Path("/etc/banana/leaf-ota-release-public.pem")
+ PROFILE=Path("/etc/banana/leaf-ota-profile.json")
+ ENABLED=Path("/etc/banana/leaf-ota-enabled")
+ MARKER=b"duolite-signed-leaf-online-v1\n"
+-CACHE=".leaf-online-v1"
+-CHECK=".check-duolite-signed-leaf-v1"
+-PARTIAL=".partial-duolite-signed-leaf-v1"
+-STAGED=".staged-duolite-signed-leaf-v1"
++CACHE=".direct-online-recovery-index-v1"
++CHECK=".check"
++PARTIAL=".partial"
++STAGED="."
+ RUNTIME=Path("/run/banana")
+-DL=RUNTIME/"leaf-update-download"
+-PID=RUNTIME/"leaf-update-download.pid"
++DL=RUNTIME/"update-download"
++PID=RUNTIME/"update-download.pid"
+ TOKEN=RUNTIME/"leaf-update-download.token"
+ CANCEL=RUNTIME/"leaf-update-cancel.token"
+ class Cancelled(Exception):pass
+@@ -50,7 +51,7 @@
+         self.opener=opener or urllib.request.build_opener(urllib.request.ProxyHandler({}),Redirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+     def request(self,url,offset=0):
+         exact_url(url)
+-        headers={"User-Agent":"BananaOS-Duo-signed-leaf-v1","Accept-Encoding":"identity"}
++        headers={"User-Agent":"BananaOS-Duo-signed-direct-v1","Accept-Encoding":"identity"}
+         if offset:headers["Range"]="bytes="+str(offset)+"-"
+         return self.opener.open(urllib.request.Request(url,headers=headers),timeout=30)
+     def small(self,url,limit,exact=None):
+@@ -229,18 +230,115 @@
+         return {"release_key":release_key,"pinned_key_sha256":cfg["release_key_sha256"],"identity_data":identity,"live_root":base,
+                 "allowed_modes":cfg["allowed_modes"],"reconstruction":cfg["reconstruction"],"work_parent":work,"policy_trust":policy_trust}
+     return q.immutable_identity(identity)["release"],same,trust
++
++class DirectController(Controller):
++    def check(self):
++        self.check_same()
++        atomic(self.cache/"feed.json",self.http.small(FEED,feed.MAX_FEED))
++        releases=feed.load_feed(self.cache/"feed.json")
++        selected=F.select_signed(releases,self.board,self.current,self.pre)
++        if selected["state"]!="newer":
++            fields=self.context(selected);self.save_check(fields);return fields
++        md=self.http.small(selected["manifest"],16384,selected["manifest_size"])
++        sig=self.http.small(selected["signature"],64,64)
++        row,m=F.verify_release_metadata(releases,self.board,self.current,self.pre,
++              md,sig,**self.trust_for(md,sig),profile=F.DIRECT_PROFILE)
++        self.check_same()
++        atomic(self.cache/"manifest.json",md);atomic(self.cache/"manifest.sig",sig)
++        fields=self.context({**row,"manifest_digest":q.sha(md),"archive_digest":m["archive"]["sha256"]})
++        self.save_check(fields);return fields
++    def download(self):
++        self.check_same()
++        releases=feed.load_feed(self.cache/"feed.json")
++        md=regular(self.cache/"manifest.json",16384);sig=regular(self.cache/"manifest.sig",64)
++        selected,m=F.verify_release_metadata(releases,self.board,self.current,self.pre,
++                 md,sig,**self.trust_for(md,sig),profile=F.DIRECT_PROFILE)
++        fields=feed.read_selection(self.updates/CHECK)
++        need(fields.get("manifest_digest")==q.sha(md) and
++             fields.get("archive_digest")==m["archive"]["sha256"] and
++             all(fields.get(k)==str(selected[k]) for k in ("latest","tag","file","url","size","sums","manifest","signature","manifest_size")),
++             "direct signed selection changed")
++        checksum=self.http.small(selected["sums"],16384)
++        need(feed.checksum_for(checksum,self.board,selected["file"])==m["archive"]["sha256"],
++             "release checksum disagrees with signature")
++        path=self.partial/selected["file"]
++        final=self.updates/selected["file"]
++        total=int(selected["size"])
++        # Existing complete archive is reverified rather than downloaded twice.
++        if final.is_file() and not final.is_symlink():
++            F.verify_direct_downloaded_file(final,m)
++        else:
++            if path.exists():
++                need(path.is_file() and not path.is_symlink(),"unsafe partial archive")
++            have=path.stat().st_size if path.exists() else 0
++            need(have<=total,"oversized partial archive")
++            need(shutil.disk_usage(self.updates).free>=total-have+total+32*1024**2,
++                 "not enough space for direct package and unpacked copy")
++            def progress(line):
++                self.check_same();self.status(line)
++            self.http.transfer(selected["url"],path,total,progress)
++            self.status("verifying")
++            try:F.verify_direct_downloaded_file(path,m)
++            except ValueError:
++                self.check_same()
++                if path.is_file() and not path.is_symlink():path.unlink()
++                raise
++            self.check_same()
++            need(not os.path.lexists(final),"direct package appeared concurrently")
++            os.replace(path,final)
++        atomic(self.updates/(selected["file"]+".release-manifest.json"),md)
++        atomic(self.updates/(selected["file"]+".release-manifest.sig"),sig)
++        self.check_same();self.status("ready "+str(final));return final
++
++def list_direct(updates,current,trust_for,check_same):
++    """Bounded ordinary RGDS update folder list; full archive validated at apply."""
++    updates=Path(updates);ordinary_dir(updates);check_same();rows=[]
++    for index,path in enumerate(updates.iterdir()):
++        need(index<256,"too many update entries")
++        if not re.fullmatch(r"banana-duolite-rgds-[A-Za-z0-9.+-]{1,64}\.update\.tar",path.name):continue
++        try:
++            md=regular(Path(str(path)+".release-manifest.json"),16384)
++            sig=regular(Path(str(path)+".release-manifest.sig"),64)
++            m=F.verify_direct_local_metadata(path,current,md,sig,**trust_for(md,sig))
++            rows.append((feed.version_key(m["release"]),path,m["release"]))
++        except (OSError,ValueError,KeyError,TypeError,UnicodeError,subprocess.SubprocessError):continue
++    check_same()
++    return [(path,version) for _,path,version in sorted(rows,reverse=True)]
++
++def direct_bootstrap(work):
++    # Transitional Beta10/Beta11 owner identity: do not remove its immutable
++    # key/card guard or infer a new public profile. Future public root trust
++    # requires independently approved complete root and migration review.
++    need(q.regular_bytes(ENABLED,256,True)==MARKER,"signed direct migration not qualified")
++    identity,_,card=q.runtime_files(work,None,None)
++    cfg=q.parse(q.regular_bytes(PROFILE,16384,True))
++    leaf.exact(cfg,("schema","release_key_sha256","allowed_modes","reconstruction"),"wrong immutable bootstrap profile")
++    need(cfg["schema"]=="duolite-signed-leaf-online-profile-v1" and leaf.digest(cfg["release_key_sha256"]),
++         "wrong direct trust bootstrap")
++    release_key=q.regular_bytes(RELEASE_KEY,4096,True)
++    with tempfile.TemporaryDirectory(prefix="release-key-",dir=work) as w:
++        need(q.key_fingerprint(release_key,Path(w))==cfg["release_key_sha256"],"wrong release key")
++    installed=q.immutable_identity(identity)
++    def same():need(q.card_witness()==card,"external card changed")
++    def trust(md,sig):
++        return {"release_key":release_key,"pinned_key_sha256":cfg["release_key_sha256"],
++                "installed_policy_sha256":installed["owner_firmware_receipt_sha256"],"work_parent":work}
++    return installed["release"],same,trust
++
+ def main():
+-    need(len(sys.argv)==2 and sys.argv[1] in ("check","download","list","cancel"),"leaf tool is check/download only; no apply")
++    need(len(sys.argv)==2 and sys.argv[1] in ("check","download","list","cancel","protocol"),"update tool is check/download/list/cancel/protocol; no apply")
+     # Marker and immutable runtime checks precede all cache/network work.
+     need(os.geteuid()==0 and q.mount_record("/run")[2]=="tmpfs","trusted runtime required")
+     with tempfile.TemporaryDirectory(prefix="banana-private-ota.",dir=q.RUN) as d:
+-        work=Path(d);current,same,trust=immutable_bootstrap(work)
++        work=Path(d);current,same,trust=direct_bootstrap(work)
++        if sys.argv[1]=="protocol":
++            same();print("direct-full-root-v1");return
+         if sys.argv[1]=="list":
+             lock=Path("/run/banana/leaf-online.lock")
+             fd=os.open(lock,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+             try:
+                 fcntl.flock(fd,fcntl.LOCK_SH|fcntl.LOCK_NB)
+-                for path,version in list_ready(q.UPDATES,current,trust,same):print(str(path)+"\t"+version+"\t"+q.BOARD)
++                for path,version in list_direct(q.UPDATES,current,trust,same):print(str(path)+"\t"+version+"\t"+q.BOARD)
+             finally:os.close(fd)
+             return
+         if sys.argv[1]=="cancel":
+@@ -265,7 +363,7 @@
+                 if token is not None and CANCEL.is_file() and not CANCEL.is_symlink() and regular(CANCEL,128)==token:
+                     raise Cancelled()
+                 atomic(DL,(line+"\n").encode())
+-            controller=Controller(q.UPDATES,HTTP(),q.BOARD,current,pre,trust,same,progress)
++            controller=DirectController(q.UPDATES,HTTP(),q.BOARD,current,pre,trust,same,progress)
+             if sys.argv[1]=="check":
+                 try:fields=controller.check()
+                 except (OSError,ValueError,KeyError,TypeError,UnicodeError,subprocess.SubprocessError):
+@@ -276,7 +374,7 @@
+                 token=(secrets.token_hex(16)+"\n").encode()
+                 atomic(TOKEN,token);atomic(PID,(str(os.getpid())+"\n").encode());atomic(DL,b"downloading 0 0\n")
+                 try:
+-                    final=controller.download();print("Verified signed leaf ready:",final.name)
++                    final=controller.download();print("Verified signed update ready:",final.name)
+                 except Cancelled:atomic(DL,b"cancelled\n")
+                 except (OSError,ValueError,KeyError,TypeError,UnicodeError,subprocess.SubprocessError):
+                     atomic(DL,b"failed: signed GitHub download refused\n");raise
+--- a/system/rootfs/usr/libexec/banana/duolite-leaf-transaction
++++ b/system/rootfs/usr/libexec/banana/duolite-leaf-transaction
+@@ -54,35 +54,40 @@
+   need(R.checked_file(dest/name,64*1024**2)==BOOT[name],'local boot copy read-back mismatch')
+ def staged_path(work,card):
+  obj=P.parse(receipt_bytes(work,'leaf-transaction.json',16384))
+- need(obj['schema']=='duolite-leaf-transaction-v1' and obj['card']==card,'leaf generation/slot mismatch')
++ need(obj['schema']=='duolite-direct-transaction-v1' and obj['card']==card,'leaf generation/slot mismatch')
+  stage=Path(obj['stage']);need(stage.parent==UPDATES and stage.name.startswith('.leaf-stage-') and stage.resolve(strict=True)==stage and stage.is_dir() and not stage.is_symlink(),'unsafe leaf staging path')
+  return obj,stage
+ def prepare(work,archive):
+  identity,_,card=P.runtime_files(work,None,None);need(P.card_witness(require_boot_ro=True)==card,'boot not read-only at admission')
+- current,same,trust=O.immutable_bootstrap(work)
+- need(archive.parent==UPDATES/'.staged-duolite-signed-leaf-v1' and archive.resolve()==archive.absolute(),'wrong verified staged archive directory')
+- md=R.read_exact(Path(str(archive)+'.release-manifest.json'),16384);sig=R.read_exact(Path(str(archive)+'.release-manifest.sig'),64)
+- t=trust(md,sig);m=V.verify_leaf_manifest('duolite',current,md,sig,**t);V.verify_downloaded_file(archive,m)
+- need(t['allowed_modes']==R.ALLOW,'wrong reconstruction allowlist')
++ current,same,trust=O.direct_bootstrap(work)
++ need(archive.parent==UPDATES and archive.resolve()==archive.absolute(),'wrong ordinary update directory')
++ md=R.read_exact(Path(str(archive)+'.release-manifest.json'),16384)
++ sig=R.read_exact(Path(str(archive)+'.release-manifest.sig'),64)
++ m=O.F.verify_direct_local_metadata(archive,current,md,sig,**trust(md,sig))
+  same();need(P.card_witness(require_boot_ro=True)==card,'card changed before staging')
+- stage=Path(tempfile.mkdtemp(prefix='.leaf-stage-',dir=UPDATES));snap=stage/'active-root.squashfs';dest=stage/'reconstruction'
+- # Stage path recorded early in trusted /run for bounded cleanup. This does
+- # not constitute install admission; verified receipt is created only after
+- # full signature/identity/raw+semantic reconstruction and local boot checks.
++ # Preserve the authenticated existing receipt and writer contract. Only a
++ # verified complete prebuilt image is extracted. No active snapshot, pseudo
++ # files, mksquashfs, kernel copying or root reconstruction.
++ need(shutil.disk_usage(UPDATES).free>=sum(x['bytes'] for x in m['members'].values())+32*1024**2,'insufficient direct staging space')
++ stage=Path(tempfile.mkdtemp(prefix='.leaf-stage-',dir=UPDATES));dest=stage/'prebuilt'
+  receipt_put(work,'leaf-stage-path',(str(stage)+'\n').encode())
+  receipt_put(work,'leaf-stage-card',P.canonical(card))
+- copy_active(card,m['from']['root'],snap)
+- result=R.build_verified_regular_root(snap,archive,md,sig,identity,t['release_key'],t['pinned_key_sha256'],t['reconstruction'],dest,run_receipt=work,policy_trust=t.get('policy_trust'))
+- copy_boot(card,dest);same();need(P.card_witness(require_boot_ro=True)==card,'card changed before receipt')
+- need(result['target']==m['to']['root'] and result['target_identity_sha256']==m['to']['identity_sha256'] and result['semantic_sha256']==m['to']['semantic_sha256'],'reconstruction receipt mismatch')
+- obj={'schema':'duolite-leaf-transaction-v1','card':card,'stage':str(stage),'manifest_sha256':P.sha(md),'signature_sha256':P.sha(sig),'archive':m['archive'],'source_identity_sha256':P.sha(identity),'target':m['to'],'result':result,'boot':BOOT}
++ O.F.verify_direct_downloaded_file(archive,m,dest)
++ same();need(P.card_witness(require_boot_ro=True)==card,'card changed before receipt')
++ boot={k:m['members'][k] for k in ('Image',P.ota.DTB)}
++ target={'release':m['release'],'root':m['members']['rootfs.squashfs']}
++ obj={'schema':'duolite-direct-transaction-v1','card':card,'stage':str(stage),
++      'manifest_sha256':P.sha(md),'signature_sha256':P.sha(sig),'archive':m['archive'],
++      'source_identity_sha256':P.sha(identity),'target':target,'boot':boot}
++ receipt_put(work,'rollback-manifest.json',md)
++ receipt_put(work,'rollback-manifest.sig',sig)
+  receipt_put(work,'leaf-transaction.json',P.canonical(obj))
+- receipt_put(work,'leaf-to-version',(m['to']['release']+'\n').encode())
+- receipt_put(work,'leaf-root-size',(str(m['to']['root']['bytes'])+'\n').encode())
+- receipt_put(work,'leaf-root-sha256',(m['to']['root']['sha256']+'\n').encode())
++ receipt_put(work,'leaf-to-version',(target['release']+'\n').encode())
++ receipt_put(work,'leaf-root-size',(str(target['root']['bytes'])+'\n').encode())
++ receipt_put(work,'leaf-root-sha256',(target['root']['sha256']+'\n').encode())
+  receipt_put(work,'leaf-stage-dir',(str(dest)+'\n').encode())
+- receipt_put(work,'leaf-boot-sums',''.join(f"{v['sha256']}  {k}\n" for k,v in sorted(BOOT.items())).encode())
+- print(m['to']['release'])
++ receipt_put(work,'leaf-boot-sums',''.join(f"{v['sha256']}  {k}\n" for k,v in sorted(boot.items())).encode())
++ print(target['release'])
+ def recheck(work,fd,full=False):
+  identity,_,card=P.runtime_files(work,None,None);obj,stage=staged_path(work,card)
+  need(P.sha(identity)==obj['source_identity_sha256'],'installed identity changed')
+@@ -91,9 +96,9 @@
+   st=os.fstat(fd);major,minor=map(int,card['INACTIVE_DEV'].split(':'))
+   need(stat.S_ISBLK(st.st_mode) and st.st_rdev==os.makedev(major,minor),'inactive slot FD changed')
+  if full:
+-  root=stage/'reconstruction/rootfs.squashfs'
+-  need(R.checked_file(root,P.ota.MAX_ROOT)==obj['target']['root'],'reconstructed root changed before write')
+-  for k,v in obj['boot'].items():need(R.checked_file(stage/'reconstruction'/k,64*1024**2)==v,'staged unchanged boot asset altered')
++  root=stage/'prebuilt/rootfs.squashfs'
++  need(R.checked_file(root,P.ota.MAX_ROOT)==obj['target']['root'],'prebuilt root changed before write')
++  for k,v in obj['boot'].items():need(R.checked_file(stage/'prebuilt'/k,64*1024**2)==v,'staged signed boot asset altered')
+  print('PASS')
+ def cleanup(work):
+  try:
+@@ -104,7 +109,170 @@
+   # Only generated current-run staging directory; no update package, ROM or save paths.
+   shutil.rmtree(stage)
+  except (OSError,ValueError,TypeError,KeyError):pass
++STAGED=Path('/data/banana/updates/.staged-duolite-signed-leaf-v1')
++CFG=Path('/etc/banana/leaf-ota-profile.json');KEY=Path('/etc/banana/leaf-ota-release-public.pem')
++TOOL=Path('/usr/libexec/banana/leaf-tools/unsquashfs')
++def rollback_measurement(x):
++    need(type(x) is dict and set(x)=={'bytes','sha256'} and type(x['bytes']) is int and 0<x['bytes']<=P.ota.MAX_ROOT and P.SHA.fullmatch(x['sha256']),'invalid signed root extent')
++def rollback_pair(md,sig,key,pin,current,previous,work):
++    P.verify_signature({'key_sha256':pin},key,md,sig,work)
++    m=P.parse(md);schema=m.get('schema')
++    need(schema in ('duolite-ota-leaf-delta-v1','duolite-ota-leaf-delta-v2') and (m.get('board'),m.get('family'),m.get('layout'),m.get('channel'))==(P.BOARD,P.FAMILY,P.LAYOUT,'owner-signed-leaf-v1'),'wrong signed rollback family')
++    a,b=m['from'],m['to']
++    for x in (a,b):
++        rollback_measurement(x['root']);need(P.SHA.fullmatch(x['identity_sha256']) is not None,'bad identity digest')
++    need(P.ota.version_key(b['release'])>P.ota.version_key(a['release']),'bad signed version order')
++    i,j=P.immutable_identity(current),P.immutable_identity(previous)
++    need(all(i[k]==j[k] for k in ('owner_id','key_sha256','owner_firmware_receipt_sha256','board','family','layout')),'previous slot belongs to a different owner or family')
++    by={a['release']:a,b['release']:b}
++    need(i['release']!=j['release'] and set(by)=={i['release'],j['release']},'manifest does not bind both installed versions')
++    need(by[i['release']]['identity_sha256']==P.sha(current) and by[j['release']]['identity_sha256']==P.sha(previous),'signed slot identities mismatch')
++    return by[i['release']]['root'],by[j['release']]['root']
++def rollback_held_measure(fd,expected,same=lambda:None):
++    rollback_measurement(expected);size=expected['bytes']
++    head=os.pread(fd,96,0);need(len(head)==96 and head[:4]==b'hsqs','slot is not SquashFS')
++    used=struct.unpack_from('<Q',head,40)[0]
++    need(0<used<=size and size-used<4096 and not size%4096,'wrong padded SquashFS extent')
++    h=hashlib.sha256();pos=0
++    while pos<size:
++        same();chunk=os.pread(fd,min(16*1024**2,size-pos),pos);need(chunk,'short slot read')
++        h.update(chunk);pos+=len(chunk)
++    same();need(h.hexdigest()==expected['sha256'],'signed slot root hash mismatch')
++def rollback_read_leaf(fd,name,limit=16384):
++    out=subprocess.run([str(TOOL),'-processors','1','-cat',f'/proc/self/fd/{fd}',name],check=True,capture_output=True,pass_fds=(fd,),timeout=30,env={'PATH':'/usr/bin:/bin','LC_ALL':'C'}).stdout
++    need(0<len(out)<=limit,'invalid immutable slot metadata');return out
++def rollback_boot_check(slot,version,expected_boot):
++    base=Path('/boot')/slot
++    need(base.resolve()==base.absolute() and base.is_dir(),'unsafe boot slot path')
++    need(P.regular_bytes(base/'FAMILY',256)==(P.FAMILY+'\n').encode() and P.regular_bytes(base/'VERSION',256)==(version+'\n').encode(),'boot slot metadata mismatch')
++    need(set(expected_boot)==set(BOOT),'wrong signed boot member roster')
++    for n,expected in expected_boot.items():
++        data=P.regular_bytes(base/n,64*1024**2)
++        need({'bytes':len(data),'sha256':P.sha(data)}==expected,'boot asset does not match signed prior image')
++def rollback_witness(fd,slot):
++    need(os.geteuid()==0 and slot in ('a','b'),'wrong rollback scope')
++    card=P.card_witness(require_boot_ro=True)
++    need(slot!=card['SLOT'],'rollback target is running slot')
++    st=os.fstat(fd);major,minor=map(int,card['INACTIVE_DEV'].split(':'))
++    need(stat.S_ISBLK(st.st_mode) and st.st_rdev==os.makedev(major,minor),'inactive rollback FD differs')
++    dev=card['INACTIVE_DEV']
++    need(not any(l.split()[2]==dev for l in Path('/proc/self/mountinfo').read_text().splitlines() if len(l.split())>=5),'rollback slot is mounted')
++    return card
++def rollback_evidence(md,sig,release_key,pin,owner_key,owner,work):
++    # A direct from_releases list is not a source-root attestation. Retain
++    # separate signed evidence for each actual installed image.
++    m=P.parse(md);schema=m.get('schema')
++    records=[]
++    if schema in ('duolite-ota-leaf-delta-v1','duolite-ota-leaf-delta-v2'):
++        P.verify_signature({'key_sha256':pin},release_key,md,sig,work)
++        need((m.get('board'),m.get('family'),m.get('layout'),m.get('channel'))==(P.BOARD,P.FAMILY,P.LAYOUT,'owner-signed-leaf-v1'),'wrong signed rollback family')
++        a,b=m['from'],m['to'];need(P.ota.version_key(b['release'])>P.ota.version_key(a['release']),'wrong signed order')
++        for item in (a,b):
++            rollback_measurement(item['root']);need(P.SHA.fullmatch(item['identity_sha256']) is not None,'bad signed identity digest')
++            records.append({'release':item['release'],'root':item['root'],'boot':BOOT,'identity_sha256':item['identity_sha256'],'source_receipt_sha256':None,'source_releases':[] if item is a else [a['release']],'source_identity_sha256':None if item is a else a['identity_sha256']})
++    elif schema==O.F.SCHEMA:
++        P.verify_signature({'key_sha256':pin},release_key,md,sig,work)
++        need((m.get('profile'),m.get('repository'),m.get('board'),m.get('family'),m.get('layout'))==(O.F.DIRECT_PROFILE,O.F.feed.REPOSITORY,P.BOARD,P.FAMILY,P.LAYOUT),'wrong signed direct identity')
++        need(set(m)=={'schema','profile','repository','tag','board','family','layout','release','from_releases','archive','members','owner_firmware_policy_sha256','source_receipt_sha256'},'wrong signed direct schema')
++        need(m['owner_firmware_policy_sha256']==owner['owner_firmware_receipt_sha256'] and P.SHA.fullmatch(m['source_receipt_sha256']),'wrong signed direct owner policy')
++        archive=m['archive'];need(type(archive) is dict and set(archive)=={'name','bytes','sha256'} and archive['name']=='banana-duolite-rgds-'+m['release']+'.update.tar' and type(archive['bytes']) is int and 0<archive['bytes']<=P.ota.MAX_ROOT+128*1024**2 and P.SHA.fullmatch(archive['sha256']),'wrong signed direct archive identity')
++        sources=m['from_releases'];need(type(sources) is list and 0<len(sources)<=16 and len(set(sources))==len(sources) and all(P.ota.version_key(x)<P.ota.version_key(m['release']) for x in sources),'wrong signed direct predecessor')
++        need(set(m['members'])==P.ota.REQUIRED,'wrong signed direct roster')
++        records.append({'release':m['release'],'root':m['members']['rootfs.squashfs'],'boot':{k:m['members'][k] for k in BOOT},'identity_sha256':None,'source_receipt_sha256':m['source_receipt_sha256'],'source_releases':sources,'source_identity_sha256':None})
++    elif schema==P.UPDATE_SCHEMA:
++        P.verify_signature(owner,owner_key,md,sig,work)
++        need(set(m)=={'schema','mode','from_identity_sha256','target_identity','archive','members'} and m.get('mode')==P.MODE and set(m['members'])==P.ota.REQUIRED,'wrong owner signed package schema')
++        ident=P.immutable_identity(P.canonical(m['target_identity']))
++        need(all(ident[k]==owner[k] for k in ('owner_id','key_sha256','board','family','layout','owner_firmware_receipt_sha256')),'wrong signed owner target')
++        need(P.SHA.fullmatch(m['from_identity_sha256']) is not None,'wrong owner predecessor identity')
++        archive=m['archive'];need(type(archive) is dict and set(archive)=={'name','bytes','sha256'} and archive['name']=='banana-duolite-rgds-'+ident['release']+'.update.tar' and type(archive['bytes']) is int and 0<archive['bytes']<=P.ota.MAX_ROOT+128*1024**2 and P.SHA.fullmatch(archive['sha256']),'wrong signed owner archive identity')
++        records.append({'release':ident['release'],'root':m['members']['rootfs.squashfs'],'boot':{k:m['members'][k] for k in BOOT},'identity_sha256':P.sha(P.canonical(ident)),'source_receipt_sha256':ident['source_receipt_sha256'],'source_releases':[],'source_identity_sha256':m['from_identity_sha256']})
++    else:raise ValueError('unknown signed rollback evidence')
++    for row in records:
++        P.ota.version_key(row['release']);rollback_measurement(row['root'])
++        for n,v in row['boot'].items():
++            rollback_measurement(v);need(v['bytes']<=(100*1024**2 if n=='Image' else 4*1024**2),'bad signed rollback boot measurement')
++    return records
++def rollback_choose(records,current,previous_version):
++    current_id=P.immutable_identity(current)
++    versions={current_id['release'],previous_version};need(len(versions)==2,'previous slot is same version')
++    selected={}
++    for version in versions:
++        rows=[x for x in records if x['release']==version]
++        need(rows,'no authenticated root evidence for '+version)
++        need(all(x['root']==rows[0]['root'] and x['boot']==rows[0]['boot'] for x in rows),'conflicting remembered signed root/boot evidence')
++        # Keep all independently authenticated constraints, not merely the
++        # first matching filename, and reject conflicts after raw verification.
++        selected[version]=rows
++    return selected
++def rollback_relation(selected,current,previous):
++    i,j=P.immutable_identity(current),P.immutable_identity(previous)
++    need(all(i[k]==j[k] for k in ('owner_id','key_sha256','owner_firmware_receipt_sha256','board','family','layout')),'previous slot belongs to a different owner or family')
++    identities={i['release']:current,j['release']:previous}
++    need(set(identities)==set(selected),'unexpected immutable release')
++    for version,rows in selected.items():
++        raw=identities[version];ident=P.immutable_identity(raw)
++        for row in rows:
++            need(row['identity_sha256'] is None or row['identity_sha256']==P.sha(raw),'signed identity mismatch')
++            need(row['source_receipt_sha256'] is None or row['source_receipt_sha256']==ident['source_receipt_sha256'],'signed source receipt differs')
++    older,newer=sorted(identities,key=P.ota.version_key)
++    need(any(older in row['source_releases'] or row['source_identity_sha256']==P.sha(identities[older]) for row in selected[newer]),'no authenticated predecessor relationship')
++def rollback_verify(fd,slot,work):
++    card=rollback_witness(fd,slot)
++    def same():need(rollback_witness(fd,slot)==card,'external SD generation changed')
++    current=P.regular_bytes(P.IDENTITY_PATH,16384,True)
++    current_meta=P.immutable_identity(current)
++    need(P.regular_bytes(Path('/etc/banana/board'),64)==(P.BOARD+'\n').encode() and P.regular_bytes(Path('/etc/banana/update-family'),128)==(P.FAMILY+'\n').encode() and P.regular_bytes(Path('/etc/banana/release'),128)==(current_meta['release']+'\n').encode(),'running identity mismatch')
++    cfg=P.parse(P.regular_bytes(CFG,16384,True));need(cfg['schema']=='duolite-signed-leaf-online-profile-v1','wrong immutable rollback profile')
++    key=P.regular_bytes(KEY,4096,True);owner_key=P.regular_bytes(P.PUBLIC_KEY_PATH,4096,True)
++    tool=P.regular_bytes(TOOL,128*1024**2,True,0o755)
++    need({'bytes':len(tool),'sha256':P.sha(tool)}==cfg['reconstruction']['tools']['unsquashfs'],'unqualified rollback metadata reader')
++    hint=P.regular_bytes(Path('/boot')/slot/'VERSION',128).decode('ascii').strip()
++    need(bool(__import__('re').fullmatch(r'[A-Za-z0-9.+-]{1,64}',hint)),'invalid previous version lookup');P.ota.version_key(hint)
++    candidates=[]
++    # First try retained per-slot boot receipts; otherwise earlier Beta9/10
++    # staged leaf or conventional normal package sidecars (no archive needed).
++    for sl in (card['SLOT'],slot):
++        p=Path('/boot')/sl
++        candidates.append((p/'OTA-MANIFEST.json',p/'OTA-MANIFEST.sig'))
++    for release in {current_meta['release'],hint}:
++        name='banana-duolite-rgds-'+release+'.update.tar'
++        for folder,suffix in ((UPDATES,'release'),(UPDATES,'owner'),(STAGED,'release')):
++            candidates.append((folder/(name+'.'+suffix+'-manifest.json'),folder/(name+'.'+suffix+'-manifest.sig')))
++    records=[]
++    for mdp,sigp in candidates:
++        if not (os.path.lexists(mdp) or os.path.lexists(sigp)):continue
++        md=P.regular_bytes(mdp,16384);sig=P.regular_bytes(sigp,64)
++        records.extend(rollback_evidence(md,sig,key,cfg['release_key_sha256'],owner_key,current_meta,work))
++    selected=rollback_choose(records,current,hint)
++    a=selected[current_meta['release']][0];b=selected[hint][0]
++    source=Path('/dev/mmcblk0p2' if card['SLOT']=='a' else '/dev/mmcblk0p3')
++    active=os.open(source,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW)
++    try:
++        st=os.fstat(active);major,minor=map(int,P.mount_record('/')[0].split(':'))
++        need(stat.S_ISBLK(st.st_mode) and st.st_rdev==os.makedev(major,minor),'active rollback FD differs')
++        rollback_held_measure(active,a['root'],same);rollback_held_measure(fd,b['root'],same)
++    finally:os.close(active)
++    previous=rollback_read_leaf(fd,'etc/banana/private-ota-identity.json')
++    prev_meta=P.immutable_identity(previous);rollback_relation(selected,current,previous)
++    for name,expected in (('board',P.BOARD),('update-family',P.FAMILY),('release',prev_meta['release'])):
++        need(rollback_read_leaf(fd,'etc/banana/'+name,256)==(expected+'\n').encode(),'previous slot metadata mismatch')
++    rollback_boot_check(card['SLOT'],current_meta['release'],a['boot']);rollback_boot_check(slot,prev_meta['release'],b['boot']);same()
++    return card
++def rollback_cli():
++ a=argparse.ArgumentParser();g=a.add_mutually_exclusive_group(required=True);g.add_argument('--rollback-verify',action='store_true');g.add_argument('--rollback-witness',action='store_true');a.add_argument('--slot',choices=['a','b'],required=True);a.add_argument('--fd',type=int,choices=[9],required=True);x=a.parse_args()
++ if x.rollback_witness:card=rollback_witness(x.fd,x.slot)
++ else:
++  need(not any(os.path.lexists('/etc/banana/'+m) for m in ('owner-root-incomplete','update-enabled')),'wrong immutable owner rollback scope')
++  need(P.regular_bytes(Path('/etc/banana/leaf-ota-enabled'),256,True)==b'duolite-signed-leaf-online-v1\n','rollback bootstrap not qualified')
++  with tempfile.TemporaryDirectory(prefix='banana-private-ota.',dir='/run/banana') as d:
++   P.runtime_files(Path(d),None,None)
++   card=rollback_verify(x.fd,x.slot,Path(d))
++ print(P.canonical(card).decode().strip())
+ def main():
++ if len(sys.argv)>1 and sys.argv[1] in ('--rollback-verify','--rollback-witness'):
++  rollback_cli();return
++
+  a=argparse.ArgumentParser(description=__doc__);g=a.add_mutually_exclusive_group(required=True);g.add_argument('--prepare',action='store_true');g.add_argument('--recheck',action='store_true');g.add_argument('--cleanup',action='store_true')
+  a.add_argument('--receipt',required=True,type=Path);a.add_argument('--archive',type=Path);a.add_argument('--fd',type=int);a.add_argument('--full',action='store_true');x=a.parse_args()
+  if x.prepare:
+--- a/system/rootfs/usr/libexec/banana/update-duolite-rgds
++++ b/system/rootfs/usr/libexec/banana/update-duolite-rgds
+@@ -9,8 +9,53 @@
+ # The public path retains its original hard owner-local/incomplete guard.
+ # A separate, explicit private-only operation is independently gated below;
+ # the old SA owner-test marker by itself NEVER grants any update permission.
++# The normal RGDS commands select the qualified direct full-root transport.
++# No environment-supplied transport or unauthenticated legacy fallback.
++if [ -f /etc/banana/owner-local-test-only ] && [ ! -L /etc/banana/owner-local-test-only ]; then
++    case "${1:-}" in
++        check|download|list|cancel|apply)
++            if [ "$(/usr/libexec/banana/duolite-leaf-online protocol 2>/dev/null)" = direct-full-root-v1 ]; then
++                case "$1" in
++                    check) [ "$#" = 1 ] || { [ "$#" = 2 ] && [ "$2" = --daily ]; } || exit 2
++                        exec /usr/libexec/banana/duolite-leaf-online check ;;
++                    download|cancel) [ "$#" = 1 ] || exit 2
++                        exec /usr/libexec/banana/duolite-leaf-online "$1" ;;
++                    list) [ "$#" = 1 ] || exit 2
++                        # Both scanners independently prove the immutable profile
++                        # and signed metadata before reporting a normal package.
++                        rows=$(/usr/libexec/banana/duolite-leaf-online list) || exit 1
++                        legacy=$(/usr/libexec/banana/duolite-private-ota-policy --settings-list) || exit 1
++                        # An ambiguous pair of sidecar families cannot be
++                        # offered as installable, even if one scanner passed.
++                        printf '%s\n%s\n' "$rows" "$legacy" | while IFS="$(printf '\t')" read -r p v board; do
++                            [ -n "$p" ] || continue
++                            [ "${p%/*}" = /data/banana/updates ] || continue
++                            release=0; owner=0
++                            if [ -e "$p.release-manifest.json" ] || [ -L "$p.release-manifest.json" ] || [ -e "$p.release-manifest.sig" ] || [ -L "$p.release-manifest.sig" ]; then release=1; fi
++                            if [ -e "$p.owner-manifest.json" ] || [ -L "$p.owner-manifest.json" ] || [ -e "$p.owner-manifest.sig" ] || [ -L "$p.owner-manifest.sig" ]; then owner=1; fi
++                            case "$release:$owner" in 1:0|0:1) printf '%s\t%s\t%s\n' "$p" "$v" "$board" ;; esac
++                        done
++                        exit 0 ;;
++                    apply) [ "$#" = 2 ] || exit 2
++                        p=$2
++                        case "$p" in /data/banana/updates/banana-duolite-rgds-*.update.tar) ;; *) exit 2 ;; esac
++                        [ "${p%/*}" = /data/banana/updates ] || exit 2
++                        # Selector only. Existing signed writer reauthenticates
++                        # every member, exact owner/card/slot, and readback.
++                        release=0; owner=0
++                        if [ -e "$p.release-manifest.json" ] || [ -L "$p.release-manifest.json" ] || [ -e "$p.release-manifest.sig" ] || [ -L "$p.release-manifest.sig" ]; then release=1; fi
++                        if [ -e "$p.owner-manifest.json" ] || [ -L "$p.owner-manifest.json" ] || [ -e "$p.owner-manifest.sig" ] || [ -L "$p.owner-manifest.sig" ]; then owner=1; fi
++                        if [ "$release:$owner" = 1:0 ]; then set -- apply-online-signed-leaf "$p"
++                        elif [ "$release:$owner" = 0:1 ]; then set -- apply-private-local-signed "$p"
++                        else echo "update: missing or ambiguous signed package metadata" >&2; exit 1; fi ;;
++                esac
++            fi ;;
++    esac
++fi
+ PRIVATE_LOCAL=0
+ LEAF_LOCAL=0
++ROLLBACK_OWNER=0
++if [ "${1:-}" = switch ] && [ -f /etc/banana/owner-local-test-only ] && [ ! -L /etc/banana/owner-local-test-only ]; then ROLLBACK_OWNER=1; fi
+ if [ "${1:-}" = apply-private-local-signed ] || [ "${1:-}" = apply-online-signed-leaf ]; then
+     if [ "$1" = apply-private-local-signed ]; then PRIVATE_LOCAL=1; else LEAF_LOCAL=1; fi
+     for marker in /etc/banana/owner-root-incomplete /etc/banana/update-enabled; do
+@@ -28,7 +73,7 @@
+             echo "update: signed leaf online bootstrap not enabled" >&2; exit 1;
+         }
+     fi
+-else
++elif [ "$ROLLBACK_OWNER" = 0 ]; then
+     for marker in /etc/banana/owner-root-incomplete /etc/banana/owner-local-test-only; do
+         if [ -e "$marker" ] || [ -L "$marker" ]; then
+             echo "update: owner-local test or incomplete root; OTA not qualified" >&2
+@@ -59,7 +104,7 @@
+     beta-*|boot-trial|install-emmc|reinstall-emmc)
+         echo "update: unsupported on Duo Lite" >&2; exit 2 ;;
+     check|download|apply|switch|cancel)
+-        if [ "$(cat /etc/banana/update-enabled 2>/dev/null)" != "$FAMILY" ]; then
++        if [ "$ROLLBACK_OWNER" = 0 ] && [ "$(cat /etc/banana/update-enabled 2>/dev/null)" != "$FAMILY" ]; then
+             if [ "$1" = check ]; then
+                 mkdir -p "$UPDATES" "$RUN"
+                 printf 'state=error\nerror=New Duo development OTA is not enabled\nboard=%s\ncurrent=%s\nchannel=github\n' "$BOARD" "$VERSION" > "$CHECK.new" && mv -f "$CHECK.new" "$CHECK"
+@@ -193,6 +238,29 @@
+ if [ "$BOARD" = duolite ]; then
+     . /usr/libexec/banana/update-duolite-boot
+ fi
++# Astra bbadc8af0: never overwrite a pending next boot. Keep signed
++# generation/FD checks around the stronger inactive-slot invalidation.
++duolite_admit_write() {
++    [ "$1" = "$(other "$SLOT")" ] && [ "$1" != "$SLOT" ] || fail "invalid inactive target"
++    [ "$(default_slot)" = "$SLOT" ] || fail "restart or restore the current boot entry before updating"
++}
++duolite_invalidate() {
++    duolite_admit_write "$1"
++    private_still_same || fail "external SD changed before invalidating inactive slot"
++    boot_rw
++    rm -f "/boot/$1/FAMILY" "/boot/$1/Image" || fail "cannot invalidate inactive slot"
++    boot_ro
++    for item in FAMILY Image; do
++        [ ! -e "/boot/$1/$item" ] && [ ! -L "/boot/$1/$item" ] || fail "inactive slot invalidation failed"
++    done
++    private_still_same || fail "external SD changed after invalidating inactive slot"
++    duolite_admit_write "$1"
++}
++duolite_switch_checked() {
++    set_default "$1" || fail "can't switch the OpenABL boot entry"
++    [ "$(default_slot)" = "$1" ] || fail "OpenABL switch readback failed"
++}
++
+ 
+ case $1 in
+ list)
+@@ -222,11 +290,30 @@
+     install_lock
+     to=${2:-$(other $SLOT)}
+     case $to in a|b) ;; *) fail "invalid slot: $to" ;; esac
+-    [ "$DISK" = /dev/mmcblk0 ] && [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
+-    [ "$(cat "/boot/$to/FAMILY" 2>/dev/null)" = "$FAMILY" ] || { echo "update: target slot belongs to another family" >&2; exit 1; }
+-    duolite_guard; duolite_prepare "$(other "$to")"
+-    [ -f /boot/$to/Image ] || fail "slot $to holds no system"
+-    set_default $to
++    if [ "$ROLLBACK_OWNER" = 1 ]; then
++        # Do not use the generic MMC removable flag; the verifier proves the
++        # exact external SD host, mounted slot, generation and signed roots.
++        [ "$DISK" = /dev/mmcblk0 ] && [ "$to" = "$(other "$SLOT")" ] || { echo "update: wrong rollback target" >&2; exit 1; }
++        [ ! -L "$RUN/leaf-online.lock" ] || exit 1
++        exec 8> "$RUN/leaf-online.lock" || exit 1
++        flock -n 8 || { echo "update: another update job is running" >&2; exit 1; }
++        duolite_guard
++        exec 9< "$(partition "$to")" || exit 1
++        status "checking"
++        proof=$(/usr/libexec/banana/duolite-leaf-transaction --rollback-verify --slot "$to" --fd 9) || { status "failed: Previous version unavailable"; exit 1; }
++        rollback_same() { [ "$(/usr/libexec/banana/duolite-leaf-transaction --rollback-witness --slot "$to" --fd 9)" = "$proof" ] && [ -n "$proof" ]; }
++        rollback_same || { status "failed: SD changed before rollback"; exit 1; }
++        duolite_prepare "$SLOT"
++        rollback_same || { status "failed: SD changed before rollback"; exit 1; }
++        duolite_switch_checked "$to"
++        rollback_same || { status "failed: SD changed after rollback"; exit 1; }
++    else
++        [ "$DISK" = /dev/mmcblk0 ] && [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
++        [ "$(cat "/boot/$to/FAMILY" 2>/dev/null)" = "$FAMILY" ] || { echo "update: target slot belongs to another family" >&2; exit 1; }
++        duolite_guard; duolite_prepare "$(other "$to")"
++        [ -f /boot/$to/Image ] || fail "slot $to holds no system"
++        duolite_switch_checked "$to"
++    fi
+     status "switched $to"
+     echo "the next boot runs slot $to"
+     ;;
+@@ -241,6 +328,7 @@
+         [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
+     fi
+     install_lock
++    duolite_admit_write "$(other "$SLOT")"
+     if [ "$LEAF_LOCAL" = 1 ]; then
+         # Mutually exclude the exact online transport cache/staging lock.
+         [ ! -L "$RUN/leaf-online.lock" ] || { echo "update: invalid leaf transport lock" >&2; exit 1; }
+@@ -337,20 +425,16 @@
+         private_still_same || fail "inactive SD descriptor or generation mismatch"
+         WRITETO=/proc/self/fd/9
+     fi
++    duolite_admit_write "$TO"
+     duolite_prepare
+     private_still_same || fail "external SD changed during recovery entry preparation"
+     boot_rw
+     printf '%s\n' "$FAMILY" > "/boot/$SLOT/FAMILY.new" &&
+         mv -f "/boot/$SLOT/FAMILY.new" "/boot/$SLOT/FAMILY" || fail "cannot record running slot family"
+-    rm -f "/boot/$TO/FAMILY"
+     boot_ro
+-    # the slot about to be written isn't a system until its root, kernel and device tree are whole again: not the
+-    # default (a second apply before the restart writes the slot the first one made the default: cut off, the next
+-    # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
+-    # a slot with one: after a cut-off write it went to the half-written root)
+-    [ "$(default_slot)" = "$TO" ] && set_default $SLOT
+-    private_still_same || fail "external SD changed before clearing inactive boot entry"
+-    boot_rw; rm -f /boot/$TO/Image; boot_ro
++    # A pending switch is refused; only the exact inactive slot can be
++    # invalidated. Both family marker and kernel must be absent before write.
++    duolite_invalidate "$TO"
+     # the root, in 16 MB pieces so the progress can be told
+     if [ "$LEAF_LOCAL" = 1 ]; then
+         . /usr/libexec/banana/duolite-leaf-root-writer
+@@ -388,6 +472,28 @@
+         fi
+     done
+     boot_ro
++    if [ "$SIGNED_LOCAL" = 1 ]; then
++        private_still_same || fail "external SD changed before retaining signed rollback evidence"
++        if [ "$LEAF_LOCAL" = 1 ]; then
++            MDS="$LEAF_RECEIPT/rollback-manifest.json"; SGS="$LEAF_RECEIPT/rollback-manifest.sig"
++        else
++            MDS="$P.owner-manifest.json"; SGS="$P.owner-manifest.sig"
++            [ "$(hash_of "$MDS")" = "$(cat "$PRIVATE_RECEIPT/MANIFEST_SHA256")" ] || fail "signed owner metadata changed"
++        fi
++        [ -f "$MDS" ] && [ ! -L "$MDS" ] && [ -f "$SGS" ] && [ ! -L "$SGS" ] || fail "missing signed rollback evidence"
++        boot_rw
++        cp "$MDS" "/boot/$TO/OTA-MANIFEST.json.new" && cp "$SGS" "/boot/$TO/OTA-MANIFEST.sig.new" && sync &&
++          cmp "$MDS" "/boot/$TO/OTA-MANIFEST.json.new" && cmp "$SGS" "/boot/$TO/OTA-MANIFEST.sig.new" &&
++          mv -f "/boot/$TO/OTA-MANIFEST.json.new" "/boot/$TO/OTA-MANIFEST.json" &&
++          mv -f "/boot/$TO/OTA-MANIFEST.sig.new" "/boot/$TO/OTA-MANIFEST.sig" || fail "can't retain signed rollback evidence"
++        if [ "$LEAF_LOCAL" = 1 ]; then
++            [ "$(hash_of "/boot/$TO/OTA-MANIFEST.json")" = "$(hash_of "$MDS")" ] &&
++              [ "$(hash_of "/boot/$TO/OTA-MANIFEST.sig")" = "$(hash_of "$SGS")" ] || fail "signed rollback receipt reads back wrong"
++        else
++            [ "$(hash_of "/boot/$TO/OTA-MANIFEST.json")" = "$(cat "$PRIVATE_RECEIPT/MANIFEST_SHA256")" ] || fail "signed owner rollback receipt reads back wrong"
++        fi
++        boot_ro
++    fi
+     if [ "$BOARD" = duolite ]; then
+         private_still_same || fail "external SD changed before recording slot identity"
+         boot_rw
+@@ -397,7 +503,7 @@
+         boot_ro
+     fi
+     private_still_same || fail "external SD changed before committing the new BLS default"
+-    set_default $TO
++    duolite_switch_checked "$TO"
+     private_still_same || fail "external SD changed after boot-entry switch; inspect recovery entry"
+     # Userdata is shared by both slots. Preserve display preferences for
+     # recovery rather than deleting them as part of a root update.
+--- a/system/rootfs/usr/libexec/banana/update-duolite-boot
++++ b/system/rootfs/usr/libexec/banana/update-duolite-boot
+@@ -90,7 +90,7 @@
+ # inactive-root write, give the working slot its own kernel and recovery entry.
+ duolite_prepare() {
+     boot_rw
+-    mkdir -p "/boot/$SLOT"
++    mkdir -p "/boot/$SLOT" || fail "cannot create running slot boot directory"
+     for name in Image "$DTB_NAME"; do
+         dest=/boot/$SLOT/$name
+         if [ ! -s "$dest" ]; then
+@@ -139,4 +139,5 @@
+         [ "$(duolite_slot "$token")" = "$1" ] || fail "invalid OpenABL entry"
+     mv -f "$ENTRY.new" "$ENTRY" || fail "can't switch the OpenABL boot entry"
+     boot_ro
++    [ "$(default_slot)" = "$1" ] || fail "OpenABL switch readback failed"
+ }
+--- a/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
++++ b/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
+@@ -18,6 +18,8 @@
+ import sys
+ import tarfile
+ import tempfile
++import uuid
++import zlib
+ from importlib.machinery import SourceFileLoader
+ from importlib.util import module_from_spec, spec_from_loader
+ 
+@@ -287,6 +289,77 @@
+     return parent
+ 
+ 
++def gpt_partition_witness(read_at, sectors, facts):
++    """Validate primary/backup standard 512-byte GPT, no writes.
++    facts are independently resolved kernel partition records for exactly p1-p4.
++    Only the firstboot missing p4 metadata case may call this witness.
++    """
++    need(type(sectors) is int and sectors > 4751393 and len(facts) == 4, "invalid external GPT geometry")
++    def read_exact(offset, count):
++        data = read_at(offset, count)
++        need(len(data) == count, "short external GPT read")
++        return data
++    def header(lba):
++        data=read_exact(lba*512,512)
++        signature,rev,n,crc,reserved,current,alternate,first,last,guid,table,count,size,tablecrc=struct.unpack_from("<8sIIIIQQQQ16sQIII",data)
++        need(signature==b"EFI PART" and rev==0x00010000 and n==92 and reserved==0,
++             "invalid external GPT header")
++        clean=bytearray(data[:n]);struct.pack_into("<I",clean,16,0)
++        need(zlib.crc32(clean)==crc and current==lba and alternate==(sectors-1 if lba==1 else 1),
++             "external GPT header CRC/position mismatch")
++        need(first>=34 and first<=last<sectors-1 and guid!=bytes(16) and count==128 and size==128,
++             "unexpected external GPT entry geometry")
++        arrbytes=count*size;arrsectors=arrbytes//512
++        need((lba==1 and table==2 and table+arrsectors<=first) or
++             (lba==sectors-1 and table==lba-arrsectors and table>last),
++             "unexpected external GPT table geometry")
++        entries=read_exact(table*512,arrbytes)
++        need(zlib.crc32(entries)==tablecrc,"external GPT entries CRC mismatch")
++        return first,last,guid,entries
++    a=header(1);b=header(sectors-1)
++    need(a==b,"external GPT primary/backup mismatch")
++    first,last,_,entries=a
++    previous=first-1;seen=set()
++    for i in range(128):
++        row=entries[i*128:(i+1)*128]
++        if i>=4:
++            need(row==bytes(128),"unexpected extra GPT entry")
++            continue
++        typ,part_guid,start,end,attrs,name=struct.unpack("<16s16sQQQ72s",row)
++        expected_type=uuid.UUID("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7" if i in (0,3) else
++                                "0fc63daf-8483-4772-8e79-3d69d8477de4").bytes_le
++        expected_attrs=(1<<63)|4 if i==0 else 0
++        need(typ==expected_type and attrs==expected_attrs and part_guid!=bytes(16) and
++             first<=start<=end<=last and start>previous,"invalid external GPT partition entry")
++        label=name.decode("utf-16-le").rstrip("\x00")
++        puid=str(uuid.UUID(bytes_le=part_guid))
++        expected_start,expected_size,expected_label,kernel_label,kernel_uuid=facts[i]
++        need((start,end-start+1,label)==(expected_start,expected_size,expected_label),
++             "external GPT partition geometry/label mismatch")
++        need(puid not in seen and (kernel_label is None or kernel_label==label) and
++             (kernel_uuid is None or kernel_uuid.lower()==puid),"external GPT partition identity mismatch")
++        # Only the newly created data partition may lack kernel metadata.
++        need(i==3 or (kernel_label is not None and kernel_uuid is not None),"missing fixed partition kernel identity")
++        seen.add(puid);previous=end
++    return True
++
++
++def external_gpt_for_missing_data_label(parent, sysdev, facts):
++    """Open ONLY the already verified external parent, read-only, bind to sysfs device."""
++    dev=(parent/"dev").read_text().strip()
++    need(re.fullmatch(r"[0-9]+:[0-9]+",dev) and (sysdev/dev).resolve(strict=True)==parent,
++         "wrong external parent block identity")
++    need((parent/"queue/logical_block_size").read_text().strip()=="512","unexpected external GPT sector size")
++    sectors=int((parent/"size").read_text())
++    path=Path("/dev/mmcblk0")
++    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
++    try:
++        st=os.fstat(fd);major,minor=map(int,dev.split(":"))
++        need(stat.S_ISBLK(st.st_mode) and st.st_rdev==os.makedev(major,minor),"wrong external parent FD")
++        return gpt_partition_witness(lambda offset,count: os.pread(fd,count,offset),sectors,facts)
++    finally:os.close(fd)
++
++
+ def card_witness(require_boot_ro=False, *, sysblock=Path("/sys/class/block"), sysdev=Path("/sys/dev/block"),
+                  sysdevices=Path("/sys/devices"), sysmmc=Path("/sys/class/mmc_host"),
+                  dtbase=Path("/sys/firmware/devicetree/base"), read_mount=mount_record):
+@@ -295,14 +368,27 @@
+     parent=external_sd_parent(sysblock,sysdevices,sysmmc,dtbase)
+     seq=(parent/"diskseq").read_text().strip()
+     need(seq.isdecimal() and 0<int(seq)<=0xffffffffffffffff, "missing external SD generation")
+-    devices={}
++    devices={};facts=[];missing_data_metadata=False
+     for n, start, sectors, label in ((1,32768,524288,"boot"),(2,557056,2097152,"banana-root-a"),
+                                      (3,2654208,2097152,"banana-root-b"),(4,4751360,None,"banana-data")):
+         p=(sysblock/f"mmcblk0p{n}").resolve(strict=True)
+         need(p.parent==parent and (p/"partition").read_text().strip()==str(n) and (p/"start").read_text().strip()==str(start), "wrong external partition parent/offset")
+-        if sectors is None: need(int((p/"size").read_text())>0, "missing writable data extent")
+-        else: need((p/"size").read_text().strip()==str(sectors), "wrong fixed slot geometry")
+-        need("PARTNAME="+label in (p/"uevent").read_text().splitlines(), "wrong external partition label")
++        actual_sectors=int((p/"size").read_text())
++        if sectors is None: need(actual_sectors>0, "missing writable data extent")
++        else: need(actual_sectors==sectors, "wrong fixed slot geometry")
++        ue={}
++        for line in (p/"uevent").read_text().splitlines():
++            key,sep,value=line.partition("=")
++            if sep and key in ("PARTNAME","PARTUUID"):
++                need(key not in ue,"ambiguous external partition identity");ue[key]=value
++        kernel_label=ue.get("PARTNAME");kernel_uuid=ue.get("PARTUUID")
++        # Never accept a conflicting label. Only firstboot p4 may have neither
++        # label nor UUID cached by BLKPG; verify the actual disk table below.
++        if n==4 and kernel_label is None and kernel_uuid is None:
++            missing_data_metadata=True
++        else:
++            need(kernel_label==label,"wrong external partition label")
++        facts.append((start,actual_sectors,label,kernel_label,kernel_uuid))
+         dev=(p/"dev").read_text().strip()
+         need(re.fullmatch(r"[0-9]+:[0-9]+",dev) and (sysdev/dev).resolve(strict=True)==p, "wrong block device identity")
+         devices[n]=dev
+@@ -312,6 +398,8 @@
+     need(rootdev in (devices[2],devices[3]) and rootfs=="squashfs" and "ro" in rootflags and "rw" not in rootflags and
+          bootdev==devices[1] and bootfs=="vfat" and (not require_boot_ro or "ro" in bootflags) and
+          datadev==devices[4] and datafs=="exfat" and "rw" in dataflags, "root/boot/data not exact same SD profile")
++    if missing_data_metadata:
++        external_gpt_for_missing_data_label(parent,sysdev,facts)
+     need((parent/"diskseq").read_text().strip()==seq, "external SD replaced during witness")
+     return {"DISKSEQ":seq,"SLOT":"a" if rootdev==devices[2] else "b", "INACTIVE_DEV":devices[3] if rootdev==devices[2] else devices[2]}
+ 
+diff --git a/ota/duolite/releases.json b/ota/duolite/releases.json
+new file mode 100644
+--- /dev/null
++++ b/ota/duolite/releases.json
+@@ -0,0 +1 @@
++[]

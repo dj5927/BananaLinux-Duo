@@ -1,0 +1,40 @@
+--- a/src/settings.cpp
++++ b/src/settings.cpp
+@@ -1229,4 +1229,18 @@
+                 if(const char* native=liteOwnerGpuName(p.first)) {
+-                    add(sec.c_str(),"gamepad","Emulator","Controller gameplay and Quit are available. Other engine settings are not exposed for this route.",
++                    const bool ko=lang::current().code=="ko";
++                    const bool psp=p.first=="psp";
++                    const char* automatic=ko?"자동":"Auto";
++                    const char* off=ko?"끄기":"Off";
++                    const char* on=ko?"켜기":"On";
++                    const char* tip=ko?"게임별 설정이 우선하며 다음 실행부터 적용됩니다.":"Per-game settings take priority on the next launch.";
++                    add(sec.c_str(),"gamepad",ko?"에뮬레이터":"Emulator",tip,
+                         "",(p.first+".owner_engine").c_str(),{native},{""},Item::INFO);
++                    add(sec.c_str(),"screen",ko?"내부 해상도":"Internal resolution",tip,
++                        df,(p.first+".resolution").c_str(),{automatic,"1x","2x","3x"},{"auto","1","2","3"});
++                    add(sec.c_str(),"run",ko?"프레임 건너뛰기":"Frame skipping",tip,
++                        df,(p.first+".frameskip").c_str(),{automatic,off,"1","2"},{"auto","0","1","2"});
++                    add(sec.c_str(),"screen",ko?"수직 동기화":"VSync",tip,
++                        df,(p.first+".vsync").c_str(),{automatic,off,on},{"auto","off","on"});
++                    add(sec.c_str(),psp?"audio":"screen",psp?(ko?"게임 사운드":"Game audio"):(ko?"FPS 표시":"Show FPS"),tip,
++                        df,psp?"psp.sound":"dreamcast.fps",{automatic,off,on},{"auto","off","on"});
+                     continue;
+@@ -1277,4 +1291,16 @@
+                 const auto sec=emulatorDefaultsSection("Sega Saturn");
+-                add(sec.c_str(),"gamepad","Emulator","Controller gameplay and Quit are available. Other engine settings are not exposed for this route.",
++                const bool ko=lang::current().code=="ko";
++                const char* tip=ko?"게임별 설정이 우선하며 다음 실행부터 적용됩니다.":"Per-game settings take priority on the next launch.";
++                const char* off=ko?"끄기":"Off";
++                const char* on=ko?"켜기":"On";
++                add(sec.c_str(),"gamepad",ko?"에뮬레이터":"Emulator",tip,
+                     "","saturn.owner_engine",{liteOwnerGpuName("saturn")},{""},Item::INFO);
++                add(sec.c_str(),"screen",ko?"내부 해상도":"Internal resolution",tip,
++                    df,"saturn.resolution",{"1x","2x","4x"},{"3","2","1"});
++                add(sec.c_str(),"run",ko?"프레임 건너뛰기":"Frame skipping",tip,
++                    df,"saturn.frameskip",{off,on},{"off","on"});
++                add(sec.c_str(),"run",ko?"컴퓨트 셰이더":"Compute shader",tip,
++                    df,"saturn.compute",{on,off},{"on","off"});
++                add(sec.c_str(),"screen",ko?"인터레이스 배경 높이 절반":"Half-height interlaced backgrounds",tip,
++                    df,"saturn.interlace",{off,on},{"off","on"});
+             } else if(boardEmulatorSystem("saturn") && (access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0 || yabadabadooAvailable())) {

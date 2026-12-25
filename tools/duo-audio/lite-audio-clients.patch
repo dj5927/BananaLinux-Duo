@@ -1,0 +1,19 @@
+--- a/run-duckstation-lite-test
++++ b/run-duckstation-lite-test
+@@ -255,0 +256,3 @@
++        import runpy
++        audio=runpy.run_path(str(Path(__file__).with_name("front_audio.py")))
++        audio["inherit_front_audio"](env,os.environ)
+--- a/run-gbads-lite
++++ b/run-gbads-lite
+@@ -35,0 +36,3 @@
++    import runpy
++    audio=runpy.run_path(str(Path(__file__).with_name("front_audio.py")))
++    audio["inherit_front_audio"](env,os.environ)
+--- a/run-superdrastic-lite-test
++++ b/run-superdrastic-lite-test
+@@ -307 +307,3 @@
+-        with device_cgroup(nodes) as group:
++        import runpy
++        audio=runpy.run_path(str(Path(__file__).with_name("front_audio.py")))
++        with audio["direct_pcm"](), device_cgroup(nodes) as group:

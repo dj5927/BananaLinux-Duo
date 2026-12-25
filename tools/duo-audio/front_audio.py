@@ -1,5 +1,8 @@
 #!/usr/bin/python3
 """One private playback graph for the Duo Lite UI and inherited game clients."""
+import contextlib
+import fcntl
+import stat
 import json
 import os
 from pathlib import Path
@@ -18,6 +21,66 @@ OFF = Path('/data/banana/front-audio.off')
 MUTE = 'pcm.!default { type asym playback.pcm "null" capture.pcm "null" }\n'
 LOCAL = re.compile(r'"hw:([0-9]{1,3}),([01])"')
 stopping = False
+
+
+def inherit_front_audio(env, source):
+    # These launchers deliberately discard arbitrary process configuration.
+    # Recreate only the canonical client tuple selected by banana-ui-session.
+    if source.get('ALSA_CONFIG_PATH') == '/usr/share/banana/front-audio/client.conf':
+        env.update(ALSA_CONFIG_PATH='/usr/share/banana/front-audio/client.conf',
+                   PIPEWIRE_RUNTIME_DIR='/run/banana/front-audio',
+                   PIPEWIRE_CONFIG_DIR='/usr/share/pipewire',
+                   PIPEWIRE_REMOTE=SERVER)
+
+
+def audio_lock(name):
+    fd = os.open(ROOT / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW |
+                 os.O_CLOEXEC | os.O_NONBLOCK, 0o600)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid or st.st_nlink != 1 or st.st_mode & 0o077:
+        os.close(fd)
+        raise OSError('unsafe front audio lock')
+    return os.fdopen(fd, 'r+b')
+
+
+def claim(stream):
+    try:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def requested(stream):
+    if not claim(stream):
+        return True
+    fcntl.flock(stream, fcntl.LOCK_UN)
+    return False
+
+
+@contextlib.contextmanager
+def direct_pcm():
+    # The guest cannot see the PipeWire socket inside its private namespace.
+    # Hold both locks in the supervising process, never in the game.
+    if not ROOT.exists() and not ROOT.is_symlink():
+        if os.environ.get('ALSA_CONFIG_PATH') == '/usr/share/banana/front-audio/client.conf':
+            raise OSError('front audio runtime unavailable')
+        yield
+        return
+    st = ROOT.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid or st.st_mode & 0o077:
+        raise OSError('unsafe front audio directory')
+    with audio_lock('direct-request') as request, audio_lock('pcm-owner') as owner:
+        if not claim(request):
+            time.sleep(.01)
+            if not claim(request):
+                raise OSError('another direct PCM request is active')
+        deadline = time.monotonic() + 3
+        while not claim(owner):
+            if time.monotonic() >= deadline:
+                raise TimeoutError('playback server did not release the device')
+            time.sleep(.01)
+        yield
 
 
 def client_route(route, cards):
@@ -126,12 +189,33 @@ def main():
                PIPEWIRE_MODULE_DIR='/usr/lib/pipewire-0.3',
                SPA_PLUGIN_DIR='/usr/lib/spa-0.2',
                ALSA_CONFIG_PATH='/usr/share/banana/front-audio/server.conf')
+    with audio_lock('direct-request') as request, audio_lock('pcm-owner') as owner:
+        return serve(env, request, owner)
+
+
+def serve(env, request, owner):
     children = []
     current = None
     failures = 0
     ready_since = 0.0
     try:
+        holding = False
         while not stopping:
+            if requested(request):
+                if holding:
+                    READY.unlink(missing_ok=True)
+                    publish(CLIENT, MUTE)
+                    terminate(children)
+                    current = None
+                    fcntl.flock(owner, fcntl.LOCK_UN)
+                    holding = False
+                time.sleep(.025)
+                continue
+            if not holding:
+                if not claim(owner):
+                    time.sleep(.025)
+                    continue
+                holding = True
             snapshot = route_snapshot()
             route, candidate = snapshot
             action = transition(current, snapshot, children, failures)
@@ -154,16 +238,18 @@ def main():
             try:
                 children.append(sp.Popen(['/usr/bin/pipewire', '-c', 'front.conf'], env=env))
                 for _ in range(40):
-                    if (ROOT / SERVER).is_socket() or stopping or children[0].poll() is not None:
+                    if requested(request) or (ROOT / SERVER).is_socket() or stopping or children[0].poll() is not None:
                         break
                     time.sleep(.05)
                 if stopping:
                     break
+                if requested(request):
+                    continue
                 if children[0].poll() is not None or not (ROOT / SERVER).is_socket():
                     raise RuntimeError('no PipeWire server socket')
                 children.append(sp.Popen(['/usr/bin/wireplumber', '--profile=main-embedded'], env=env))
                 for _ in range(30):
-                    if stopping or any(c.poll() is not None for c in children):
+                    if stopping or requested(request) or any(c.poll() is not None for c in children):
                         break
                     if sink_ready(env) and (ROOT / 'banana-front').is_socket():
                         # Wait for session policy before allowing clients.

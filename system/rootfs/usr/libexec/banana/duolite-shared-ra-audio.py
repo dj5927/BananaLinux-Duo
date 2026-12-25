@@ -10,6 +10,16 @@ EXCLUSIVE = "/run/banana/duolite-shared-audio-exclusive"
 ROUTE = "/run/banana/asound.conf"
 ALLOWED = ("", "default")
 DRIVERS = ("", "alsa")
+# Exact current AArch64 Lite source library_name values, not UI titles.
+# Unreviewed/new core names use direct until their native library_name is known.
+CORE_NAMES = {
+    "pcsx_rearmed":"PCSX-ReARMed", "swanstation":"SwanStation",
+    "mednafen_pce_fast":"Beetle PCE Fast", "mednafen_ngp":"Beetle NeoPop",
+    "mednafen_wswan":"Beetle WonderSwan", "genesis_plus_gx":"Genesis Plus GX",
+    "picodrive":"PicoDrive", "fceumm":"FCEUmm", "banananes":"FCEUmm",
+    "kairo98":"Kairo98", "mgba":"mGBA", "gpsp":"gpSP",
+    "gambatte":"Gambatte", "snes9x":"Snes9x", "fbneo":"FinalBurn Neo",
+}
 
 def at(root, path):
     p = Path(path)
@@ -19,9 +29,10 @@ def at(root, path):
 
 def small(root, path, limit=1 << 20):
     p = at(root, path)
-    if p.resolve(strict=True) != p:
-        raise ValueError("symlink config")
-    fd = os.open(p, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    if not stat.S_ISREG(p.lstat().st_mode) or p.resolve(strict=True) != p:
+        raise ValueError("not a canonical regular config")
+    # A file replaced with a FIFO between the lstat and open cannot block.
+    fd = os.open(p, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         s = os.fstat(fd)
         if not stat.S_ISREG(s.st_mode) or s.st_size > limit:
@@ -109,7 +120,7 @@ def retained(root, owner=0):
 
 def approved_config_path(path):
     s=str(path)
-    return s.startswith("/data/retroarch/") or s.startswith("/run/banana/")
+    return s=="/data/retroarch" or s.startswith("/data/retroarch/") or s.startswith("/run/banana/")
 
 def values(root,path):
     if not approved_config_path(Path(path)):
@@ -126,35 +137,49 @@ def values(root,path):
         result[m[1]]=m[2] if m[2] is not None else m[3]
     return result
 
-def custom(root, files):
+def custom(root, files, core="", rom=""):
     combined={}
+    first=None
     try:
         for name in files:
             if not name:continue
+            if first is None:first=Path(name)
             v=values(root,name)
             if v.get("audio_device","") not in ALLOWED or v.get("audio_driver","") not in DRIVERS:
                 return True
             combined.update(v)
-        folder=combined.get("rgui_config_directory",combined.get("config_directory","/data/retroarch/config"))
+        if not core and not rom:return False # standalone RA menu: no loaded core override
+        title=CORE_NAMES.get(core)
+        content=Path(rom)
+        # RA v1.22.2 config_load_override uses library_name, parent dirname
+        # and the truncated last extension. Archive inner paths/playlists
+        # can change RARCH_PATH_BASENAME; deliberately use direct for them.
+        if not title or not rom or not content.is_absolute() or ".." in content.parts or "#" in rom or "\\" in rom or content.suffix.lower() in (".zip",".7z",".m3u"):
+            return True
+        if not content.suffix or not content.stem or not content.parent.name:return True
+        folder=combined.get("rgui_config_directory","")
+        # file_path_special.c: if no directory_menu_config, use current
+        # configuration file's parent, not an invented config/ subfolder.
+        if not folder:
+            if first is None:return True
+            folder=str(first.parent)
         if folder.startswith("~/"):folder="/data/retroarch/"+folder[2:]
         cfg=Path(folder)
         if not approved_config_path(cfg):return True
-        actual=at(root,str(cfg))
-        if not actual.exists():return False
-        if actual.resolve(strict=True)!=actual or not actual.is_dir():return True
-        count=0
-        # Selected per-core/game profile snapshots are checked conservatively.
-        # Any custom route/include/symlink uses ordinary direct for this test.
-        for parent,dirs,names in os.walk(actual,followlinks=False):
-            if any((Path(parent)/d).is_symlink() for d in dirs):return True
-            for name in names:
-                if not name.lower().endswith(".cfg"):continue
-                count+=1
-                if count>4096:return True
-                f=Path(parent)/name
-                rel="/"+str(f.relative_to(root))
-                v=values(root,rel)
-                if v.get("audio_device","") not in ALLOWED or v.get("audio_driver","") not in DRIVERS:return True
+        for directory in (at(root,str(cfg)),at(root,str(cfg/title))):
+            try: st=directory.lstat()
+            except FileNotFoundError:return False
+            if not stat.S_ISDIR(st.st_mode) or directory.resolve(strict=True)!=directory:return True
+        # configuration.c::config_load_override checks exactly these three
+        # paths, in core/content-directory/game precedence. Inspect only
+        # those files, never unrelated collections or symlinked candidates.
+        names=(title,content.parent.name,content.stem)
+        for name in dict.fromkeys(names):
+            candidate=cfg/title/(name+".cfg")
+            try:at(root,str(candidate)).lstat()
+            except FileNotFoundError:continue
+            v=values(root,str(candidate))
+            if v.get("audio_device","") not in ALLOWED or v.get("audio_driver","") not in DRIVERS:return True
     except (OSError,ValueError,UnicodeError):
         return True
     return False
@@ -173,10 +198,10 @@ def direct(root,owner=0,timeout=3.5):
         time.sleep(.025)
     return False
 
-def preflight(root,files,owner=0):
+def preflight(root,files,owner=0,core="",rom=""):
     state=route(root)
     if state=="direct":return "direct"
-    if state=="shared" and retained(root,owner) and hardware_live(root) and not custom(root,files):
+    if state=="shared" and retained(root,owner) and hardware_live(root) and not custom(root,files,core,rom):
         return "shared"
     if direct(root,owner):
         print("RetroArch: private shared audio unavailable/custom; preserved ordinary direct route",file=sys.stderr)
@@ -188,6 +213,8 @@ def main():
     ap.add_argument("phase",choices=("preflight","append"))
     ap.add_argument("--config",action="append",default=[])
     ap.add_argument("--append-list",default="")
+    ap.add_argument("--core",default="")
+    ap.add_argument("--rom",default="")
     a=ap.parse_args();root=Path("/")
     files=a.config+[x for x in a.append_list.split("|") if x]
     try:
@@ -195,8 +222,8 @@ def main():
             if a.phase=="preflight":print("direct")
             return 0
         if a.phase=="preflight":
-            print(preflight(root,files))
-        elif route(root)=="shared" and retained(root) and hardware_live(root) and not custom(root,files):
+            print(preflight(root,files,core=a.core,rom=a.rom))
+        elif route(root)=="shared" and retained(root) and hardware_live(root) and not custom(root,files,a.core,a.rom):
             # Board-owned last append for this test only. No saved cfg edit.
             print('audio_driver = "alsa"\naudio_device = "default"')
             print("RetroArch: owner-private shared test uses disposable ALSA default",file=sys.stderr)

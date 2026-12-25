@@ -1,0 +1,323 @@
+--- a/mednafen/cdrom/CDAccess_Image.c
++++ b/mednafen/cdrom/CDAccess_Image.c
+@@ -19,6 +19,9 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include "duolite_iso_validate.h"
+ 
+ #include <compat/posix_string.h>
+ #include <streams/file_stream.h>
+@@ -205,6 +208,7 @@
+    int32_t LastTrack;
+    int32_t total_sectors;
+    uint8_t disc_type;
++   bool single_iso; /* this exact virtual one-data-track lane only */
+    CDRFILE_TRACK_INFO Tracks[100]; /* Track #0(HMM?) through 99 */
+    TOC toc;
+ 
+@@ -520,76 +524,89 @@
+    self->toc.tracks[100].valid = true;
+ }
+ 
+-/* Single-track ISO only: PC Engine IPL media often have no ISO-9660
+- * filesystem. CUE/TOC/CCD/CHD carry the original multi-track layout. */
++/* A local single data-track ISO uses the same track reader as an exact
++ * CUE, without changing the game's original path or save identity. */
++static bool duo_iso_local_identity(const char *path,struct stat *st)
++{
++   char *real;
++   bool ok;
++   if(!path||*path!='/'||lstat(path,st)||!S_ISREG(st->st_mode)||st->st_nlink!=1||
++      st->st_size<2*DUO_ISO_COOKED||st->st_size>(int64_t)DUO_ISO_MAX_SECTORS*DUO_ISO_RAW)
++      return false;
++   real=realpath(path,NULL);
++   ok=real&&!strcmp(path,real);
++   free(real);
++   return ok;
++}
++static bool duo_iso_same_identity(const struct stat *a,const struct stat *b)
++{
++   return a->st_dev==b->st_dev && a->st_ino==b->st_ino && a->st_size==b->st_size &&
++      a->st_mtim.tv_sec==b->st_mtim.tv_sec && a->st_mtim.tv_nsec==b->st_mtim.tv_nsec &&
++      a->st_ctim.tv_sec==b->st_ctim.tv_sec && a->st_ctim.tv_nsec==b->st_ctim.tv_nsec;
++}
++static bool duo_iso_stream_read(void *ctx,uint64_t offset,uint8_t *out,size_t count)
++{
++   cdstream *fp=(cdstream*)ctx;
++   cdstream_seek(fp,(int64_t)offset,SEEK_SET);
++   return cdstream_tell(fp)==offset && cdstream_read(fp,out,count)==count;
++}
+ static bool CDAccess_Image_ISOOpen(CDAccess_Image *self, const char *path,
+       bool image_memcache)
+ {
+-   static const uint8_t raw_sync[] = {0, 255, 255, 255, 255, 255, 255,
+-                                     255, 255, 255, 255, 0};
+-   static const char boot_id[] = "PC Engine CD-ROM SYSTEM";
+-   static const uint8_t iso9660_pvd[] = {1, 'C', 'D', '0', '0', '1', 1};
+-   const uint64_t sector_size = 2048;
+-   CDRFILE_TRACK_INFO *track = &self->Tracks[1];
+-   cdstream *fp = cdstream_new(path);
++   CDRFILE_TRACK_INFO *track=&self->Tracks[1];
++   struct stat before,after;
++   cdstream *fp=NULL;
+    uint64_t size;
+-   uint8_t header[sizeof(boot_id) - 1];
+-   bool identified;
+-   unsigned i;
+-
+-   if(!fp)
+-      return false;
+-   size = cdstream_size(fp);
+-   /* Bound to the CD MSF range, including the 150-sector pregap. */
+-   if(size < 2 * sector_size || size % sector_size ||
+-         size / sector_size > 100 * 60 * 75 - 150 ||
+-         cdstream_read(fp, header, sizeof(raw_sync)) != sizeof(raw_sync) ||
+-         !memcmp(header, raw_sync, sizeof(raw_sync)))
++   uint32_t bad=0;
++   enum duo_iso_result result=DUO_ISO_UNKNOWN;
++   const char *reason="unknown or missing PCE/ISO9660 identity";
++   unsigned sector_size,i;
++   if(!duo_iso_local_identity(path,&before)){
++      reason="not a canonical local regular file, aliased path, or invalid size";goto invalid;
++   }
++   /* Validate the same bytes that will be used. Cached mode is opened
++    * only once, after the size/identity bound; no scan-then-reopen race. */
++   fp=image_memcache?cdstream_new_memcached(path):cdstream_new(path);
++   if(!fp){reason="could not open the original disc";goto invalid;}
++   size=cdstream_size(fp);
++   if(size!=(uint64_t)before.st_size){reason="media size changed";goto invalid;}
++   {
++      uint8_t sync[12];
++      if(duo_iso_stream_read(fp,0,sync,sizeof(sync))&&!memcmp(sync,duo_iso_sync,sizeof(sync)))
++         log_cb(RETRO_LOG_INFO,"Verifying original raw sector layout; no conversion or track reconstruction.\n");
++   }
++   result=duo_iso_validate(duo_iso_stream_read,fp,size,&bad);
++   if(result!=DUO_ISO_2048&&result!=DUO_ISO_2352){
++      switch(result){
++         case DUO_ISO_BAD_SIZE:reason="incomplete or unsupported sector size";break;
++         case DUO_ISO_MODE2:reason="MODE2 sector, not a single verified MODE1 track";break;
++         case DUO_ISO_MIXED:reason="mixed/audio, incorrect BCD MSF, or malformed raw Mode1 sector";break;
++         case DUO_ISO_AMBIGUOUS:reason="ambiguous cooked/raw layout";break;
++         case DUO_ISO_IO:reason="short read or disc read failure";break;
++         case DUO_ISO_NO_ID:reason="missing PCE IPL or ISO9660 data identity";break;
++         default:break;
++      }
+       goto invalid;
+-
+-   /* As in Libretro's PC Engine CD media recognizer: sector 1, byte 32. */
+-   cdstream_seek(fp, sector_size + 32, SEEK_SET);
+-   identified = cdstream_read(fp, header, sizeof(header)) == sizeof(header) &&
+-         !memcmp(header, boot_id, sizeof(header));
+-   if(!identified && size >= 17 * sector_size)
+-   {
+-      cdstream_seek(fp, 16 * sector_size, SEEK_SET);
+-      identified = cdstream_read(fp, header, sizeof(iso9660_pvd)) ==
+-         sizeof(iso9660_pvd) && !memcmp(header, iso9660_pvd, sizeof(iso9660_pvd));
+    }
+-   if(!identified)
+-      goto invalid;
+-
+-   if(image_memcache)
+-   {
+-      cdstream_destroy(fp);
+-      fp = cdstream_new_memcached(path);
+-      if(!fp)
+-         return false;
+-      if(cdstream_size(fp) != size)
+-         goto invalid;
++   if(!duo_iso_local_identity(path,&after)||!duo_iso_same_identity(&before,&after)||cdstream_size(fp)!=size){
++      reason="media identity changed during verification";goto invalid;
+    }
+-
+-   self->disc_type = DISC_TYPE_CDDA_OR_M1;
+-   self->FirstTrack = self->LastTrack = self->NumTracks = 1;
+-   self->total_sectors = (int32_t)(size / sector_size);
+-   track->fp = fp;
+-   track->FirstFileInstance = true;
+-   track->sectors = self->total_sectors;
+-   track->DIFormat = DI_FORMAT_MODE1;
+-   track->subq_control = SUBQ_CTRLF_DATA;
+-   track->pregap = 150;
+-   for(i = 0; i < 100; i++)
+-      track->index[i] = INT32_MAX;
+-   track->index[1] = 0;
++   sector_size=result==DUO_ISO_2352?DUO_ISO_RAW:DUO_ISO_COOKED;
++   self->disc_type=DISC_TYPE_CDDA_OR_M1;self->single_iso=true;
++   self->FirstTrack=self->LastTrack=self->NumTracks=1;
++   self->total_sectors=(int32_t)(size/sector_size);
++   track->fp=fp;track->FirstFileInstance=true;track->sectors=self->total_sectors;
++   track->DIFormat=result==DUO_ISO_2352?DI_FORMAT_MODE1_RAW:DI_FORMAT_MODE1;
++   track->subq_control=SUBQ_CTRLF_DATA;track->pregap=150;
++   for(i=0;i<100;i++)track->index[i]=INT32_MAX;
++   track->index[1]=0;
+    CDAccess_Image_GenerateTOC(self);
++   log_cb(RETRO_LOG_INFO,"ISO admitted: verified single MODE1/%u data track (%u sectors); original file unchanged.\n",
++         sector_size,(unsigned)self->total_sectors);
+    return true;
+-
+ invalid:
+-   log_cb(RETRO_LOG_ERROR,
+-         "Unsupported ISO: expected a single MODE1/2048 data track. "
+-         "Use the original CUE/CHD for raw or mixed-mode discs.\n");
+-   cdstream_destroy(fp);
++   log_cb(RETRO_LOG_ERROR,"Unsupported ISO: %s (sector %u). Only verified single MODE1/2048 or MODE1/2352 data tracks can be opened directly. Use the original CUE/CHD for MODE2, raw multi-track or CD audio; missing tracks are never reconstructed.\n",reason,bad);
++   if(fp)cdstream_destroy(fp);
+    return false;
+ }
+ 
+@@ -1396,6 +1413,7 @@
+             SeekPos += 96 * (lba - ct->LBA);
+ 
+          cdstream_seek(ct->fp, SeekPos, SEEK_SET);
++         if(self->single_iso && cdstream_tell(ct->fp)!=(uint64_t)SeekPos)return false;
+ 
+          switch(ct->DIFormat)
+          {
+@@ -1405,10 +1423,18 @@
+                   Endian_A16_Swap(buf, 588 * 2);
+                break;
+             case DI_FORMAT_MODE1:
+-               cdstream_read(ct->fp, buf + 12 + 3 + 1, 2048);
++               if(cdstream_read(ct->fp, buf + 12 + 3 + 1, 2048)!=2048 && self->single_iso)
++                  return false;
+                encode_mode1_sector(lba + 150, buf);
+                break;
+             case DI_FORMAT_MODE1_RAW:
++               if(self->single_iso){
++                  if(cdstream_read(ct->fp,buf,2352)!=2352 || !duo_iso_raw_header(buf,(uint32_t)lba))
++                     return false;
++                  break;
++               }
++               /* Existing CUE raw track path is unchanged. */
++               /* fall through */
+             case DI_FORMAT_MODE2_RAW:
+             case DI_FORMAT_CDI_RAW:
+                cdstream_read(ct->fp, buf, 2352);
+--- /dev/null
++++ b/mednafen/cdrom/duolite_iso_validate.h
+@@ -0,0 +1,122 @@
++/* SPDX-License-Identifier: GPL-2.0-only
++ * A single data track, not a CUE reconstruction. Never derive CD audio,
++ * extra tracks or offsets from a filename or partial sector sample. */
++#ifndef DUOLITE_ISO_VALIDATE_H
++#define DUOLITE_ISO_VALIDATE_H
++#include <stdint.h>
++#include <stddef.h>
++#include <stdbool.h>
++#include <stdlib.h>
++#include <string.h>
++
++enum duo_iso_result {
++   DUO_ISO_UNKNOWN, DUO_ISO_2048, DUO_ISO_2352,
++   DUO_ISO_BAD_SIZE, DUO_ISO_MODE2, DUO_ISO_MIXED, DUO_ISO_AMBIGUOUS,
++   DUO_ISO_IO, DUO_ISO_NO_ID
++};
++#define DUO_ISO_RAW 2352u
++#define DUO_ISO_COOKED 2048u
++#define DUO_ISO_MAX_SECTORS (100u * 60u * 75u - 150u)
++#define DUO_ISO_CHUNK 128u
++typedef bool (*duo_iso_read_at)(void *, uint64_t, uint8_t *, size_t);
++static const uint8_t duo_iso_sync[12]={0,255,255,255,255,255,255,255,255,255,255,0};
++static inline uint8_t duo_iso_bcd(unsigned n) {return (uint8_t)(((n/10)<<4)|(n%10));}
++static inline bool duo_iso_raw_header(const uint8_t *p,uint32_t lba)
++{
++   const uint32_t msf=lba+150u;
++   return !memcmp(p,duo_iso_sync,sizeof(duo_iso_sync)) &&
++      p[12]==duo_iso_bcd(msf/(60u*75u)) &&
++      p[13]==duo_iso_bcd((msf/75u)%60u) &&
++      p[14]==duo_iso_bcd(msf%75u) && p[15]==1;
++}
++static inline bool duo_iso_size_ok(uint64_t length,unsigned sector)
++{
++   return length>=2u*sector && length%sector==0 &&
++      length/sector<=DUO_ISO_MAX_SECTORS;
++}
++/* The same PCE IPL discriminator as the known cooked path; allow the
++ * normal ISO9660 primary descriptor for single data-track discs. */
++static inline int duo_iso_identify(duo_iso_read_at read_at,void *ctx,
++      uint64_t length,unsigned sector,unsigned payload)
++{
++   static const char boot_id[]="PC Engine CD-ROM SYSTEM";
++   static const uint8_t pvd[]={1,'C','D','0','0','1',1};
++   uint8_t h[sizeof(boot_id)-1];
++   if(!read_at(ctx,(uint64_t)sector+payload+32,h,sizeof(h)))return -1;
++   if(!memcmp(h,boot_id,sizeof(h)))return 1;
++   if(length/sector>=17) {
++      if(!read_at(ctx,16ull*sector+payload,h,sizeof(pvd)))return -1;
++      if(!memcmp(h,pvd,sizeof(pvd)))return 1;
++   }
++   return 0;
++}
++/* Complete sequential bounded scan. A raw data header opening a mixed
++ * audio disc is not enough. Every sector must have exact Mode 1 sync,
++ * canonical LBA+150 MSF, and the eight reserved Mode 1 bytes clear.
++ * The 2352-byte payload/ECC bytes are never synthesized or transformed. */
++static inline enum duo_iso_result duo_iso_scan(duo_iso_read_at read_at,void *ctx,
++      uint64_t length,bool raw,uint32_t *bad_sector)
++{
++   uint8_t *chunk=(uint8_t*)malloc(DUO_ISO_CHUNK*DUO_ISO_RAW);
++   uint32_t total=(uint32_t)(length/DUO_ISO_RAW),lba=0;
++   enum duo_iso_result result=raw?DUO_ISO_2352:DUO_ISO_2048;
++   if(!chunk)return DUO_ISO_IO;
++   while(lba<total) {
++      const unsigned n=(total-lba<DUO_ISO_CHUNK)?total-lba:DUO_ISO_CHUNK;
++      const size_t bytes=(size_t)n*DUO_ISO_RAW;
++      if(!read_at(ctx,(uint64_t)lba*DUO_ISO_RAW,chunk,bytes)){
++         *bad_sector=lba;result=DUO_ISO_IO;break;
++      }
++      for(unsigned j=0;j<n;++j) {
++         const uint8_t *p=chunk+(size_t)j*DUO_ISO_RAW;
++         if(raw) {
++            static const uint8_t reserved[8]={0};
++            if(!duo_iso_raw_header(p,lba+j)||memcmp(p+2068,reserved,sizeof(reserved))) {
++               *bad_sector=lba+j;
++               result=!memcmp(p,duo_iso_sync,sizeof(duo_iso_sync))&&p[15]==2?DUO_ISO_MODE2:DUO_ISO_MIXED;
++               goto end;
++            }
++         } else if(!memcmp(p,duo_iso_sync,sizeof(duo_iso_sync))&&(p[15]==1||p[15]==2)) {
++            /* Rare lengths divisible by both formats: aligned raw
++             * headers make a cooked interpretation unsafe/ambiguous. */
++            *bad_sector=lba+j;result=DUO_ISO_AMBIGUOUS;goto end;
++         }
++      }
++      lba+=n;
++   }
++end:
++   free(chunk);return result;
++}
++static inline enum duo_iso_result duo_iso_validate(duo_iso_read_at read_at,void *ctx,
++      uint64_t length,uint32_t *bad_sector)
++{
++   uint8_t first[16];bool raw;
++   int id;
++   *bad_sector=0;
++   if(length<2u*DUO_ISO_COOKED||length>(uint64_t)DUO_ISO_MAX_SECTORS*DUO_ISO_RAW)
++      return DUO_ISO_BAD_SIZE;
++   if(!read_at(ctx,0,first,sizeof(first)))return DUO_ISO_IO;
++   raw=!memcmp(first,duo_iso_sync,sizeof(duo_iso_sync));
++   if(raw) {
++      if(first[15]==2)return DUO_ISO_MODE2;
++      if(!duo_iso_size_ok(length,DUO_ISO_RAW))return DUO_ISO_BAD_SIZE;
++      if(!duo_iso_raw_header(first,0))return DUO_ISO_MIXED;
++      id=duo_iso_identify(read_at,ctx,length,DUO_ISO_RAW,16);
++      if(id<0)return DUO_ISO_IO;
++      if(!id)return DUO_ISO_NO_ID;
++      if(duo_iso_size_ok(length,DUO_ISO_COOKED)) {
++         id=duo_iso_identify(read_at,ctx,length,DUO_ISO_COOKED,0);
++         if(id<0)return DUO_ISO_IO;
++         if(id)return DUO_ISO_AMBIGUOUS;
++      }
++      return duo_iso_scan(read_at,ctx,length,true,bad_sector);
++   }
++   if(!duo_iso_size_ok(length,DUO_ISO_COOKED))return DUO_ISO_UNKNOWN;
++   id=duo_iso_identify(read_at,ctx,length,DUO_ISO_COOKED,0);
++   if(id<0)return DUO_ISO_IO;
++   if(!id)return DUO_ISO_NO_ID;
++   if(duo_iso_size_ok(length,DUO_ISO_RAW))
++      return duo_iso_scan(read_at,ctx,length,false,bad_sector);
++   return DUO_ISO_2048;
++}
++#endif

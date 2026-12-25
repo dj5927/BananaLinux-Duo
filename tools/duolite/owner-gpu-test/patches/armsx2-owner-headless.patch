@@ -1,0 +1,195 @@
+Subject: [PATCH] Explicit owner-only surfaceless ARMSX2 frame transport
+
+--- a/pcsx2-sdl/Main.cpp
++++ b/pcsx2-sdl/Main.cpp
+@@ -49,6 +49,7 @@
+ #include <drm/drm_mode.h>
+ #include <fcntl.h>
+ #include <sys/ioctl.h>
++#include <sys/stat.h>
+ #include <unistd.h>
+ #endif
+ 
+@@ -198,8 +199,14 @@
+ 
+ 	// Load Roboto for OSD / FullscreenUI (font is bundled in resources).
+ 	{
+-		const std::string roboto_path =
+-			EmuFolders::GetOverridableResourcePath("fonts" FS_OSPATH_SEPARATOR_STR "Roboto-Regular.ttf");
++		#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++        // Actual OFL-licensed Roboto Condensed from the existing exact PPSSPP source;
++        // keep its original name and license, never pretend it is the ARMS bundled font.
++        const std::string roboto_path="/usr/lib/banana/owner-gpu-test/ppsspp/assets/Roboto_Condensed-Regular.ttf";
++#else
++        const std::string roboto_path =
++            EmuFolders::GetOverridableResourcePath("fonts" FS_OSPATH_SEPARATOR_STR "Roboto-Regular.ttf");
++#endif
+ 		const auto roboto_data = FileSystem::MapBinaryFileForRead(roboto_path.c_str());
+ 		if (roboto_data.empty())
+ 		{
+@@ -246,6 +253,25 @@
+ 	{
+ 		auto lock = Host::GetSettingsLock();
+ 		SDLFrontend::ApplyFrontendSettings(*s_base_settings);
++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++        auto& si=*s_base_settings;
++        si.SetIntValue("EmuCore/GS","Renderer",static_cast<int>(GSRendererType::VK));
++        si.SetBoolValue("EmuCore/GS","LsfgEnabled",false);
++        si.SetBoolValue("EmuCore","EnablePINE",false);
++        si.SetBoolValue("Achievements","Enabled",false);
++        si.SetBoolValue("UI","StartBigPictureMode",false);
++        si.SetStringValue("SPU2/Output","Backend","SDL");
++        si.SetStringValue("Folders","Bios","/data/bios/ps2");
++        si.SetStringValue("Folders","MemoryCards","memcards");
++        si.SetStringValue("Folders","Savestates","sstates");
++        si.ClearSection("Hotkeys");
++        const char* buttons[][2]={{"Up","DPadUp"},{"Down","DPadDown"},{"Left","DPadLeft"},{"Right","DPadRight"},
++          {"Cross","FaceSouth"},{"Circle","FaceEast"},{"Square","FaceWest"},{"Triangle","FaceNorth"},{"Start","Start"},{"Select","Back"},
++          {"L1","LeftShoulder"},{"R1","RightShoulder"},{"L2","+LeftTrigger"},{"R2","+RightTrigger"},{"L3","LeftStick"},{"R3","RightStick"},
++          {"LUp","-LeftY"},{"LDown","+LeftY"},{"LLeft","-LeftX"},{"LRight","+LeftX"},
++          {"RUp","-RightY"},{"RDown","+RightY"},{"RLeft","-RightX"},{"RRight","+RightX"}};
++        for(const auto& b:buttons)si.SetStringValue("Pad1",b[0],(std::string("SDL-0/")+b[1]).c_str());
++#endif
+ 	}
+ 
+ 	// Persist any first-run defaults so the user can hand-edit
+@@ -573,8 +599,11 @@
+ 	}
+ #endif
+ 
+-	WindowInfo wi;
+-	wi.type = WindowInfo::Type::VulkanDirect;
++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++    return std::nullopt; // never card-wide Vulkan WSI
++#endif
++    WindowInfo wi;
++    wi.type = WindowInfo::Type::VulkanDirect;
+ 	wi.surface_width = s_requested_width;
+ 	wi.surface_height = s_requested_height;
+ 	wi.surface_scale = 1.0f;
+@@ -1314,7 +1343,29 @@
+ 	// This binary is a source/link-only qualification product. A volatile
+ 	// read keeps the actual emulator references in the link; no normal
+ 	// invocation can open DRM, initialize audio, write config, or boot.
+-	static volatile bool source_only_runtime_admitted = false;
++	#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++    const char* owner_mode=std::getenv("BANANA_OWNER_ARMSX2_HEADLESS");
++    const char* frames=std::getenv("BANANA_OWNER_ARMSX2_FRAME_FD");
++    const char* marker="/etc/banana/owner-gpu-test";
++    struct stat st{};
++    char* end=nullptr;
++    const long frame_fd=frames ? std::strtol(frames,&end,10) : -1;
++    const int seals=frame_fd>=3 && frame_fd<=1048576 ? fcntl(static_cast<int>(frame_fd),F_GET_SEALS) : -1;
++    bool source_only_runtime_admitted=owner_mode && !std::strcmp(owner_mode,"duolite-headless-v1") &&
++        !std::getenv("BANANA_DRM_LEASE_FD") && frames && end && !*end && frame_fd>=3 && frame_fd<=1048576 &&
++        !fstat(static_cast<int>(frame_fd),&st) && S_ISREG(st.st_mode) && st.st_size==64+640*360*4 &&
++        seals>=0 && (seals&(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL))==(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL) &&
++        !lstat(marker,&st) && S_ISREG(st.st_mode) && st.st_uid==0 && !(st.st_mode&022) &&
++        argc==4 && !std::strcmp(argv[1],"--headless") && !std::strcmp(argv[2],"640x360");
++    if(source_only_runtime_admitted) {
++        FILE* fp=std::fopen(marker,"r"); char line[64]{};
++        source_only_runtime_admitted=fp && std::fgets(line,sizeof(line),fp) &&
++            !std::strcmp(line,"duolite-owner-gpu-test-v1\n") && std::fgetc(fp)==EOF;
++        if(fp)std::fclose(fp);
++    }
++#else
++    static volatile bool source_only_runtime_admitted = false;
++#endif
+ 	if (!source_only_runtime_admitted)
+ 	{
+ 		std::fprintf(stderr, "ARMSX2 source/link qualification only; runtime is not admitted.\n");
+@@ -1330,11 +1381,17 @@
+ 	}
+ 
+ 	// Selected GPU driver pack (Linux): must be in the environment before anything loads libvulkan.
+-	DriverPacks::ApplyEnvironment();
++	#if !defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++    DriverPacks::ApplyEnvironment();
++#endif
+ 
+ 	VMBootParameters params;
+ 	if (!Pcsx2SDL::ParseCommandLineArgs(argc, argv, params))
+-		return EXIT_FAILURE;
++        return EXIT_FAILURE;
++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++    if (!s_headless || s_headless_width!=640 || s_headless_height!=360 || params.filename.empty())
++        return EXIT_FAILURE;
++#endif
+ 
+ 	const SDLFrontend::StartMode start = SDLFrontend::ChooseStart(
+ 		params, s_force_bigpicture || Host::GetBaseBoolSettingValue("UI", "StartBigPictureMode", true));
+--- a/pcsx2/GS/Renderers/Common/GSHeadlessPresent.cpp
++++ b/pcsx2/GS/Renderers/Common/GSHeadlessPresent.cpp
+@@ -16,6 +16,15 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <memory>
++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++#include <chrono>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
+ 
+ namespace GSHeadless
+ {
+@@ -38,10 +47,55 @@
+ 		return s_enabled.load(std::memory_order_relaxed);
+ 	}
+ 
+-	void NotePresented(GSTexture* backbuffer)
++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++    // One bounded raw-frame mailbox, no network, debug socket, PNG, or disk
++    // streaming. The parent creates a sealed-size anonymous memfd, never
++    // shares the panel lease with the emulator process.
++    static void OwnerPublishFrame(GSTexture* tex) {
++        using namespace std::chrono;
++        constexpr size_t n=640u*360u*4u;
++        static void* shared=MAP_FAILED;
++        static bool tried=false;
++        static steady_clock::time_point last{};
++        if(!tex || tex->GetWidth()!=640 || tex->GetHeight()!=360 || !g_gs_device)return;
++        auto now=steady_clock::now();
++        if(now-last<milliseconds(50))return;
++        last=now;
++        if(!tried){
++            tried=true;
++            const char* fdstr=std::getenv("BANANA_OWNER_ARMSX2_FRAME_FD");
++            char* end=nullptr;long fd=fdstr?std::strtol(fdstr,&end,10):-1;
++            struct stat st{};
++            if(fdstr && end && !*end && fd>=3 && fd<=1048576 && !fstat(static_cast<int>(fd),&st) &&
++                S_ISREG(st.st_mode) && st.st_size==64+n)
++                shared=mmap(nullptr,64+n,PROT_READ|PROT_WRITE,MAP_SHARED,static_cast<int>(fd),0);
++        }
++        if(shared==MAP_FAILED)return;
++        std::unique_ptr<GSDownloadTexture> dl(g_gs_device->CreateDownloadTexture(640,360,GSTexture::Format::Color));
++        if(!dl)return;
++        const GSVector4i rc(0,0,640,360);
++        dl->CopyFromTexture(rc,tex,rc,0);dl->Flush();
++        static std::vector<u32> pixels(640u*360u);
++        if(!dl->ReadTexels(rc,pixels.data(),640*sizeof(u32)))return;
++        if(g_gs_device->UsesLowerLeftOrigin()){
++            for(size_t y=0;y<180;y++)std::swap_ranges(pixels.begin()+y*640,pixels.begin()+(y+1)*640,pixels.begin()+(359-y)*640);
++        }
++        for(u32& px:pixels)px|=0xFF000000u;
++        auto* seq=static_cast<uint64_t*>(shared);
++        uint64_t next=__atomic_load_n(seq,__ATOMIC_RELAXED)+1;
++        if(!(next&1))++next;
++        __atomic_store_n(seq,next,__ATOMIC_SEQ_CST);
++        std::memcpy(static_cast<unsigned char*>(shared)+64,pixels.data(),n);
++        __atomic_store_n(seq,next+1,__ATOMIC_RELEASE);
++    }
++#endif
++    void NotePresented(GSTexture* backbuffer)
+ 	{
+ 		s_presented = backbuffer;
+ 		s_present_count.fetch_add(1, std::memory_order_release);
++#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++        OwnerPublishFrame(backbuffer);
++#endif
+ 	}
+ 
+ 	void ForgetPresented()

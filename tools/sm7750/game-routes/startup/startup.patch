@@ -1,0 +1,79 @@
+--- a/sm7750/shared-owner-runtime.py
++++ b/sm7750/shared-owner-runtime.py
+@@ -7,8 +7,6 @@
+ or physical qualification. Old model-specific markers never satisfy it.
+ """
+ import os
+-from pathlib import Path
+-import re
+ import stat
+ import sys
+
+@@ -17,7 +15,6 @@
+     "retroid-duo-lite-plus": (b"Retroid Pocket Duo Lite Plus\0",
+                              b"retroidpocket,duo-lite-plus\0retroidpocket,duo\0qcom,eliza\0"),
+ }
+-UUID = re.compile(rb"[0-9a-f]{8}-03\Z")
+ FORBIDDEN_UUIDS = {b"42453331-03", b"42453332-03", b"00000000-03", b"0aa96bdb-03"}
+ MARKER = "run/banana-sm7750-shared-owner-test"
+ OLD_MARKER = "run/banana-sm7750-owner-test"
+@@ -41,16 +38,23 @@
+     need(cmdline.startswith(PREFIX) and cmdline.endswith(b"\n"),
+          "wrong neutral shared boot command")
+     uuid = cmdline[len(PREFIX):-1]
+-    need(UUID.fullmatch(uuid) and uuid not in FORBIDDEN_UUIDS,
++    need(len(uuid) == 11 and uuid[8:] == b"-03" and
++         all(c in b"0123456789abcdef" for c in uuid[:8]) and
++         uuid not in FORBIDDEN_UUIDS,
+          "wrong shared carrier UUID")
+     need(marker == b"sm7750-shared-owner-test-v1 "+profile.encode()+b" "+uuid+b"\n",
+          "wrong shared PID1 marker")
+     return uuid.decode()
+
+
++def read_bytes(path):
++    with open(path, "rb") as f:
++        return f.read()
++
++
+ def verify(profile):
+     """Production only reads real immutable board, sysfs and tmpfs PID1 marker."""
+-    marker = Path("/"+MARKER)
++    marker = "/"+MARKER
+     fd = os.open(marker, os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+     try:
+         st = os.fstat(fd)
+@@ -60,24 +64,25 @@
+         need(len(raw) == st.st_size and not os.read(fd, 1), "marker changed")
+     finally:
+         os.close(fd)
+-    board = Path("/etc/banana/board")
+-    bs = board.lstat()
++    board = "/etc/banana/board"
++    bs = os.lstat(board)
+     need(stat.S_ISREG(bs.st_mode) and not stat.S_ISLNK(bs.st_mode) and
+          bs.st_uid == bs.st_gid == 0 and stat.S_IMODE(bs.st_mode) == 0o444,
+          "wrong readonly selected board file")
+-    dt = Path("/sys/firmware/devicetree/base")
+-    mounts = Path("/proc/self/mountinfo").read_text().splitlines()
++    dt = "/sys/firmware/devicetree/base/"
++    with open("/proc/self/mountinfo") as f:
++        mounts = f.read().splitlines()
+     matching = [line for line in mounts if line.split()[4] == "/run"]
+     run_tmpfs = len(matching) == 1 and matching[0].split(" - ", 1)[1].split()[0] == "tmpfs"
+-    return fields(profile,Path("/proc/cmdline").read_bytes(),raw,
+-                  (dt/"model").read_bytes(),(dt/"compatible").read_bytes(),
+-                  board.read_bytes(),stat.S_IMODE(st.st_mode),st.st_uid,st.st_gid,
++    return fields(profile,read_bytes("/proc/cmdline"),raw,
++                  read_bytes(dt+"model"),read_bytes(dt+"compatible"),
++                  read_bytes(board),stat.S_IMODE(st.st_mode),st.st_uid,st.st_gid,
+                   run_tmpfs,os.path.lexists("/"+OLD_MARKER))
+
+
+ def main():
+     need(len(sys.argv)==1,"no shared runtime profile/path override")
+-    raw=Path("/etc/banana/board").read_bytes()
++    raw=read_bytes("/etc/banana/board")
+     need(raw in (b"retroid-duo\n",b"retroid-duo-lite-plus\n"),"unknown selected board")
+     profile=raw[:-1].decode()
+     verify(profile)

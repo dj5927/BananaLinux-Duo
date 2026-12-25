@@ -45,3 +45,23 @@ s=s[:i]+"                auto pad=rawPad;\n"+s[j:]
 k=s.index('                settings.gameClose();',i)
 s=s[:k]+'                ::close(pipeFd[1]);\n'+s[k:]
 p.write_text(s.replace("                InputEvent f{}; f.key=Key::MENU; f.code=BTN_MODE;\n", ""))
+
+# Drive readiness through the same state machine as the live game panel.
+s = p.read_text()
+start = s.index("                    settings.ownerPs2Ready=false;", s.index("auto pad=rawPad;"))
+end = s.index("                    if(!pad(Key::DOWN)||!pad(Key::DOWN)", start)
+s = s[:start]+r'''                    banana::Armsx2OwnerMenu menu;
+                    std::string sent;
+                    if(!menu.request(100))return 2;
+                    menu.tick(101,true,[&](const std::string& line){sent=line;return true;});
+                    if(sent!="BANANA_MENU PAUSE 1\n")return 2;
+                    for(auto reply:{"","BANANA_MENU PAUSE OK 2","BANANA_MENU RESUME OK 1"}){
+                        menu.consume(reply,120);
+                        settings.ownerPs2Ready=menu.editorOpen();
+                        if(settings.ownerPs2Ready || !pad(Key::DOWN)||!pad(Key::A)||!settings.ownerPageOpen())return 2;
+                    }
+                    menu.consume("BANANA_MENU PAUSE OK 1",450);
+                    settings.ownerPs2Ready=menu.editorOpen();
+                    if(!settings.ownerPs2Ready)return 2;
+''' + s[end:]
+p.write_text(s)

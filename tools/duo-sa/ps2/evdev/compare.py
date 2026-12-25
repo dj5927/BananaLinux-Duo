@@ -16,7 +16,7 @@ for lang in ("ko", "en"):
             raise SystemExit(f"{lang} mismatch in {file}")
     settings = (candidate / files[-1]).read_text().splitlines()
     for option in ("ps2_resolution = 1", "ee_cycle_rate = 0",
-                   "ee_cycle_skip = 0", "turbo_speed = 1.5"):
+                   "ee_cycle_skip = 0", "turbo_speed = 1.5", "ps2_output = 960x540"):
         key = "ps2/Fixture.iso".encode().hex() + "." + option
         if settings.count(key) != 1:
             raise SystemExit(f"{lang} missing or duplicate field {key}")

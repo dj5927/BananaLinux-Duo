@@ -186,4 +186,11 @@ static inline int private_ota_voluntary_power_reason(const char *why)
 {
     return why && !strcmp(why,"power held");
 }
+/* Preserve the daemon's ordinary lid_held/reset behavior. Avoid re-writing
+   backlight sysfs on every poll while a closed lid is deliberately awake. */
+static inline int private_ota_lid_hold_once(int *held)
+{
+    if(*held)return 0;
+    *held=1;return 1;
+}
 #endif

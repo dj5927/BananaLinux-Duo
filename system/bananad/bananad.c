@@ -1250,8 +1250,10 @@ static void suspend_now(const char *why)
 	 * quiesce. A shut lid may darken the panels but remains awake. */
 	if (duolite && private_ota_hold_active()) {
 		if (!strncmp(why,"lid",3)) {
-			if (!lid_held) sleep_log("lid closed during signed local update: dark and awake");
-			lid_held=1; backlights_power(0);
+			if (private_ota_lid_hold_once(&lid_held)) {
+				sleep_log("lid closed during signed local update: dark and awake");
+				backlights_power(0);
+			}
 		} else sleep_log("sleep deferred (%s): signed local update writer active",why);
 		return;
 	}

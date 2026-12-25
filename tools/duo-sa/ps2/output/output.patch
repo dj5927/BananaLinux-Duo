@@ -1,0 +1,183 @@
+--- a/ps2/Main.cpp
++++ b/ps2/Main.cpp
+@@ -91,2 +91,3 @@
+ #include "banana_owner_profile.h"
++#include "owner-output.h"
+ #endif
+@@ -1502,2 +1503,3 @@
+ 	#if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
++    const auto outputSize=owner_output();
+     const char* owner_mode=std::getenv("BANANA_OWNER_ARMSX2_HEADLESS");
+@@ -1511,6 +1513,6 @@
+         !std::getenv("BANANA_DRM_LEASE_FD") && frames && end && !*end && frame_fd>=3 && frame_fd<=1048576 &&
+-        !fstat(static_cast<int>(frame_fd),&st) && S_ISREG(st.st_mode) && st.st_size==64+640*360*4 &&
++        !fstat(static_cast<int>(frame_fd),&st) && S_ISREG(st.st_mode) && outputSize.width && st.st_size==64+outputSize.width*outputSize.height*4 &&
+         seals>=0 && (seals&(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL))==(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL) &&
+         !lstat(marker,&st) && S_ISREG(st.st_mode) && st.st_uid==0 && !(st.st_mode&022) &&
+-        argc==4 && !std::strcmp(argv[1],"--headless") && !std::strcmp(argv[2],"640x360");
++        argc==4 && !std::strcmp(argv[1],"--headless") && !std::strcmp(argv[2],outputSize.name);
+     if(source_only_runtime_admitted) {
+@@ -1553,3 +1555,3 @@
+ #if defined(BANANA_OWNER_ARMSX2_PRIVATE_TEST)
+-    if (!s_headless || s_headless_width!=640 || s_headless_height!=360 || params.filename.empty())
++    if (!s_headless || s_headless_width!=outputSize.width || s_headless_height!=outputSize.height || params.filename.empty())
+         return EXIT_FAILURE;
+--- a/ps2/GSHeadlessPresent.cpp
++++ b/ps2/GSHeadlessPresent.cpp
+@@ -6,2 +6,3 @@
+ #include "GS/GS.h"
++#include "owner-output.h"
+ #include "GS/Renderers/Common/GSDevice.h"
+@@ -59,3 +60,3 @@
+     using OwnerClock=std::chrono::steady_clock;
+-    constexpr size_t OWNER_FRAME_BYTES=640u*360u*4u;
++
+     struct OwnerSlot {
+@@ -120,3 +121,7 @@
+     static void OwnerPublishFrame(GSTexture* tex) {
+-        if(!tex || tex->GetWidth()!=640 || tex->GetHeight()!=360 || tex->GetFormat()!=GSTexture::Format::Color ||
++        static const auto size=owner_output();
++        if(!size.width)return;
++        const unsigned frameW=size.width,frameH=size.height;
++        const size_t OWNER_FRAME_BYTES=frameW*frameH*4u;
++        if(!tex || tex->GetWidth()!=static_cast<int>(frameW) || tex->GetHeight()!=static_cast<int>(frameH) || tex->GetFormat()!=GSTexture::Format::Color ||
+             !g_gs_device || g_gs_device->GetRenderAPI()!=RenderAPI::Vulkan)return;
+@@ -129,3 +134,3 @@
+             if(fdstr && end && !*end && fd>=3 && fd<=1048576 && !fstat(static_cast<int>(fd),&st) &&
+-                S_ISREG(st.st_mode) && st.st_size==64+OWNER_FRAME_BYTES &&
++                S_ISREG(st.st_mode) && st.st_size==static_cast<off_t>(64+OWNER_FRAME_BYTES) &&
+                 seals>=0 && (seals&(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL))==(F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL))
+@@ -142,5 +147,5 @@
+         OwnerSlot* newest=OwnerHarvest(owner_slots,owner_published_serial,st.stale);
+-        const GSVector4i rc(0,0,640,360);
++        const GSVector4i rc(0,0,frameW,frameH);
+         if(newest){
+-            static std::vector<u32> pixels(640u*360u);
++            static std::vector<u32> pixels(frameW*frameH);
+             const auto read_start=OwnerClock::now();
+@@ -148,3 +153,3 @@
+             // call Flush here. No CPU read can race a pending GPU write.
+-            const bool ok=newest->download->ReadTexels(rc,pixels.data(),640*sizeof(u32));
++            const bool ok=newest->download->ReadTexels(rc,pixels.data(),frameW*sizeof(u32));
+             const auto read_end=OwnerClock::now();
+@@ -152,3 +157,3 @@
+                 if(g_gs_device->UsesLowerLeftOrigin()){
+-                    for(size_t y=0;y<180;y++)std::swap_ranges(pixels.begin()+y*640,pixels.begin()+(y+1)*640,pixels.begin()+(359-y)*640);
++                    for(size_t y=0;y<frameH/2;y++)std::swap_ranges(pixels.begin()+y*frameW,pixels.begin()+(y+1)*frameW,pixels.begin()+(frameH-1-y)*frameW);
+                 }
+@@ -175,3 +180,3 @@
+             const auto t=OwnerClock::now();
+-            if(!free_slot->download)free_slot->download=g_gs_device->CreateDownloadTexture(640,360,GSTexture::Format::Color);
++            if(!free_slot->download)free_slot->download=g_gs_device->CreateDownloadTexture(frameW,frameH,GSTexture::Format::Color);
+             if(free_slot->download){
+--- a/ps2/armsx2-presenter.c
++++ b/ps2/armsx2-presenter.c
+@@ -14,3 +14,4 @@
+ #include <stdatomic.h>
+-enum { W=640,H=360,N=W*H*4,OFFSET=64 };
++#include "owner-output.h"
++enum { OFFSET=64 };
+ static volatile sig_atomic_t stop;
+@@ -18,2 +19,5 @@
+ int main(void){
++    const struct OwnerOutput output=owner_output();
++    if(!output.width)return 69;
++    const int W=output.width,H=output.height,N=W*H*4;
+     const char *mode=getenv("BANANA_OWNER_GPU_SA_LEASE"), *fdstr=getenv("BANANA_OWNER_ARMSX2_FRAME_FD"), *work=getenv("BANANA_OWNER_ARMSX2_WORKDIR");
+--- a/menu-ui/src/main.cpp
++++ b/menu-ui/src/main.cpp
+@@ -2123,2 +2123,7 @@
+                 settings.gameRender();
++                if(sys=="ps2"){
++                    if(!pad(Key::DOWN)||!pad(Key::DOWN)||!pad(Key::A))return 2;
++                    if(tap(100,300)!=Settings::G_NONE || tap(100,300)!=Settings::G_NONE)return 2;
++                    settings.gameRender();
++                }
+                 if(!save(1,o.headless+sys+"-display.png"))return 2;
+--- a/menu-ui/src/settings_gamepanel.cpp
++++ b/menu-ui/src/settings_gamepanel.cpp
+@@ -1028,3 +1028,3 @@
+                     ly>=110 && ly<180 ? 20 : ly>=196 && ly<266 ? 21 :
+-                    ly>=335 && ly<410 ? 22 : -1;
++                    gSysId=="ps2" && ly>=272 && ly<328 ? 23 : ly>=335 && ly<410 ? 22 : -1;
+                 if(down){gDown=hit;return G_NONE;}
+@@ -1032,3 +1032,8 @@
+                     if(hit==22){gSaRow=3;gRpgPage=2;}
+-                    else gRpgRow^=1<<(hit-20);
++                    else if(hit==23 && !gProjectKey.empty()){
++                        const auto id=rpg::key(gProjectKey)+".ps2_output";
++                        const auto v=perGame("rpg-per-game.conf",id);
++                        setPerGame("rpg-per-game.conf",id,v=="960x540"?"640x360":"960x540");
++                        gSaRow=2;
++                    } else if(hit==20 || hit==21)gRpgRow^=1<<(hit-20);
+                 }
+@@ -2181,3 +2186,3 @@
+                 if(ev.key==Key::UP || ev.key==Key::DOWN){
+-                    int n=page==2?8:page==3?4+lite_video::count(gSysId):3;
++                    int n=page==2?8:page==3?4+lite_video::count(gSysId):(gSysId=="ps2"?4:3);
+                     do {
+@@ -2191,3 +2196,3 @@
+                 } else if(ev.key==Key::A){
+-                    float y=page==1?(gSaRow==0?140:gSaRow==1?220:360):COMPACT_LIST_Y+gSaRow*COMPACT_ROW_H+12;
++                    float y=page==1?(gSaRow==0?140:gSaRow==1?220:gSysId=="ps2" && gSaRow==2?300:360):COMPACT_LIST_Y+gSaRow*COMPACT_ROW_H+12;
+                     gameTouch(55*s,y*s,true);
+@@ -2451,3 +2456,8 @@
+             button(20,196,600,70,std::string(gSaRow==1?">  ":"")+std::string(ko?"배터리   ":"Battery   ")+flag(2));
+-            button(20,335,600,75,std::string(gSaRow==2?">  ":"")+(ko?"돌아가기":"Back"));
++            if(gSysId=="ps2"){
++                const bool high=perGame("rpg-per-game.conf",rpg::key(gProjectKey)+".ps2_output")=="960x540";
++                button(20,272,600,56,std::string(gSaRow==2?">  ":"")+
++                    (ko?"전송 해상도 (다음 실행)   ":"Output (next launch)   ")+(high?"960x540":"640x360"));
++            }
++            button(20,335,600,75,std::string(gSaRow==(gSysId=="ps2"?3:2)?">  ":"")+(ko?"돌아가기":"Back"));
+             gamePanelEnd();return;
+--- a/root/usr/libexec/banana/lite_profile.py
++++ b/root/usr/libexec/banana/lite_profile.py
+@@ -30,3 +30,3 @@
+     if system == 'ps2':
+-        valid = {'ps2_resolution': ('1', '1.5', '2'), 'ee_cycle_rate': ('0', '-1', '-2'),
++        valid = {'ps2_output': ('640x360', '960x540'), 'ps2_resolution': ('1', '1.5', '2'), 'ee_cycle_rate': ('0', '-1', '-2'),
+                  'ee_cycle_skip': ('0', '1'), 'turbo_speed': ('1.5', '2')}
+@@ -38,2 +38,4 @@
+             field = name.strip()[len(start):]
++            if field == 'ps2_output' and start != prefix:
++                continue
+             if value.strip() in valid.get(field, ()):
+--- a/root/usr/libexec/banana/run-owner-armsx2
++++ b/root/usr/libexec/banana/run-owner-armsx2
+@@ -8,3 +8,6 @@
+ DATA=Path("/data")
+-N=64+640*360*4
++def output_geometry(opts):
++    value=opts.get("ps2_output","640x360")
++    sizes={"640x360":64+640*360*4,"960x540":64+960*540*4}
++    return value,sizes[value]
+ def need(ok,msg):
+@@ -163,6 +166,2 @@
+     need(stat.S_ISFIFO(os.fstat(fifo).st_mode),"invalid UI command FIFO")
+-    frame=os.memfd_create("banana-owner-armsx2",os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING)
+-    os.ftruncate(frame,N)
+-    fcntl.fcntl(frame,fcntl.F_ADD_SEALS,fcntl.F_SEAL_GROW|fcntl.F_SEAL_SHRINK|fcntl.F_SEAL_SEAL)
+-    shared=mmap.mmap(frame,N,access=mmap.ACCESS_READ)
+     home=clean_dir(DATA,"banana/owner-gpu-test/ps2")
+@@ -178,2 +177,7 @@
+             profile[row[4]]=opts[key]
++    output,N=output_geometry(opts)
++    frame=os.memfd_create("banana-owner-armsx2",os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING)
++    os.ftruncate(frame,N)
++    fcntl.fcntl(frame,fcntl.F_ADD_SEALS,fcntl.F_SEAL_GROW|fcntl.F_SEAL_SHRINK|fcntl.F_SEAL_SEAL)
++    shared=mmap.mmap(frame,N,access=mmap.ACCESS_READ)
+     logs=clean_dir(DATA,"banana/logs")
+@@ -190,3 +194,3 @@
+             common={k:v for k,v in os.environ.items() if k not in {"LD_PRELOAD","LD_LIBRARY_PATH","EGL_PLATFORM","WAYLAND_DISPLAY","DISPLAY","XDG_RUNTIME_DIR","SDL_VIDEODRIVER","SDL_VIDEO_DRIVER","SDL_AUDIODRIVER","SDL_AUDIO_DRIVER","BANANA_DRM_LEASE_FD","BANANA_OWNER_GPU_SA_LEASE","BANANA_RA_CMD"} and not k.startswith("VK_") and k not in profile}
+-            common.update(BANANA_OWNER_ARMSX2_FRAME_FD=str(frame),BANANA_OWNER_ARMSX2_WORKDIR=d,LD_LIBRARY_PATH=str(R),HOME=str(home),XDG_CONFIG_HOME=str(home),XDG_DATA_HOME=str(home),XDG_CACHE_HOME=str(home),XDG_RUNTIME_DIR=d,LANG="C.UTF-8",LC_CTYPE="C.UTF-8",SDL_GAMECONTROLLERCONFIG_FILE="/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt")
++            common.update(BANANA_OWNER_ARMSX2_OUTPUT=output,BANANA_OWNER_ARMSX2_FRAME_FD=str(frame),BANANA_OWNER_ARMSX2_WORKDIR=d,LD_LIBRARY_PATH=str(R),HOME=str(home),XDG_CONFIG_HOME=str(home),XDG_DATA_HOME=str(home),XDG_CACHE_HOME=str(home),XDG_RUNTIME_DIR=d,LANG="C.UTF-8",LC_CTYPE="C.UTF-8",SDL_GAMECONTROLLERCONFIG_FILE="/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt")
+             pe=dict(common,BANANA_OWNER_GPU_SA_LEASE="duolite-gles-v1",BANANA_DRM_LEASE_FD=str(lease),SDL_VIDEO_DRIVER="kmsdrm",SDL_VIDEODRIVER="kmsdrm")
+@@ -207,5 +211,5 @@
+                 bridge.report("starting")
+-                log.write(b"Owner ARMSX2 direct-ROM test; render-only Vulkan 640x360, bounded asynchronous frame mailbox; publish rate is not emulation speed, upper GLES 270-degree present; isolated cards/states. No PINE, full-card DRM, LSFG or full UI qualification.\n")
++                log.write(b"Owner ARMSX2 direct-ROM test; render-only Vulkan "+output.encode("ascii")+b", bounded asynchronous frame mailbox; publish rate is not emulation speed, upper GLES 270-degree present; isolated cards/states. No PINE, full-card DRM, LSFG or full UI qualification.\n")
+                 present=subprocess.Popen([str(ARM/"armsx2-presenter")],env=pe,cwd=work,pass_fds=(lease,frame),stdout=log,stderr=subprocess.STDOUT)
+-                eng=subprocess.Popen([str(ARM/"armsx2-sdl"),"--headless","640x360",str(rom)],env=ee,cwd=work,pass_fds=(frame,),stdout=log,stderr=subprocess.STDOUT)
++                eng=subprocess.Popen([str(ARM/"armsx2-sdl"),"--headless",output,str(rom)],env=ee,cwd=work,pass_fds=(frame,),stdout=log,stderr=subprocess.STDOUT)
+                 deadline=time.monotonic()+45;probe=time.monotonic()+4;ready=False;buf=b"";last=0;check=time.monotonic()

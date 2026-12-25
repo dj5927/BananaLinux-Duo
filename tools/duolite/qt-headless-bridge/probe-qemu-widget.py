@@ -39,7 +39,9 @@ QPA = ("usr/lib/qt6/plugins/platforms/libqwayland.so",
 HOST = ("/usr/bin/qemu-aarch64", "/lib64/ld-linux-x86-64.so.2",
         "/lib/x86_64-linux-gnu/libz.so.1", "/lib/x86_64-linux-gnu/libm.so.6",
         "/lib/x86_64-linux-gnu/libglib-2.0.so.0", "/lib/x86_64-linux-gnu/libc.so.6",
-        "/lib/x86_64-linux-gnu/libpcre2-8.so.0")
+        "/lib/x86_64-linux-gnu/libpcre2-8.so.0",
+        "/lib/x86_64-linux-gnu/libgcc_s.so.1")
+HOST_LAZY_GCC_SHA="96c052980c61f341ed58c5286b8c4f14d798ddfd83bd72a2e80a4a8262b0a76f"
 HOSTDIR = ".__qt_fixture_host"
 OWNED_OUTPUT = False
 
@@ -333,6 +335,11 @@ def main(a):
     for name in HOST:
         p=Path(name); source=p.resolve(strict=True)
         need(source.is_file(),"fixture-only native QEMU path absent")
+        # Actual QEMU host glibc can lazily load native libgcc_s during
+        # pthread_exit; ordinary ldd does not enumerate it. This specific
+        # pinned x86_64 file is fixture-only, not the guest AArch64 provider.
+        if p.name=="libgcc_s.so.1":
+            need(sha(source)==HOST_LAZY_GCC_SHA,"fixture-only native unwind library identity drift")
         shutil.copyfile(source,root/HOSTDIR/p.name)
         os.chmod(root/HOSTDIR/p.name,0o755)
     prepare={"candidate":review["candidate"],"review_sha256":sha(a.review),

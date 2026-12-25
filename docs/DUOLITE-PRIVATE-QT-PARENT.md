@@ -37,8 +37,13 @@ missing child, signal, suspend gap or timeout fails closed.
 Fixed executable paths, literal arguments and explicit clean environment
 are constructed in the parent. A child receives only explicitly listed
 private sockets/memfd plus null stdin/private log stdout/stderr. close_range
-CLOEXEC is mandatory before exec; parent-death SIGKILL and exact direct-child
-wait/reap prevent persistent helpers. The unique private /run/banana/qt-GEN
+CLOEXEC is mandatory before exec; parent-death SIGKILL and each fixed child's
+own session/PGID protect supervised cleanup. Exit is observed with WNOWAIT;
+the still-unreaped exact leader identity permits cleanup of only its own
+session's original process group before waitpid reaps it. No reused PID or
+foreign group is signalled. The fixed headless Weston/kiosk, capture peer and
+Widget sources expect no spawned helpers; actual target process/open tracing
+must verify that, including no descendant escaping its private session. The unique private /run/banana/qt-GEN
 runtime directory is removed only after all exact children are reaped; the
 0600 /run/banana/qt-GEN.log remains until reboot for owner diagnostic
 readback (child file writes capped at 8 MiB). No public service is started.
@@ -48,7 +53,8 @@ reopen or restarts rather than reusing pending scanout.
 
 Host fixture ui/tests/qt-parent-diagnostic-test.cpp exercises actual state,
 wire, credentials, sealed memfd, bounds, color samples, accepted/wrong/stale
-top cookies and a real fork+exec inherited-FD allowlist. It is not a target
+top cookies a real fork+exec inherited-FD allowlist, and an actual in-session helper
+exit witnessed by pidfd. It is not a target
 link or physical display test. A fresh AArch64 UI build must include new
 src/qt-parent-diagnostic.cpp in the actual source/object link (an older
 incremental object-only recipe will not contain it). The exact runtime marker,

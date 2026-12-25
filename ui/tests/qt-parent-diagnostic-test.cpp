@@ -112,7 +112,7 @@ static void credentialTest() {
 static int childFixture(char** a) {
     int allow=atoi(a[2]),foreign=atoi(a[3]);int pd=0;
     if(fcntl(allow,F_GETFD)<0||fcntl(foreign,F_GETFD)>=0||errno!=EBADF||
-       getenv("QT_PARENT_INHERITED_TEST")||!getenv("EXPECTED")||getpgrp()!=getpid()||
+       getenv("QT_PARENT_INHERITED_TEST")||!getenv("EXPECTED")||getpgrp()!=getpid()||getsid(0)!=getpid()||
        prctl(PR_GET_PDEATHSIG,&pd)||pd!=SIGKILL)return 3;
     const char q='Q';return write(allow,&q,1)==1?0:4;
 }
@@ -127,9 +127,31 @@ static void fdTest(const char* path) {
     for(int i=0;i<100&&!c.pollExit();i++)poll(nullptr,0,10);
     assert(c.success());close(f[0]);close(foreign);close(n);
 }
+static int groupChild(char** a) {
+    int announce=atoi(a[2]),go=atoi(a[3]);
+    if(getsid(0)!=getpid()||getpgrp()!=getpid())return 9;
+    pid_t helper=fork();if(helper<0)return 10;
+    if(!helper){close(announce);close(go);for(;;)pause();}
+    char b=0;return write(announce,&helper,sizeof helper)==sizeof helper&&read(go,&b,1)==1?0:11;
+}
+static void groupTest(const char* path) {
+    int announce[2],go[2];assert(!pipe(announce)&&!pipe(go));
+    int n=open("/dev/null",O_RDWR|O_CLOEXEC);assert(n>=3);
+    ExecPlan plan{path,{path,"--group-child",std::to_string(announce[1]),std::to_string(go[0])},{},{announce[1],go[0]}};
+    Child c;c.pid=spawnPrepared(plan,n,n);assert(c.pid>0);close(announce[1]);close(go[0]);
+    pollfd p{announce[0],POLLIN,0};assert(poll(&p,1,1500)==1);
+    pid_t child=0;assert(read(announce[0],&child,sizeof child)==sizeof child&&child>0);
+    int pidfd=static_cast<int>(syscall(SYS_pidfd_open,child,0));
+    if(pidfd<0){c.terminate(SIGKILL);while(!c.pollExit())poll(nullptr,0,10);assert(false);}
+    assert(write(go[1],"G",1)==1);
+    for(int i=0;i<100&&!c.pollExit();i++)poll(nullptr,0,10);
+    assert(c.success());pollfd dead{pidfd,POLLIN,0};assert(poll(&dead,1,1500)==1&&(dead.revents&POLLIN));
+    close(pidfd);close(go[1]);close(announce[0]);close(n);
+}
 int main(int argc,char** argv){
     if(argc==4&&std::string(argv[1])=="--fd-child")return childFixture(argv);
+    if(argc==4&&std::string(argv[1])=="--group-child")return groupChild(argv);
     stateTest();sampleTest();flipTest();credentialTest();
-    char self[4096];ssize_t n=readlink("/proc/self/exe",self,sizeof self-1);assert(n>0);self[n]=0;fdTest(self);
-    std::puts("PASS parent wire state/negative packets, actual sealed memfd, bands/input, exact CRTC/token, actual fork/credential and exec FD allowlist");
+    char self[4096];ssize_t n=readlink("/proc/self/exe",self,sizeof self-1);assert(n>0);self[n]=0;fdTest(self);groupTest(self);
+    std::puts("PASS parent wire state/negative packets, actual sealed memfd, bands/input, exact CRTC/token, actual fork/credential, exec FD allowlist, exact unreaped session helper cleanup");
 }

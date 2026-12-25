@@ -32,7 +32,7 @@ inline pid_t spawnPrepared(ExecPlan& p,int nullFd,int logFd) {
     envp.push_back(nullptr);
     const pid_t parent=getpid(),pid=fork();
     if(pid!=0)return pid;
-    if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0))_exit(126);
+    if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setsid()<0)_exit(126);
     if(dup2(nullFd,0)<0||dup2(logFd,1)<0||dup2(logFd,2)<0)_exit(126);
     // Kernel close_range CLOEXEC, no fallback that silently leaks a KMS/input
     // descriptor. Explicit allowlist is cleared only after closing all others
@@ -53,15 +53,29 @@ inline pid_t spawnPrepared(ExecPlan& p,int nullFd,int logFd) {
 }
 struct Child {
     pid_t pid=-1;int status=0;bool reaped=false,valid=true;
+    void signalExact(int sig) {
+        if(pid<=0||reaped)return;
+        // A direct unreaped child PID cannot have been reused. The child
+        // created its own session, so no unrelated session can join its PGID.
+        // Before exec/setsid failure only the exact direct PID is signalled.
+        if(getpgid(pid)==pid&&getsid(pid)==pid)(void)kill(-pid,sig);
+        else (void)kill(pid,sig);
+    }
     bool pollExit() {
         if(pid<=0||reaped)return reaped;
-        pid_t r;do{r=waitpid(pid,&status,WNOHANG);}while(r<0&&errno==EINTR);
-        if(r==pid){reaped=true;return true;}
-        if(r<0){reaped=true;valid=false;return true;}
-        return false;
+        siginfo_t info{};int rc;
+        do{rc=waitid(P_PID,static_cast<id_t>(pid),&info,WEXITED|WNOHANG|WNOWAIT);}while(rc<0&&errno==EINTR);
+        if(rc<0){reaped=true;valid=false;return true;}
+        if(info.si_pid==0)return false;
+        if(info.si_pid!=pid){reaped=true;valid=false;return true;}
+        // Observe exit without reap, clean any unexpected in-group helper
+        // while the exact session leader PID is still reserved, then reap.
+        signalExact(SIGKILL);
+        pid_t r;do{r=waitpid(pid,&status,0);}while(r<0&&errno==EINTR);
+        reaped=true;valid=r==pid;return true;
     }
     bool alive() {return pid>0&&!pollExit();}
     bool success() const {return pid>0&&reaped&&valid&&WIFEXITED(status)&&WEXITSTATUS(status)==0;}
-    void terminate(int sig) {if(alive())(void)kill(pid,sig);}
+    void terminate(int sig) {if(alive())signalExact(sig);}
 };
 } // namespace banana::qt_parent

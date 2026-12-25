@@ -1,0 +1,51 @@
+"""Collect only numbered Pirry frame timings from a completed private run."""
+import json
+import os
+import re
+import stat
+import sys
+
+NUMBER = rb'([0-9]{1,9}\.[0-9]{2})'
+ROW = re.compile(rb'duo-frame n=([1-9][0-9]{0,2}) ' + b' '.join(
+    name + b'=' + NUMBER for name in
+    (b'span_ms', b'presented_fps', b'read_ms', b'rotate_hud_ms', b'flip_ms')))
+
+def summary(data):
+    windows = []
+    for line in data.splitlines():
+        m = ROW.fullmatch(line)
+        if not m:
+            continue
+        frames = int(m[1])
+        span, fps, read, rotate, flip = map(float, m.groups()[1:])
+        if frames > 120 or not 0 < span <= 60000 or not 0 < fps <= 240:
+            continue
+        # The SDL log rounds both elapsed time and measured frequency.
+        if abs(fps * span - 1000 * frames) > (span + fps) * .006:
+            continue
+        if read + rotate + flip > span / frames + .03:
+            continue
+        windows.append((frames, span, read, rotate, flip))
+    if not windows:
+        return {'windows': 0}
+    total = sum(w[0] for w in windows)
+    result = dict(windows=len(windows), frames=total,
+                  window_fps=round(total * 1000 / sum(w[1] for w in windows), 2))
+    for index, key in enumerate(('read_ms','rotate_hud_ms','flip_ms'), 2):
+        result[key] = round(sum(w[index]*w[0] for w in windows) / total, 3)
+    return result
+
+def collect(path):
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1:
+            raise ValueError('expected one regular file')
+        start = max(0, s.st_size - 65536)
+        data = os.pread(fd, 65536, start)
+        return summary(data.partition(b'\n')[2] if start else data)
+    finally:
+        os.close(fd)
+
+if __name__=='__main__':
+    print(json.dumps(collect(sys.argv[1])))

@@ -41,3 +41,21 @@ RUNTIME은 실제 기종용 SDL2 경로다. 경로는 절대 경로를 쓴다.
 Lite 시험 이미지의 엔진, 감독 프로그램, 실행 스크립트에 기록된 해시는 함께 갱신하고
 상위 디렉터리의 verify-lite.sh로 대조한다. 공용판은 상위 stage.py의 비공개
 시험 폴더까지만 제작한다. 게임을 실행하거나 펌웨어를 배포하지 않는 검사다.
+
+## 게임별 설정과 표시 시간
+
+    python3 -B settings.py ROOT/usr/libexec/banana
+    python3 -B test-frames.py
+    python3 -B frames.py PATH_TO_COMPLETED_PIRRY_LOG
+
+settings.py는 임시 폴더에서 해상도 3종과 프레임 건너뛰기, 컴퓨트 셰이더,
+인터레이스 높이 옵션을 조합한다. 한글 제목 2개의 독립적인 설정 결과 48개를 비교한다.
+SM7750에서는 시험 폴더의 usr/libexec/banana/sm7750/pirry를 인자로 사용한다.
+
+Lite에서 시험 종료 후 다음 게임 실행 전에 /data/banana/owner-sa-test/pirry/logs/pirry-test.log를
+검사한다. frames.py는 파일 끝 64 KiB 안의 완전한 duo-frame 숫자 행만 집계한다.
+window_fps는 기록 구간의 제출 프레임 수와 경과 시간으로 계산한다. 구간 사이의 시간과
+첫 프레임 이전의 에뮬레이션 시간이 빠지므로 게임 자체의 FPS와 다를 수 있다.
+read_ms는 GL 읽기, rotate_hud_ms는 회전과 HUD 합성, flip_ms는 표시 요청과
+확인 대기의 프레임당 평균이다. windows가 0이면 측정 자료가 부족하다.
+test-frames.py의 숫자는 계산 확인용 합성 입력이다.

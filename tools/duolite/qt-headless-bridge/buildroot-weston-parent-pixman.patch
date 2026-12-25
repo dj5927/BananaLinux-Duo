@@ -1,0 +1,60 @@
+--- a/package/weston/Config.in
++++ b/package/weston/Config.in
+@@ -170,6 +170,21 @@
+ 	default y
+ 	select BR2_PACKAGE_WESTON_HAS_SHELL
+ 
++config BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
++	bool "Banana private parent-owned headless Pixman"
++	depends on BR2_PACKAGE_QT6BASE_BANANA_WAYLAND_RUNTIME
++	depends on BR2_PACKAGE_WESTON_DEFAULT_HEADLESS
++	depends on BR2_PACKAGE_WESTON_SHELL_KIOSK
++	depends on !BR2_PACKAGE_WESTON_DRM && !BR2_PACKAGE_WESTON_RDP
++	depends on !BR2_PACKAGE_WESTON_X11 && !BR2_PACKAGE_WESTON_WAYLAND
++	depends on !BR2_PACKAGE_WESTON_XWAYLAND
++	depends on !BR2_PACKAGE_WESTON_SCREENSHARE
++	help
++	  Private owner-local software diagnostic only. Select the headless
++	  Pixman compositor and kiosk shell; no standalone DRM, seat takeover,
++	  network backend, debug helpers or persistent session activation.
++	  A separate trusted parent protocol and physical review are required.
++
+ config BR2_PACKAGE_WESTON_SCREENSHARE
+ 	bool "screenshare"
+ 	default y
+--- a/package/weston/weston.mk
++++ b/package/weston/weston.mk
+@@ -19,8 +19,13 @@
+ WESTON_CONF_OPTS = \
+ 	-Ddoc=false \
+ 	-Dremoting=false \
+-	-Dbackend-vnc=false \
+-	-Dtools=calibrator,debug,info,terminal,touch-calibrator
++	-Dbackend-vnc=false
++
++ifeq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_CONF_OPTS += -Dtools=
++else
++WESTON_CONF_OPTS += -Dtools=calibrator,debug,info,terminal,touch-calibrator
++endif
+ 
+ ifeq ($(BR2_PACKAGE_WESTON_SIMPLE_CLIENTS),y)
+ # Note: some clients are conditional, see further for the others.
+@@ -51,6 +56,9 @@
+ WESTON_CONF_OPTS += -Dimage-webp=false
+ endif
+ 
++ifeq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_CONF_OPTS += -Drenderer-gl=false -Dpipewire=false -Dbackend-pipewire=false
++else
+ ifeq ($(BR2_PACKAGE_HAS_LIBEGL)$(BR2_PACKAGE_HAS_LIBGBM)$(BR2_PACKAGE_HAS_LIBGLES),yyy)
+ WESTON_CONF_OPTS += -Drenderer-gl=true
+ WESTON_DEPENDENCIES += libegl libgbm libgles
+@@ -69,6 +77,7 @@
+ 	-Dpipewire=false \
+ 	-Dbackend-pipewire=false
+ endif
++endif # !BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
+ 
+ WESTON_CONF_OPTS += -Dsimple-clients=$(subst $(space),$(comma),$(strip $(WESTON_SIMPLE_CLIENTS)))
+ 

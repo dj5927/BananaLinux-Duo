@@ -1,6 +1,6 @@
 config BR2_PACKAGE_BANANA_PPSSPP_SA202
 	bool "PPSSPP 2.0.2 standalone (Duo Lite compile qualification only)"
-	depends on BR2_BANANA_DUOLITE && BR2_aarch64
+	depends on (BR2_BANANA_DUOLITE || BR2_BANANA_SM7750_SA_SOURCE_WITNESS) && BR2_aarch64
 	depends on BR2_INSTALL_LIBSTDCPP && !BR2_STATIC_LIBS
 	depends on BR2_TOOLCHAIN_HAS_THREADS
 	depends on BR2_PACKAGE_HAS_LIBEGL && BR2_PACKAGE_HAS_LIBGLES

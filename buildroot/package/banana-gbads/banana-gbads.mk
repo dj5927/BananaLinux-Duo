@@ -12,16 +12,18 @@ define BANANA_GBADS_COPY_LOWER_OWNER
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/gbads-lower-client.h $(@D)/src/gbads-lower-client.h
 endef
 BANANA_GBADS_POST_PATCH_HOOKS += BANANA_GBADS_COPY_LOWER_OWNER
+BANANA_GBADS_BUILD_OUT = $(@D)/build/$(if $(filter y,$(BR2_BANANA_SM7750_SA_SOURCE_WITNESS)),banana-sm7750-source-witness,banana-lite)
+
 define BANANA_GBADS_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) \
 		CC="$(TARGET_CC)" \
 		MGBA_SRC="$(BANANA_GBADS_MGBA_DIR)" \
 		MGBA_BUILD="$(BANANA_GBADS_MGBA_DIR)/buildroot-build" \
 		SDL_PREFIX="$(STAGING_DIR)/usr" \
-		OUT="$(@D)/build/banana-lite" \
+		OUT="$(BANANA_GBADS_BUILD_OUT)" \
 		OPTFLAGS="$(TARGET_CFLAGS) -D_GNU_SOURCE -DGBADS_BANANA_DUOLITE_COMPILE_ONLY=1" \
 		LDFLAGS="$(TARGET_LDFLAGS) -Wl,--no-gc-sections,--no-as-needed -L$(STAGING_DIR)/usr/lib -Wl,-rpath-link,$(STAGING_DIR)/usr/lib" \
-		"$(@D)/build/banana-lite/gba-ds"
+		"$(BANANA_GBADS_BUILD_OUT)/gba-ds"
 endef
 # Optional private candidate installation only. Keep the existing early-main
 # compile-only guard even if the candidate is staged; no runtime/launcher.

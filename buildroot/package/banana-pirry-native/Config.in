@@ -1,6 +1,6 @@
 config BR2_PACKAGE_BANANA_PIRRY_NATIVE
 	bool "Pirry Saturn 1.6.4 native (compile-only qualification)"
-	depends on BR2_BANANA_DUOLITE
+	depends on BR2_BANANA_DUOLITE || BR2_BANANA_SM7750_SA_SOURCE_WITNESS
 	depends on BR2_INSTALL_LIBSTDCPP
 	depends on BR2_PACKAGE_HAS_LIBEGL
 	depends on BR2_PACKAGE_HAS_LIBGLES

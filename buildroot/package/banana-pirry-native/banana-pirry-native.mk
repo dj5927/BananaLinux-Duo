@@ -21,6 +21,8 @@ define BANANA_PIRRY_NATIVE_EXTRACT_CMDS
 	$(HOST_DIR)/bin/python3 -B "$(BANANA_PIRRY_NATIVE_PKGDIR)/prepare-pirry-deps.py" "$(@D)" "$(BANANA_PIRRY_NATIVE_DL_DIR)" "$(BR2_EXTERNAL_BANANA_PATH)/.."
 endef
 
+BANANA_PIRRY_NATIVE_CPU = $(if $(filter y,$(BR2_BANANA_SM7750_SA_SOURCE_WITNESS)),cortex-a53,cortex-a73)
+
 define BANANA_PIRRY_NATIVE_BUILD_CMDS
 	test "$(BANANA_PIRRY_COMPILE_ONLY)" = 1
 	$(TARGET_MAKE_ENV) "$(HOST_DIR)/bin/cmake" -S "$(@D)/yabause" -B "$(@D)/banana-build" \
@@ -30,8 +32,8 @@ define BANANA_PIRRY_NATIVE_BUILD_CMDS
 	  -DYAB_WANT_C68K=OFF -DYAB_WANT_MUSASHI=ON -DYAB_USE_SCSP2=OFF -DYAB_WANT_OPENAL=OFF \
 	  -DUSE_EGL=ON -DUSE_OPENGL=OFF \
 	  -DPNG_LIBRARY="$(STAGING_DIR)/usr/lib/libpng16.so" -DPNG_PNG_INCLUDE_DIR="$(STAGING_DIR)/usr/include" \
-	  -DCMAKE_C_FLAGS="$(TARGET_CFLAGS) -O3 -mcpu=cortex-a73 -fno-strict-aliasing -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion" \
-	  -DCMAKE_CXX_FLAGS="$(TARGET_CXXFLAGS) -O3 -mcpu=cortex-a73 -fno-strict-aliasing -D_GNU_SOURCE" \
+	  -DCMAKE_C_FLAGS="$(TARGET_CFLAGS) -O3 -mcpu=$(BANANA_PIRRY_NATIVE_CPU) -fno-strict-aliasing -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion" \
+	  -DCMAKE_CXX_FLAGS="$(TARGET_CXXFLAGS) -O3 -mcpu=$(BANANA_PIRRY_NATIVE_CPU) -fno-strict-aliasing -D_GNU_SOURCE" \
 	  -DCMAKE_EXE_LINKER_FLAGS="$(TARGET_LDFLAGS) -Wl,--allow-multiple-definition"
 	$(TARGET_MAKE_ENV) "$(HOST_DIR)/bin/cmake" --build "$(@D)/banana-build" --target yabause-retro-arena -j$(PARALLEL_JOBS)
 	$(HOST_DIR)/bin/python3 -B "$(BANANA_PIRRY_NATIVE_PKGDIR)/verify-build.py" "$(@D)" "$(TARGET_READELF)"

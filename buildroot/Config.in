@@ -50,6 +50,16 @@ config BR2_BANANA_SM7750_BETA3_CANDIDATE
 	  nine-core lock and nonbooting stage remain unchanged. This candidate
 	  cannot build or activate a root, model image, firmware or OTA.
 
+config BR2_BANANA_SM7750_SA_SOURCE_WITNESS
+	bool "SM7750 A53 standalone/core source-only witness (not a runtime)"
+	depends on BR2_BANANA_SM7750_BETA3_CANDIDATE && BR2_BANANA_SM7750_USERSPACE
+	default n
+	help
+	  Explicit isolated package source, legal and named compile-only lane.
+	  No SA target install, board activation, kernel, firmware, images or
+	  OTA. The Lite owner adapters and A73 binaries are never admitted for
+	  SM7750. Separate model-specific runtime/lease qualification remains.
+
 if BR2_BANANA_SM7750_QUALIFICATION && !BR2_BANANA_SM7750_USERSPACE
 choice
 	prompt "Retroid SM7750 model (configuration only)"

@@ -11,7 +11,7 @@
 BANANADS_VERSION = b735f96b3acf8bfaba12004c7a7d53a3e95d5355
 BANANADS_SITE = https://github.com/Bananalinux/SuperDrastic.git
 BANANADS_SITE_METHOD = git
-ifeq ($(BR2_BANANA_DUOLITE_BANANADS_NATIVE_PILOT),y)
+ifneq ($(filter y,$(BR2_BANANA_DUOLITE_BANANADS_NATIVE_PILOT) $(BR2_BANANA_SM7750_SA_SOURCE_WITNESS)),)
 # Use the same reviewed content-addressed archive in both package-only and installed Lite pilot.
 # RGDS keeps its existing Git source recipe.
 BANANADS_SITE = https://github.com/Bananalinux/SuperDrastic/archive
@@ -62,6 +62,11 @@ define BANANADS_LITE_DUAL_LEASE_PATCH
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native/duolite-native.h $(@D)/bananads/src/duolite-native.h
 endef
 BANANADS_POST_PATCH_HOOKS += BANANADS_LITE_DUAL_LEASE_PATCH
+else ifeq ($(BR2_BANANA_SM7750_SA_SOURCE_WITNESS),y)
+# Compile common source only against SM A53. The Lite dual-lease adapter
+# is NOT a model runtime qualification; this lane never installs BananaDS.
+BANANADS_TARGET_CPU = cortex-a53
+BANANADS_TARGET_PGO = off
 endif
 BANANADS_CONF_OPTS = \
 	-DBANANADS_PGO=$(BANANADS_TARGET_PGO) \
@@ -87,6 +92,9 @@ endif
 BANANADS_MAKE_OPTS = bananads
 ifeq ($(BR2_BANANA_DUOLITE_BANANADS_PACKAGE_ONLY),y)
 BANANADS_MAKE_OPTS += bananads-tests
+BANANADS_INSTALL_TARGET = NO
+endif
+ifeq ($(BR2_BANANA_SM7750_SA_SOURCE_WITNESS),y)
 BANANADS_INSTALL_TARGET = NO
 endif
 

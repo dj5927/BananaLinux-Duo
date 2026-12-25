@@ -69,12 +69,14 @@ BANANA_DUCKSTATION_LEGACY_BUILD_OPTS = --target duckstation-nogui
 
 # Staging a non-launchable ELF must not admit config, ROM or hardware access.
 # This extra early-main patch is only applied for the explicit install variant.
-ifeq ($(BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY_PRIVATE_CANDIDATE_INSTALL),y)
-BANANA_DUCKSTATION_LEGACY_INSTALL_TARGET = YES
+ifneq ($(filter y,$(BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY_PRIVATE_CANDIDATE_INSTALL) $(BR2_BANANA_SM7750_SA_SOURCE_WITNESS)),)
 define BANANA_DUCKSTATION_LEGACY_PRIVATE_MAIN_GUARD
 	patch --batch --fuzz=0 -d $(@D) -p1 < $(BR2_EXTERNAL_BANANA_PATH)/package/banana-duckstation-legacy/private-install-main-guard.diff
 endef
 BANANA_DUCKSTATION_LEGACY_POST_PATCH_HOOKS += BANANA_DUCKSTATION_LEGACY_PRIVATE_MAIN_GUARD
+endif
+ifeq ($(BR2_PACKAGE_BANANA_DUCKSTATION_LEGACY_PRIVATE_CANDIDATE_INSTALL),y)
+BANANA_DUCKSTATION_LEGACY_INSTALL_TARGET = YES
 define BANANA_DUCKSTATION_LEGACY_INSTALL_TARGET_CMDS
 	/usr/bin/python3 -B $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/stage-native-sa-candidate.py duckstation-legacy "$(TARGET_DIR)" "$(@D)/buildroot-build/bin/duckstation-nogui" "$(@D)" - "$(BR2_EXTERNAL_BANANA_PATH)/package"
 endef

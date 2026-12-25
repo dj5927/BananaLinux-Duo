@@ -9,6 +9,9 @@ endif
 ifeq ($(strip $(MAKECMDGOALS)),)
 $(error SM7750 common userspace requires an explicit qualification goal)
 endif
+ifeq ($(BR2_BANANA_SM7750_SA_SOURCE_WITNESS),y)
+include $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/sa-source-gate.mk
+else
 # The public common witness admits only the exact source-fetch and legal-info
 # aliases; the normal target-finalize compile gate below remains closed.
 ifneq ($(filter sm7750-common-source sm7750-common-legal-info,$(MAKECMDGOALS)),)
@@ -106,3 +109,5 @@ ifneq ($(filter-out defconfig olddefconfig show-info printvars banana_retroid_sm
 $(error SM7750 common userspace refuses non-staging build and deployment targets)
 endif
 endif
+
+endif # separate SM7750 SA source witness, old common gates unchanged

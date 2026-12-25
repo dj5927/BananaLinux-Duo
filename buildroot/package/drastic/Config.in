@@ -1,6 +1,6 @@
 config BR2_PACKAGE_DRASTIC
 	bool "drastic"
-	depends on !BR2_BANANA_DUOLITE
+	depends on !BR2_BANANA_DUO_FAMILY
 	depends on BR2_TOOLCHAIN_USES_GLIBC
 	select BR2_PACKAGE_SDL2
 	help

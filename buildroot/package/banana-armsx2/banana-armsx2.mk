@@ -59,8 +59,8 @@ BANANA_ARMSX2_CONF_OPTS = -DCMAKE_SKIP_RPATH=ON -DBUILD_SHARED_LIBS=OFF -DENABLE
 BANANA_ARMSX2_CONF_OPTS += -DCMAKE_C_COMPILER=$(BANANA_ARMSX2_DIR)/banana-clang17/cc \
 	-DCMAKE_CXX_COMPILER=$(BANANA_ARMSX2_DIR)/banana-clang17/cxx \
 	-DCMAKE_AR=/usr/bin/llvm-ar-17 -DCMAKE_RANLIB=/usr/bin/llvm-ranlib-17 -DCMAKE_NM=/usr/bin/llvm-nm-17 \
-	-DCMAKE_C_FLAGS="$(TARGET_CFLAGS) -march=armv8-a -moutline-atomics" \
-	-DCMAKE_CXX_FLAGS="$(TARGET_CXXFLAGS) -march=armv8-a -moutline-atomics" \
+	-DCMAKE_C_FLAGS="$(TARGET_CFLAGS) -march=armv8-a -moutline-atomics $(if $(filter y,$(BR2_BANANA_SM7750_SA_SOURCE_WITNESS)),-mtune=cortex-a53)" \
+	-DCMAKE_CXX_FLAGS="$(TARGET_CXXFLAGS) -march=armv8-a -moutline-atomics $(if $(filter y,$(BR2_BANANA_SM7750_SA_SOURCE_WITNESS)),-mtune=cortex-a53)" \
 	-DCMAKE_EXE_LINKER_FLAGS="$(TARGET_LDFLAGS) --ld-path=/usr/bin/ld.lld-17 --rtlib=libgcc --unwindlib=libgcc" \
 	-DCMAKE_SHARED_LINKER_FLAGS="$(TARGET_LDFLAGS) --ld-path=/usr/bin/ld.lld-17 --rtlib=libgcc --unwindlib=libgcc" \
 	-DCMAKE_MODULE_LINKER_FLAGS="$(TARGET_LDFLAGS) --ld-path=/usr/bin/ld.lld-17 --rtlib=libgcc --unwindlib=libgcc"

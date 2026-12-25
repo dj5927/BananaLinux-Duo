@@ -17,6 +17,11 @@ define LIBRETRO_FBNEO_BUILD_CMDS
 		AR="$(TARGET_AR)" USE_CYCLONE=0 HAVE_NEON=0 profile=performance GIT_VERSION=$(shell printf "%.9s" "$(LIBRETRO_FBNEO_VERSION)")
 endef
 
+ifeq ($(BR2_BANANA_SM7750_SA_SOURCE_WITNESS),y)
+# Noncommercial source-only/private link evidence, no runtime core install.
+LIBRETRO_FBNEO_INSTALL_TARGET = NO
+endif
+
 define LIBRETRO_FBNEO_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0644 $(@D)/src/burner/libretro/fbneo_libretro.so $(TARGET_DIR)/usr/lib/libretro/fbneo_libretro.so
 	$(INSTALL) -D -m 0644 $(@D)/src/license.txt $(TARGET_DIR)/usr/share/licenses/fbneo/license.txt

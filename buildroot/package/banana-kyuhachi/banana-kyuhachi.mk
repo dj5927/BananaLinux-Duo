@@ -16,6 +16,12 @@ define BANANA_KYUHACHI_BUILD_CMDS
 		$(HOST_DIR)/bin/python3 -B "$(BANANA_KYUHACHI_ADAPTER)" build
 endef
 
+ifeq ($(BR2_BANANA_SM7750_SA_SOURCE_WITNESS),y)
+# Existing source build keeps the strict Lite-entry denial; only a source
+# ELF witness, no selected runtime or trial-ready marker is installed.
+BANANA_KYUHACHI_INSTALL_TARGET = NO
+endif
+
 define BANANA_KYUHACHI_INSTALL_TARGET_CMDS
 	$(HOST_DIR)/bin/python3 -B "$(BANANA_KYUHACHI_ADAPTER)" install "$(@D)" "$(TARGET_DIR)"
 endef

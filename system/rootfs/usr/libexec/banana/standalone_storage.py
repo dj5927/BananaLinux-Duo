@@ -47,6 +47,24 @@ def kyuhachi_states(data, key, log):
     return save_dir(data, legacy, Path("states/pc98/kyuhachi") / key, log)
 
 
+def kyuhachi_owner_test(data, key):
+    if not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError("Invalid Kyuhachi test disk identity")
+    if not data.is_absolute() or data.resolve(strict=True)!=data:
+        raise OSError("Noncanonical owner test data root")
+    root=data/"banana/owner-sa-test/kyuhachi"
+    for relative in ("banana/owner-sa-test/kyuhachi/home","banana/owner-sa-test/kyuhachi/soundfonts",
+                     "banana/owner-sa-test/kyuhachi/disks","banana/owner-sa-test/kyuhachi/logs/"+key,
+                     "banana/owner-sa-test/kyuhachi/states/"+key):
+        fd=os.open(data,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+        try:
+            for part in relative.split("/"):
+                try:os.mkdir(part,0o700,dir_fd=fd)
+                except FileExistsError:pass
+                new=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=fd)
+                os.close(fd);fd=new
+        finally:os.close(fd)
+    return root
 def easyrpg_archive_saves(data, archive, log):
     # Reuse the original sidecar for any existing data, including game
     # extensions (.lgs, DynRPG data, and custom output) that are not .lsd.
@@ -64,6 +82,8 @@ if __name__ == "__main__":
         kind, root, value = sys.argv[1:]
         if kind == "kyuhachi":
             print(kyuhachi_states(Path(root), value, log))
+        elif kind == "kyuhachi-owner-test":
+            print(kyuhachi_owner_test(Path(root), value))
         elif kind == "easyrpg-archive":
             print(easyrpg_archive_saves(Path(root), Path(value), log))
         else:

@@ -13,10 +13,14 @@ class Test(unittest.TestCase):
           "etc/banana/board":b"duolite\n","etc/banana/update-family":b"duolite-rgds-v1\n",
           "etc/banana/release":(VERSION+"\n").encode(), B["OLD"]:B["OLD_CONTENT"],
           M["GPU_MARK"]:M["GPU_BYTES"],
-          M["REGISTRY"]:b"[gba]\nname = Game Boy Advance\nrun = /usr/libexec/banana/run-retroarch gpsp %ROM%\n\n[psx]\nrun = /usr/libexec/banana/run-ps1 %ROM%\n",
+          M["REGISTRY"]:b"[gba]\nname = Game Boy Advance\nrun = /usr/libexec/banana/run-retroarch gpsp %ROM%\n\n[psx]\nrun = /usr/libexec/banana/run-ps1 %ROM%\n\n[pc98]\nrun = /usr/libexec/banana/run-retroarch kairo98 %ROM%\n",
           M["WITHHELD"]:b"nds\npsp\neasyrpg\nsaturn\n",
           "usr/share/banana/duolite/bananads-native-pilot":b"bananads-native-dual-lease:pilot-v1\n",
           "usr/share/banana/duolite/easyrpg-pilot":b"duolite-easyrpg-stock-sdl-v1\n",
+          "usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/trial-ready":b"kyuhachi-duolite-stock-sdl-package-v2\n",
+          "usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x":b"fake source-built executable",
+          "usr/libexec/banana/run-kyuhachi":b"duolite-kyuhachi-owner-test-v1",
+          "usr/libexec/banana/standalone_storage.py":b"kyuhachi-owner-test",
           "usr/libexec/banana/update-duolite-rgds":B["UPDATE_POLICY"],
           "usr/bin/bananafront":b"fake source-built executable",
           "usr/bin/bananads":b"fake source-built executable",
@@ -36,7 +40,7 @@ class Test(unittest.TestCase):
         with path.open("wb") as out:
             for par in sorted(parents):out.write((par+" D 123 755 0 0\n").encode())
             for k,v in self.files.items():
-                mode="755" if k.startswith(("usr/bin/","usr/libexec/banana/","usr/lib/banana/")) else "644"
+                mode="755" if k.startswith(("usr/bin/","usr/libexec/banana/","usr/lib/banana/")) and not k.endswith(("/trial-ready","/standalone_storage.py")) else "644"
                 escaped=k.replace(" ","\\ ")
                 out.write(f"{escaped} R 123 {mode} 0 0 {len(v)} {off} 0\n".encode())
                 off+=len(v)
@@ -48,6 +52,7 @@ class Test(unittest.TestCase):
         self.assertEqual(new.semantics(),expected)
         self.assertNotIn(B["OLD"],new.entries);self.assertEqual(new.read(B["NEW"]),B["NEW_CONTENT"])
         self.assertEqual(new.read(M["MARK"]),M["MARK_BYTES"])
+        self.assertEqual(new.read(M["KYU_MARK"]),M["KYU_BYTES"])
         self.assertEqual(new.read(M["GPU_MARK"]),M["GPU_BYTES"])
         self.assertEqual(new.read(M["WITHHELD"]),b"psp\nsaturn\n")
         self.assertTrue(new.read(M["REGISTRY"]).startswith(self.files[M["REGISTRY"]]))

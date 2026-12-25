@@ -2,8 +2,8 @@
 
 The exact seven-SA development seal is intentionally inert. A physical test
 cannot happen while all game routes remain hidden. This separate **explicit
-owner-local removable-SD test** adds the two source-built engines for which
-an actual native inherited-lease adapter already exists: BananaDS and EasyRPG.
+owner-local removable-SD test** adds three source-built engines for which an actual native inherited-lease
+adapter already exists: BananaDS, EasyRPG and Kyuhachi X.
 It is not a public stock registry, release, OTA, redistribution approval, or
 physical/gameplay pass. Existing public source/rights/sealed verifier modes
 are unchanged. No owner data, ROM, BIOS, downloadable asset, or game is
@@ -19,8 +19,10 @@ additional `--sa-test-review` and `--approved-sa-test-review-sha256` bind
 integrated lock, sealed receipt and existing private composition review.
 Nothing changes in the old legal/sealed result, and no qualified marker is
 manufactured. The test overlay changes only the normal nonbootable-to-owner
-marker transition, adds one test marker, appends exactly two TEST-labelled
-registry rows, and removes only their two stock IDs from the withheld list.
+marker transition, adds separate test markers, appends exactly two TEST-labelled registry
+rows and removes only those two stock IDs from the withheld list. Kyuhachi
+X is additionally selectable explicitly under existing PC-98, without
+changing the Kairo98 registry route or default.
 The original PSP/PS2 GPU denial marker, all other rows, firmware, modules,
 permissions, symlinks, xattrs and data stay exact. New root A/B image name
 is `banana-duolite-owner-local-sa-test-beta3.img.gz`.
@@ -28,9 +30,9 @@ is `banana-duolite-owner-local-sa-test-beta3.img.gz`.
 An optional separately reviewed component delta avoids recompiling the
 whole immutable root. It requires the independently approved exact JSON
 manifest SHA plus canonical local payload directory. Manifest fields are
-`format=duolite-private-sa-component-delta-v1`, `scope=owner-local expendable SD physical test only; no runtime qualification, OTA or redistribution`,
+`format=duolite-private-sa-component-delta-v2`, `scope=owner-local expendable SD physical test only; no runtime qualification, OTA or redistribution`,
 `base_source`, `base_clean` (equal to the reviewed witness), and `components`
-with the exact eight positive-listed existing paths in
+with the exact positive-listed existing paths in
 `owner-local-sa-test.py:COMPONENTS`. Each row is `kind`, `source_commit`
 (exact reviewed source branch), `before_sha256`, `after_sha256`, `bytes`,
 and existing `mode` (decimal 420/493). No arbitrary path additions, deletes,
@@ -71,6 +73,20 @@ test image.
   test protects loose original project saves, uses existing archive save
   area on the fresh test card. Test game picture orientation, lower menu,
   controller/audio, pause/exit and archive save/load return.
+* Kyuhachi X: select SA explicitly in the existing PC-98 system's emulator
+  choice. The test-only marker enables the actual source-built native binary
+  with its existing exact software SDL2 top lease. Parent lower keyboard/
+  mouse command and response channels plus read-only upper probe are
+  required; no donor SDL, whole-card fallback or forged qualification.
+  Use a lawfully owned expendable uncompressed test disk. The native source
+  makes a locked, separately identified writable disk copy under
+  /data/banana/owner-sa-test/kyuhachi/disks and places new test state in
+  /data/banana/owner-sa-test/kyuhachi/states. Refuse symlinked test directories.
+  Original ROM, disk, Kairo98 save tree and prior Kyuhachi state are never
+  mutated or migrated by this launcher. Test screen/keyboard/mouse/pad,
+  sound, F menu, copy writes and clean exit. First test uses nearest/4:3
+  software defaults, no imported profile or BIOS paths; restart requires a
+  deliberate relaunch rather than an unbounded loop.
 * Existing Kairo98 and PS1 rows/routes remain unchanged. Optional private
   component pair can repair actual PS1 RetroArch settings/audio behavior
   without changing its public stock gate.
@@ -92,11 +108,7 @@ linked guards. Native PCSX2 assets are intentionally excluded in current
 source/link-only CMake. PS2 BIOS supplied only by owner. SDL3 Vulkan/LSFG
 qualification is separate. See `DUOLITE-GPU-SA-DEVELOPMENT.md`.
 
-Kyuhachi X has actual source-built SDL2 package, but the RG DS launcher
-currently rejects every Retroid and its panel path requires a donor ports
-SDL. Develop Lite-owned top presentation and lower keyboard/mouse/menu
-bridge with exact source-installed resource/ABI and separate storage; never
-replace the already working Kairo98 core. GBADS and DuckStation legacy
+GBADS and DuckStation legacy
 actual private ELF modes 0644 + compiled runtime guards cannot be made
 testable by changing only the menu; need distinct source-built test lane
 and their real lower-owner/GPU+save paths. Saturn Pirry and Dreamcast

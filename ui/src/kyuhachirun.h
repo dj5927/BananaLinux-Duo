@@ -3,6 +3,7 @@
 #include <cctype>
 #include <string>
 #include <unistd.h>
+#include "duo-easyrpg-owner.h"
 
 namespace kyuhachi {
 class FTap {
@@ -12,10 +13,17 @@ public:
     bool chord() { if(!held_) return false; modified_=true; return true; }
     bool up() { const bool tap=held_ && !modified_; held_=false; modified_=false; return tap; }
 };
+inline bool liteTestInstalled() {
+    return banana::duo_easyrpg::ownerTest() &&
+           banana::duo_easyrpg::ownerTestMarker("/etc/banana/duolite-kyuhachi-owner-test","duolite-kyuhachi-owner-test-v1\n") &&
+           banana::duo_easyrpg::ownerTestMarker("/usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/trial-ready","kyuhachi-duolite-stock-sdl-package-v2\n") &&
+           access("/usr/libexec/banana/run-kyuhachi", X_OK)==0 &&
+           access("/usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x", X_OK)==0;
+}
 inline bool installed() {
-    return access("/usr/libexec/banana/run-kyuhachi", X_OK)==0 &&
+    return liteTestInstalled() || (access("/usr/libexec/banana/run-kyuhachi", X_OK)==0 &&
            access("/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds/kyuhachi-x", X_OK)==0 &&
-           access("/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds/lib/libfluidsynth.so.3", R_OK)==0;
+           access("/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds/lib/libfluidsynth.so.3", R_OK)==0);
 }
 inline bool supported(std::string path) {
     const auto ext=path.find_last_of('.');

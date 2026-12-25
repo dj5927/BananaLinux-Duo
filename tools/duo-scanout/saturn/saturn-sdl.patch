@@ -1,0 +1,38 @@
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -22,5 +22,5 @@
+ #ifdef SDL_BANANA_DUOLITE
+ #include "SDL_bananaportrait.h"
+-#include "duolite-neon.h"
++#include "saturn-2x.h"
+ #include "SDL_timer.h"
+ #endif
+@@ -438,6 +438,8 @@
+     uint64_t token;
+     Uint64 begin, rotated;
++    const char *saturn=SDL_getenv("BANANA_SATURN_OWNER_TEST");
++    const int half=gl && !bp_compact && w==960 && h==540 && saturn && !SDL_strcmp(saturn,"1");
+     if(!bp_single||bp_rotation!=270||pn->w!=1080||pn->h!=1920||
+-       (bp_compact?(gl||w!=640||h!=480):(w!=1920||h!=1080))||
++       (bp_compact?(gl||w!=640||h!=480):(!half&&(w!=1920||h!=1080)))||
+        !pixels||pitch<w*4||!pn->buf[back].map||
+        !banana_test_flip_next(&bp_exact_test,&token)) {
+@@ -445,5 +447,10 @@
+     }
+     begin=SDL_GetPerformanceCounter();
+-    bp_single_pixels(pn,back,pixels,pitch,w,h,gl);
++    if(half) {
++        if(!saturn_expand(pn->buf[back].map,pn->buf[back].pitch,pn->w,pn->h,pixels,pitch,w,h,BP_read_bgra)){
++            bp_exact_test.failed=1;return SDL_SetError("Invalid Saturn surface");
++        }
++        bp_draw_volume(pn,back);
++    } else bp_single_pixels(pn,back,pixels,pitch,w,h,gl);
+     rotated=SDL_GetPerformanceCounter();
+     SDL_zero(pf);pf.crtc_id=pn->crtc;pf.fb_id=pn->buf[back].fb;
+@@ -511,5 +518,5 @@
+     if (!bp_on) return 0;
+ #ifdef SDL_BANANA_DUOLITE
+-    if(bp_test_mode())return bp_test_present(pixels,w==1920?1920*4:0,w,h,1);
++    if(bp_test_mode())return bp_test_present(pixels,(w==1920||w==960)?w*4:0,w,h,1);
+ #endif
+     bp_wait_flips();

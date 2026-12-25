@@ -1,7 +1,7 @@
 # Lite Saturn frame measurements
 
 The private Lite SDL2 offscreen route opts out of GBM presentation for a
-rotated single panel. It reads 1920 x 1080 x 4 bytes per swap and rotates
+rotated single panel. The baseline reads 1920 x 1080 x 4 bytes per swap and rotates
 pixels into the 1080 x 1920 scanout. Each accepted frame also waits for an
 exact page-flip acknowledgement. These are costs to measure separately.
 
@@ -45,3 +45,5 @@ resolution, libretro API and metadata only. It loads code, so use it only
 on trusted local builds. Run `python3 verify-lite.py ROOT` on a root extracted
 with ownership preserved to check the separate private standalone launchers.
 This also checks the wrapper's supervisor hash in addition to both SDL pins.
+
+See [Saturn readback experiment](saturn/README.md) for the native-resolution path.

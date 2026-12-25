@@ -1,0 +1,25 @@
+--- a/yabause/src/retro_arena/main.cpp
++++ b/yabause/src/retro_arena/main.cpp
+@@ -619,5 +619,5 @@
+   // Init Preference
+   Preference * p = new Preference(cdpath);
+-  p->getInt("Resolution",g_resolution_mode);
++  const bool smallSurface=p->getInt("Resolution",g_resolution_mode)==3;
+   p->getInt("Rotate screen resolution",g_rotate_resolution_mode);
+   p->getInt("Aspect rate",g_keep_aspect_rate);
+@@ -667,6 +667,6 @@
+ 		SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+
+-  int width = dsp.w;
+-  int height = dsp.h;
++  int width = smallSurface ? 960 : dsp.w;
++  int height = smallSurface ? 540 : dsp.h;
+   wnd = SDL_CreateWindow("Yaba Sanshiro TEST",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
+       width,height,SDL_WINDOW_OPENGL|SDL_WINDOW_SHOWN);
+@@ -675,5 +675,5 @@
+   SDL_SetWindowDisplayMode(wnd,&dsp);
+   SDL_GetWindowSize(wnd,&width,&height);
+-  if(width!=1920 || height!=1080) { fprintf(stderr,"Pirry private test window geometry rejected\n"); return 69; }
++  if(width!=(smallSurface?960:1920) || height!=(smallSurface?540:1080)) { fprintf(stderr,"Pirry private test window geometry rejected\n"); return 69; }
+   SDL_SetWindowInputFocus(wnd);
+   glc = SDL_GL_CreateContext(wnd);

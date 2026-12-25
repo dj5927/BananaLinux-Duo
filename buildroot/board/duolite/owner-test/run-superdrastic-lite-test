@@ -1,11 +1,28 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Private native dual-lease DraStic pilot; no stock migration or save access."""
-import ctypes, fcntl, hashlib, os, signal, stat, subprocess, sys, tempfile, time
+import contextlib, ctypes, fcntl, hashlib, os, re, signal, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 BASE=Path("/usr/lib/banana/superdrastic/owner-test")
 REL=Path("banana/owner-sa-test/superdrastic")
 FILES=("config/drastic.cfg","system/drastic_bios_arm7.bin","system/drastic_bios_arm9.bin","system/drastic_bios_readme.txt")
+PAYLOAD={
+    "drastic":(1411424,"1a08d96a099ba9c0c90a099f49ecb5a32a096709db49c28f7a367c12dfc05ef2"),
+    "libsuperdrastic-owner-test.so":(1530088,"c4996e10bb444027bd8b219c5d5c868033e42ff061796f92c94b121e5e9e5a10"),
+    "LICENSE.pdf":(239739,"697815a8d51d416deb7e5e83ba763e8fb9dae0f7f6f74de12ca2a88a554f4e0a"),
+    "LICENSE.txt":(390,"c8975ce10800d13f03714d0a86596a48209f4620c7590860c2b8251e68769749"),
+    "config/drastic.cfg":(3981,"1e9202aed9d5eed5fcd13f5a6a3a76de3c3fbc742171aaa9e0287e259f3552a7"),
+    "system/drastic_bios_arm7.bin":(16384,"6ad5072c3920fd6c8eba2c49d2dd058c296564a11d6013807124a919cf0d66e6"),
+    "system/drastic_bios_arm9.bin":(4096,"0a4e88c5dfd20ce669b8df45d009974f23fe7cb9b1f2148dbf30b6445eca9bc5"),
+    "system/drastic_bios_readme.txt":(1794,"ae30cfa598415a01657dcc7c49d639eb76ab1cf175f2de85457e49d26d25865a"),
+}
+MS_RDONLY=1;MS_NOSUID=2;MS_NODEV=4;MS_NOEXEC=8;MS_REMOUNT=32
+MS_BIND=4096;MS_REC=16384;MS_PRIVATE=1<<18
+CLONE_NEWNS=0x00020000;CLONE_NEWPID=0x20000000;CLONE_NEWNET=0x40000000
+LIBC=ctypes.CDLL(None,use_errno=True)
+LIBC.mount.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_ulong,ctypes.c_char_p]
+LIBC.umount2.argtypes=[ctypes.c_char_p,ctypes.c_int]
+
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 def absent(p):
@@ -17,10 +34,21 @@ def safe(p,kind):
     return s
 def parents(p):
     for f in reversed(p.parents):safe(f,stat.S_ISDIR)
-def immutable(p,exact=None):
-    parents(p);s=safe(p,stat.S_ISREG)
-    require(s.st_uid==0 and s.st_gid==0 and not s.st_mode&0o22 and os.statvfs(p).f_flag&os.ST_RDONLY,"Nonimmutable payload")
-    if exact is not None:require(p.read_bytes()==exact,"Wrong payload identity")
+def digest_matches(body,identity):
+    return len(body)==identity[0] and hashlib.sha256(body).hexdigest()==identity[1]
+def immutable(p,exact=None,identity=None):
+    parents(p)
+    fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+    try:
+        st=os.fstat(fd)
+        require(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_uid==0 and st.st_gid==0 and not st.st_mode&0o22 and os.fstatvfs(fd).f_flag&os.ST_RDONLY,"Nonimmutable payload")
+        if exact is not None:
+            require(st.st_size==len(exact) and os.read(fd,len(exact)+1)==exact,"Wrong marker identity")
+        if identity is not None:
+            require(st.st_size==identity[0],"Wrong payload size")
+            with os.fdopen(os.dup(fd),"rb") as f:
+                require(digest_matches(f.read(identity[0]+1),identity),"Wrong payload digest")
+    finally:os.close(fd)
 def mk(p):
     if absent(p):p.mkdir(mode=0o700)
     safe(p,stat.S_ISDIR)
@@ -52,75 +80,259 @@ def prepare(data,rom,base=BASE):
     for a in ("config","system","backup","savestates","screenshots"):mk(user/a)
     for a in FILES:
         p=user/a
-        if absent(p):
-            body=(base/a).read_bytes()
-            if a=="config/drastic.cfg":
-                import re
-                for k,v in (("enable_cheats",0),("hires_3d",0),("screen_swap",0),("screen_orientation",1)):
-                    body,n=re.subn(rb"(?m)^"+k.encode()+rb" = .*?$",k.encode()+b" = "+str(v).encode(),body)
-                    require(n==1,"Missing default config key")
+        body=(base/a).read_bytes()
+        if a=="config/drastic.cfg":
+            for k,v in (("enable_cheats",0),("hires_3d",0),("screen_swap",0),("screen_orientation",1)):
+                body,n=re.subn(rb"(?m)^"+k.encode()+rb" = .*?$",k.encode()+b" = "+str(v).encode(),body)
+                require(n==1,"Missing default config key")
+            # The pilot always starts from the same exact default. Only the
+            # disposable SRAM/states, not unsupported emulator options, persist.
+            if not absent(p):safe(p,stat.S_ISREG)
+            fd,tmp=tempfile.mkstemp(prefix=".owner-config-",dir=p.parent)
+            try:
+                with os.fdopen(fd,"wb") as f:f.write(body);f.flush();os.fsync(f.fileno())
+                os.replace(tmp,p)
+            finally:
+                if not absent(Path(tmp)):Path(tmp).unlink()
+        elif absent(p):
             with p.open("xb") as f:f.write(body)
+        else:
+            safe(p,stat.S_ISREG)
+            require(p.read_bytes()==body,"Private replacement BIOS data changed")
     return user
-def namespace(user,rom):
-    # A separate mount namespace: root remains read-only and /data is a
-    # private empty tmpfs, with only this ROM and disposable data rebound.
-    libc=ctypes.CDLL(None,use_errno=True)
-    if libc.prctl(1,signal.SIGKILL,0,0,0):raise OSError(ctypes.get_errno(),"Parent death guard refused")
-    libc.mount.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_ulong,ctypes.c_char_p]
-    def m(src,dst,fs=None,flags=0,opt=None):
-        if libc.mount(os.fsencode(src) if src else None,os.fsencode(dst),os.fsencode(fs) if fs else None,flags,os.fsencode(opt) if opt else None):raise OSError(ctypes.get_errno(),"Mount namespace refused")
-    if libc.unshare(0x00020000|0x40000000):raise OSError(ctypes.get_errno(),"Unshare refused")
-    m(None,"/",flags=1<<18|16384) # MS_PRIVATE|MS_REC
-    m("tmpfs","/dev/dri","tmpfs",2|4|8,"size=64k,mode=000")
-    m(str(user),"/tmp",flags=4096)
-    # Bind target's source ROM to a temporary path before hiding /data.
+def call(rc,what):
+    if rc:raise OSError(ctypes.get_errno(),what)
+def mount(src,dst,fs=None,flags=0,opt=None):
+    call(LIBC.mount(os.fsencode(src) if src else None,os.fsencode(dst),os.fsencode(fs) if fs else None,flags,os.fsencode(opt) if opt else None),"Mount refused: "+str(dst))
+def route_plan(conf,cards):
+    # Exactly the Lite bananad speaker or wired-headphone grammar. Do not
+    # expose Bluetooth/dbus or capture devices in the offline test namespace.
+    eq=b'pcm_type.banana_eq { lib "/usr/lib/alsa-lib/libasound_module_pcm_banana_eq.so" }\n'
+    plain=rb'pcm.!default \{ type asym playback.pcm \{ type plug slave \{ pcm "hw:(\d{1,3}),([01])" format S16_LE channels 2 rate 48000 \} \} capture.pcm \{ type plug route_policy copy slave \{ pcm "hw:(\d{1,3}),2" format S16_LE channels 1 rate 48000 \} \} \}\nctl.!default \{ type hw card (\d{1,3}) \}\n'
+    eq_pattern=plain.replace(rb'pcm "hw:',rb'pcm \{ type banana_eq slave.pcm "hw:',1).replace(rb',([01])" format',rb',([01])" \} format',1)
+    has_eq=conf.startswith(eq)
+    ma=re.fullmatch(eq_pattern if has_eq else plain,conf[len(eq):] if has_eq else conf)
+    require(ma is not None,"Choose Lite speaker or wired headphones before SuperDrastic")
+    card,dev,cap,ctl=map(int,ma.groups())
+    require(0<=card<=255 and card==cap==ctl and (not has_eq or dev==0),"Inconsistent ALSA route")
+    found=[]
+    for l in cards.splitlines():
+        m=re.match(rb'\s*(\d+) \[([^]]+)\]',l)
+        if m and m.group(2).strip().lower() in (b"retroidpocketdu",b"retroidpocketduolite"):found.append(int(m.group(1)))
+    require(found==[card],"ALSA card identity mismatch")
+    hw=f'hw:{card},{dev}'
+    pcm=f'{{ type banana_eq slave.pcm "{hw}" }}' if has_eq else f'"{hw}"'
+    private=(eq if has_eq else b"")+(f'pcm.!default {{ type asym playback.pcm {{ type plug slave {{ pcm {pcm} format S16_LE channels 2 rate 48000 }} }} capture.pcm "null" }}\nctl.!default {{ type hw card {card} }}\n').encode()
+    return card,dev,private
+def role(name,path):
+    parts=Path(path).parts
+    if "4c80000.i2c" in parts and "4a88000.i2c" not in parts:return "touch"
+    if name=="Retroid Pocket Duo Lite Gamepad" and not any(c in parts for c in ("4c80000.i2c","4a88000.i2c")):return "pad"
+    return ""
+def char_id(st,major,minor=None):
+    require(stat.S_ISCHR(st.st_mode) and os.major(st.st_rdev)==major and (minor is None or os.minor(st.st_rdev)==minor),"Unexpected device number/type")
+    return (os.major(st.st_rdev),os.minor(st.st_rdev))
+def sysdev(node,sysnode,major):
+    nums=(sysnode/"dev").read_text().strip()
+    require(re.fullmatch(r"\d+:\d+",nums) is not None,"Invalid sysfs device number")
+    ma,mi=map(int,nums.split(":"))
+    require(ma==major,"Unexpected sysfs device major")
+    return char_id(node.lstat(),ma,mi)
+def device_plan():
+    conf=Path("/run/banana/asound.conf");st=safe(conf,stat.S_ISREG)
+    require(st.st_uid==0 and not st.st_mode&0o22 and st.st_size<4096,"Unsafe ALSA route")
+    card,dev,private=route_plan(conf.read_bytes(),Path("/proc/asound/cards").read_bytes())
+    nodes={x:char_id((Path("/dev")/x).lstat(),1,n) for x,n in (("null",3),("zero",5),("random",8),("urandom",9))}
+    touch=[];pads=[]
+    for node in sorted(Path("/sys/class/input").glob("event*")):
+        if not re.fullmatch(r"event\d+",node.name):continue
+        kind=role((node/"device/name").read_text().strip(),str((node/"device").resolve(strict=True)))
+        if not kind:continue
+        name="input/"+node.name;nodes[name]=sysdev(Path("/dev")/name,node,13)
+        (touch if kind=="touch" else pads).append(name)
+    require(len(touch)==len(pads)==1,"Exact lower touch/gamepad not found")
+    for name in (f"controlC{card}",f"pcmC{card}D{dev}p"):
+        nodes["snd/"+name]=sysdev(Path("/dev/snd")/name,Path("/sys/class/sound")/name,116)
+    return nodes,pads[0],private
+def rules(nodes):
+    # Exactly four harmless character devices, two board inputs, and one
+    # local playback/control pair. No wildcard, MKNOD, capture or DRM.
+    basic={"null":(1,3),"zero":(1,5),"random":(1,8),"urandom":(1,9)}
+    require(all(nodes.get(k)==v for k,v in basic.items()),"Wrong standard devices")
+    inputs=[(k,v) for k,v in nodes.items() if re.fullmatch(r"input/event\d+",k)]
+    ctls=[(k,v) for k,v in nodes.items() if re.fullmatch(r"snd/controlC\d{1,3}",k)]
+    pcms=[(k,v) for k,v in nodes.items() if re.fullmatch(r"snd/pcmC\d{1,3}D[01]p",k)]
+    require(len(nodes)==8 and len(inputs)==2 and len(ctls)==len(pcms)==1 and all(v[0]==13 for k,v in inputs) and ctls[0][1][0]==pcms[0][1][0]==116,"Unexpected device allowlist")
+    require(ctls[0][0].split("C")[1]==pcms[0][0].split("C")[1].split("D")[0] and len(set(nodes.values()))==8 and all(0<=mi<2**20 for ma,mi in nodes.values()),"Mismatched device allowlist")
+    return {f"c {ma}:{mi} rw" for ma,mi in nodes.values()}
+@contextlib.contextmanager
+def device_cgroup(nodes):
+    # Isolate the launcher's mount table; the next child starts in a new
+    # PID namespace. The supervisor itself remains outside the device group.
+    enabled=[line.split() for line in Path("/proc/cgroups").read_text().splitlines() if line.startswith("devices")]
+    require(len(enabled)==1 and len(enabled[0])==4 and enabled[0][3]=="1","Kernel devices controller unavailable")
+    call(LIBC.unshare(CLONE_NEWNS|CLONE_NEWPID),"Supervisor namespaces refused")
+    mount(None,"/",flags=MS_PRIVATE|MS_REC)
+    loc=Path(tempfile.mkdtemp(prefix="superdrastic-devices-",dir="/run/banana"))
+    mounted=False;group=None
+    try:
+        mount("devices",loc,"cgroup",MS_NOSUID|MS_NODEV|MS_NOEXEC,"devices")
+        mounted=True
+        require(any(line.split(":")[1].split(",")==["devices"] and line.endswith(":/") for line in Path("/proc/self/cgroup").read_text().splitlines()),"Non-root devices cgroup; refusing broader authority")
+        group=loc/("owner-"+str(os.getpid()));group.mkdir()
+        (group/"devices.deny").write_text("a\n")
+        allowed=rules(nodes)
+        for rule in sorted(allowed):(group/"devices.allow").write_text(rule+"\n")
+        require(set((group/"devices.list").read_text().splitlines())==allowed,"Device cgroup verification failed")
+        yield group
+    finally:
+        try:
+            if group is not None and group.exists():group.rmdir()
+        finally:
+            if mounted:call(LIBC.umount2(os.fsencode(loc),0),"Devices cgroup unmount refused")
+            loc.rmdir()
+def drop_caps():
+    # A root-UID engine on a read-only root gets no root privilege: no
+    # CAP_MKNOD, CAP_SYS_ADMIN, ptrace, raw IO, or reacquisition on exec.
+    last=int(Path("/proc/sys/kernel/cap_last_cap").read_text())
+    require(0<=last<=63,"Unsupported capabilities ABI")
+    for cap in range(last+1):call(LIBC.prctl(24,cap,0,0,0),"Capability bounding drop refused")
+    call(LIBC.prctl(47,4,0,0,0),"Ambient capability drop refused")
+    call(LIBC.prctl(28,15,0,0,0),"Securebits lock refused") # NOROOT/NO_SETUID_FIXUP + locked
+    os.setgroups([])
+    class Header(ctypes.Structure):_fields_=[("version",ctypes.c_uint32),("pid",ctypes.c_int)]
+    class Data(ctypes.Structure):_fields_=[("effective",ctypes.c_uint32),("permitted",ctypes.c_uint32),("inheritable",ctypes.c_uint32)]
+    h=Header(0x20080522,0);d=(Data*2)()
+    call(LIBC.capset(ctypes.byref(h),ctypes.byref(d)),"Capability removal refused")
+    call(LIBC.prctl(38,1,0,0,0),"No-new-privileges refused")
+    status=dict(l.split(":",1) for l in Path("/proc/self/status").read_text().splitlines() if ":" in l)
+    require(all(int(status[k].strip(),16)==0 for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb")) and status["NoNewPrivs"].strip()=="1","Capability state verification failed")
+def seccomp_program():
+    # Linux asm-generic AArch64 syscall numbers. Deny namespace, mount,
+    # device-node creation and privileged escape operations after setup.
+    # clone3 gets ENOSYS so libc can retry ordinary pthread clone.
+    LD=0x20;JEQ=0x15;JSET=0x45;RET=0x06
+    ERR=0x00050000;ALLOW=0x7fff0000;KILL=0x80000000
+    program=[(LD,0,0,4),(JEQ,1,0,0xc00000b7),(RET,0,0,KILL),(LD,0,0,0)]
+    for nr in (33,39,40,41,51,97,104,105,106,117,142,264,265,268,270,271,273,280,282,425,428,429,430,431,432,438,442):
+        program.extend(((JEQ,0,1,nr),(RET,0,0,ERR|1)))
+    program.extend(((JEQ,0,1,435),(RET,0,0,ERR|38)))
+    program.extend(((JEQ,0,3,220),(LD,0,0,16),(JSET,0,1,0x7e020000),(RET,0,0,ERR|1),(RET,0,0,ALLOW)))
+    return program
+def install_seccomp():
+    require(os.uname().machine=="aarch64","Architecture not admitted")
+    class Filter(ctypes.Structure):_fields_=[("code",ctypes.c_ushort),("jt",ctypes.c_ubyte),("jf",ctypes.c_ubyte),("k",ctypes.c_uint32)]
+    class Prog(ctypes.Structure):_fields_=[("len",ctypes.c_ushort),("filter",ctypes.POINTER(Filter))]
+    entries=seccomp_program();filters=(Filter*len(entries))(*(Filter(*entry) for entry in entries))
+    prog=Prog(len(entries),filters)
+    call(LIBC.prctl(22,2,ctypes.byref(prog),0,0),"Seccomp filter refused")
+def namespace(user,rom,nodes,private,group):
+    call(LIBC.prctl(1,signal.SIGKILL,0,0,0),"Parent death guard refused")
+    require(os.getpid()==1,"Missing private PID namespace")
+    (group/"cgroup.procs").write_text("0\n")
+    call(LIBC.unshare(CLONE_NEWNS|CLONE_NEWNET),"Child namespaces refused")
+    mount(None,"/",flags=MS_PRIVATE|MS_REC)
+    # First pin only reviewed character nodes. Then hide ALL host /dev,
+    # not just its DRM subtree, and reconstruct the minimal device view.
+    pins={}
+    try:
+        for name,(ma,mi) in nodes.items():
+            fd=os.open(Path("/dev")/name,os.O_PATH|os.O_NOFOLLOW|os.O_CLOEXEC)
+            char_id(os.fstat(fd),ma,mi);pins[name]=fd
+        mount("proc","/proc","proc",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC)
+        require(os.getpid()==1 and Path("/proc/self/stat").read_text().split(" ",1)[0]=="1","Proc namespace unavailable")
+        mount("tmpfs","/dev","tmpfs",MS_NOSUID|MS_NOEXEC,"size=128k,mode=0755")
+        for sub in ("input","snd","shm"):Path("/dev",sub).mkdir()
+        for name,fd in pins.items():
+            target=Path("/dev")/name;target.touch(exist_ok=False)
+            mount("/proc/self/fd/"+str(fd),target,flags=MS_BIND)
+            mount(None,target,flags=MS_BIND|MS_REMOUNT|MS_NOSUID|MS_NOEXEC)
+            char_id(target.lstat(),*nodes[name])
+        mount("tmpfs","/dev/shm","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"size=16m,mode=1777")
+        mount(None,"/dev",flags=MS_REMOUNT|MS_RDONLY|MS_NOSUID|MS_NOEXEC)
+    finally:
+        for fd in pins.values():os.close(fd)
+    mount(user,"/tmp",flags=MS_BIND)
     target=Path("/tmp/owner-game.nds")
     if absent(target):target.touch(exist_ok=False)
     safe(target,stat.S_ISREG)
-    m(str(rom),str(target),flags=4096)
-    m(None,str(target),flags=4096|32|1)
-    m("tmpfs","/data","tmpfs",2|4,"size=64k,mode=0700")
-    if Path("/storage").is_dir() and not Path("/storage").is_symlink():m("tmpfs","/storage","tmpfs",2|4,"size=64k,mode=0700")
-    m("/sys","/sys",flags=4096)
-    m(None,"/sys",flags=4096|32|1)
-    os.chdir("/tmp")
+    mount(rom,target,flags=MS_BIND)
+    mount(None,target,flags=MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC)
+    mount(None,"/tmp",flags=MS_BIND|MS_REMOUNT|MS_NOSUID|MS_NODEV|MS_NOEXEC)
+    for path in ("/data","/storage","/mnt","/media","/boot","/root"):
+        if Path(path).is_dir() and not Path(path).is_symlink():
+            mount("tmpfs",path,"tmpfs",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,"size=64k,mode=000")
+    mount("tmpfs","/run","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"size=128k,mode=0755")
+    Path("/run/banana").mkdir()
+    Path("/run/banana/asound.conf").write_bytes(private)
+    mount(None,"/run",flags=MS_REMOUNT|MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC)
+    # Fresh sysfs, no inherited debugfs/cgroup mounts or host writable sysfs.
+    mount("sysfs","/sys","sysfs",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC)
+    require(os.statvfs("/").f_flag&os.ST_RDONLY,"Root filesystem not read-only")
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        fields=line.split()
+        require(len(fields)>5,"Malformed mount inventory")
+        path=re.sub(r"\\([0-7]{3})",lambda m:chr(int(m.group(1),8)),fields[4])
+        if path=="/tmp" or path=="/dev/shm" or path.startswith("/dev/"):continue
+        try:st=os.statvfs(path)
+        except FileNotFoundError:continue # a hidden host subtree
+        require(st.f_flag&os.ST_RDONLY,"Unexpected writable mount: "+path)
+
+    os.chdir("/tmp");drop_caps();install_seccomp()
+def child_setup(user,rom,nodes,private,group):
+    try:namespace(user,rom,nodes,private,group)
+    except BaseException as e:
+        # Popen reports a generic preexec failure; preserve the actionable
+        # reason in the inherited game log without ever starting the engine.
+        os.write(2,("SuperDrastic isolated setup refused: "+str(e)+"\n").encode(errors="replace"))
+        raise
 def run(rom):
     require(os.environ.get("BANANA_NDS_NATIVE_LEASE")=="1","Missing UI parent session")
     p=Path("/etc/banana")
     immutable(p/"board",b"duolite\n");immutable(p/"owner-local-test-only",b"duolite-owner-local-sd-test-not-ota-v1.0\n")
     immutable(p/"duolite-superdrastic-owner-test",b"duolite-superdrastic-owner-test-v1\n")
     require(absent(p/"update-enabled"),"OTA marker forbidden")
-    for a in ("drastic","libsuperdrastic-owner-test.so",*FILES):immutable(BASE/a)
-    require(hashlib.sha256((BASE/"drastic").read_bytes()).hexdigest()=="1a08d96a099ba9c0c90a099f49ecb5a32a096709db49c28f7a367c12dfc05ef2","Unexpected original engine")
-    lease=int(os.environ.get("BANANA_DRM_LEASE_FD","-1"));require(lease>=3 and stat.S_ISCHR(os.fstat(lease).st_mode),"Missing exact lease")
+    for a,identity in PAYLOAD.items():immutable(BASE/a,identity=identity)
+    lease=int(os.environ.get("BANANA_DRM_LEASE_FD","-1"));require(lease>=3 and stat.S_ISCHR(os.fstat(lease).st_mode) and os.major(os.fstat(lease).st_rdev)==226,"Missing exact lease")
+    for stream in (1,2):
+        mode=os.fstat(stream).st_mode
+        require(stat.S_ISREG(mode) or stat.S_ISFIFO(mode) or (stat.S_ISCHR(mode) and os.fstat(stream).st_rdev==os.makedev(1,3)),"Unsafe inherited output descriptor")
+    nodes,pad,private=device_plan()
     user=prepare(Path("/data"),rom)
     lock=os.open(user/".session-lock",os.O_CREAT|os.O_NOFOLLOW|os.O_RDWR|os.O_CLOEXEC,0o600)
     try:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         marker=user/".owner-ready";marker.unlink(missing_ok=True)
-        env={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","HOME":"/tmp","XDG_RUNTIME_DIR":"/run","SDL_VIDEODRIVER":"dummy","SDL_AUDIODRIVER":"alsa","SDL_GAMECONTROLLERCONFIG_FILE":"/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt","ALSA_CONFIG_PATH":"/run/banana/asound.conf","BANANA_NDS_NATIVE_LEASE":"1","BANANA_SUPERDRASTIC_OWNER_TEST":"1","BANANA_DRM_LEASE_FD":str(lease),"DSFLIP_STATE":"/tmp/.owner-ready","LD_PRELOAD":str(BASE/"libsuperdrastic-owner-test.so")}
-        proc=subprocess.Popen([str(BASE/"drastic"),"/tmp/owner-game.nds"],env=env,pass_fds=(lease,),preexec_fn=lambda:namespace(user,rom))
-        os.close(lease)
-        stop_at=[None]
-        def stop(sig,frame):
-            if proc.poll() is None:proc.terminate()
-            stop_at[0]=time.monotonic()+3
-        signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
-        deadline=time.monotonic()+45
-        while proc.poll() is None and time.monotonic()<deadline:
-            if not absent(marker) and safe(marker,stat.S_ISREG) and marker.read_bytes()==b"ready\n":break
-            if stop_at[0] and time.monotonic()>=stop_at[0]:proc.kill();proc.wait();return 69
-            time.sleep(.05)
-        else:
-            if proc.poll() is None:
-                proc.terminate()
-                try:proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:proc.kill();proc.wait()
-            return 69
-        while proc.poll() is None:
-            if stop_at[0] and time.monotonic()>=stop_at[0]:proc.kill();proc.wait();return 69
-            time.sleep(.1)
-        return proc.returncode
+        env={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","HOME":"/tmp","XDG_RUNTIME_DIR":"/run","SDL_VIDEODRIVER":"dummy","SDL_AUDIODRIVER":"alsa","SDL_JOYSTICK_DEVICE":"/dev/"+pad,"SDL_JOYSTICK_DISABLE_UDEV":"1","SDL_GAMECONTROLLERCONFIG_FILE":"/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt","ALSA_CONFIG_PATH":"/run/banana/asound.conf","BANANA_NDS_NATIVE_LEASE":"1","BANANA_SUPERDRASTIC_OWNER_TEST":"1","BANANA_DRM_LEASE_FD":str(lease),"DSFLIP_STATE":"/tmp/.owner-ready","LD_PRELOAD":str(BASE/"libsuperdrastic-owner-test.so")}
+        with device_cgroup(nodes) as group:
+            proc=subprocess.Popen([str(BASE/"drastic"),"/tmp/owner-game.nds"],env=env,stdin=subprocess.DEVNULL,close_fds=True,pass_fds=(lease,),preexec_fn=lambda:child_setup(user,rom,nodes,private,group))
+            try:
+                os.close(lease)
+                stop_at=[None]
+                def stop(sig,frame):
+                    if proc.poll() is None:proc.terminate()
+                    stop_at[0]=time.monotonic()+3
+                signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
+                deadline=time.monotonic()+45
+                while proc.poll() is None and time.monotonic()<deadline:
+                    if not absent(marker) and safe(marker,stat.S_ISREG) and marker.read_bytes()==b"ready\n":break
+                    if stop_at[0] and time.monotonic()>=stop_at[0]:proc.kill();proc.wait();return 69
+                    time.sleep(.05)
+                else:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:proc.wait(timeout=3)
+                        except subprocess.TimeoutExpired:proc.kill();proc.wait()
+                    return 69
+                while proc.poll() is None:
+                    if stop_at[0] and time.monotonic()>=stop_at[0]:proc.kill();proc.wait();return 69
+                    time.sleep(.1)
+                return proc.returncode
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:proc.kill();proc.wait()
     finally:os.close(lock)
 if __name__=="__main__":
     try:sys.exit(run(Path(sys.argv[1])) if len(sys.argv)==2 else 64)

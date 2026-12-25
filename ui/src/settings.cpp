@@ -21,6 +21,7 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 #include "board.h"
 #include "duolite-qualified.h"
 #include "duo-gbads-owner.h"
+#include "duo-duck-owner-test.h"
 #include "sm7750-game-caps.h"
 #include "sm7750-owner-brightness.h"
 #include "settings_storage.h"
@@ -541,6 +542,7 @@ namespace banana
         // Preserve an explicit stale PC-98 engine choice so the private
         // Kairo launcher can refuse it rather than silently start another.
         if(system=="pc98" && board_()=="duolite") return chosen;
+        if(system=="psx" && board_()=="duolite" && chosen=="duckstation_test") return chosen;
         if(system=="n3ds") return chosen=="peel" || chosen=="lizahar" ? chosen : "";
         if(system=="psp") return chosen=="easypsp_old" || chosen=="easypsp_20" ? chosen : "";
         if(system=="saturn") return chosen=="pirry" || chosen=="yabadabadoo" ? chosen : "";
@@ -8687,6 +8689,9 @@ namespace banana
                 }
             }
 
+            if(system=="psx" && liteEmulatorQualification() && duo_duck_test::ready()) {
+                pgCoreNames.push_back("DuckStation SA (TEST)");pgCoreValues.push_back("duckstation_test");
+            }
             if(system=="n3ds") {
                 pgCoreNames={"Lizahar3DSEN","Peel 3DS"}; pgCoreValues={"lizahar","peel"};
             } else if(system=="psp") {

@@ -7,6 +7,7 @@
 #include "duo-game-menu.h"
 #include "duo-fbneo-owner.h"
 #include "duo-gbads-owner.h"
+#include "duo-duck-owner-test.h"
 #include "original_game_menu.h"
 #include "psp_icon.h"
 // banana-ui: Banana's frontend. ROCKNIXDS Pixel's engine (ui/rnds, imported unchanged) drawn in software straight
@@ -4972,8 +4973,15 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		const auto psCore=getConfValue(o.data+"/settings.conf","core.psx","");
 		const auto effectivePSCore=!gameCore.empty()?gameCore:
 			psCore.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):psCore;
-		const bool nativeDuck=sd.id=="psx" && effectivePSCore=="duckstation_sa" &&
-			access("/usr/lib/banana/duckstation/duckstation-nogui",X_OK)==0;
+        const bool liteDuckTest=banana::detectBoard()=="duolite"&&sd.id=="psx"&&gameCore=="duckstation_test";
+        if(liteDuckTest&&(!duo_duck_test::ready()||!disp.duoEasyRpgReady()||!input.hasTouch(1))) {
+            std::lock_guard<std::mutex> l(worker.uiLock);
+            ui->setLibrary(lib.currentShelf(),game);
+            settingsView.popup("DuckStation SA (TEST)","Private native display owner unavailable.");
+            dirty=true;drawn=false;return false;
+        }
+        const bool nativeDuck=liteDuckTest||(sd.id=="psx" && effectivePSCore=="duckstation_sa" &&
+            access("/usr/lib/banana/duckstation/duckstation-nogui",X_OK)==0);
 		const bool duoBoard = banana::detectBoard() == "duolite";
 		const bool nativeEasy = ((!duoBoard || !ra) && (sd.id == "psp" || sd.id == "dreamcast" || sd.id == "saturn")) || nativeDuck;
 		if(nativeDuck) { gameSysId="duckstation"; ra=false; }
@@ -5004,8 +5012,9 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
         const bool dcBananaVmu=sd.id=="dreamcast" && !forcePortSingle && dcReady("0.3.2-banana-r3");
         const bool nativeDcDuo=sd.id=="dreamcast" && !forcePortSingle &&
             (dcBananaVmu || dcReady("0.3.2-banana-r2") || dcReady("0.3.2-banana-r1"));
-		if(nativeDuck) {
-			easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
+        if(liteDuckTest) easyPanel="on";
+        else if(nativeDuck) {
+            easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
 			const std::string cmd="/usr/bin/python3 /usr/libexec/banana/sa-settings-duck.py get --system psx --key panel --data "+
 				shellQuote(o.data)+" --game "+shellQuote(rom)+" 2>/dev/null";
 			if(FILE* f=popen(cmd.c_str(),"r")) {
@@ -5083,13 +5092,13 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             // EasyRPG must never release the display on a missing FIFO:
             // establish the parent control channel before obtaining its lease.
             unlink(FIFO);
-            if(liteEasyRpg) {
+            if(liteEasyRpg||liteDuckTest) {
                 if(mkfifo(FIFO,0600)==0) cmdFd=::open(FIFO,O_RDWR|O_NONBLOCK|O_CLOEXEC);
                 if(cmdFd>=0) leaseFd=disp.leaseEasyRpg(); // validates the live upper lease before fork
             } else leaseFd = pspDuoPack ? disp.leaseEasyPspDuo() : disp.lease(gameScreen);
 			unlink("/run/banana/retroarch.log");	// (the last game's: the panel must not read it as this one's)
 			if (!nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !nativeKyuhachi && !compLink.create()) logf("companion: no shared memory: %s", strerror(errno));
-			if (!liteEasyRpg && leaseFd >= 0 && mkfifo(FIFO, 0600) == 0) cmdFd = ::open(FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);	// (read too: RetroArch never sees an end)
+			if (!liteEasyRpg && !liteDuckTest && leaseFd >= 0 && mkfifo(FIFO, 0600) == 0) cmdFd = ::open(FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);	// (read too: RetroArch never sees an end)
 			if (leaseFd < 0 || cmdFd < 0)
 			{
 				logf("game panel: no lease (%d) or command pipe (%d)%s",leaseFd,cmdFd,
@@ -5099,9 +5108,16 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				leaseFd = cmdFd = -1;
 				panel = false;
 			}
-			if (panel && !pspDuoPack && !liteEasyRpg && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
+			if (panel && !pspDuoPack && !liteEasyRpg && !liteDuckTest && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
 				logf("RPG menu: no suitable leased overlay plane; bottom menu fallback");
 		}
+        if(liteDuckTest&&!panel) {
+            unlink(FIFO);
+            std::lock_guard<std::mutex> l(worker.uiLock);
+            ui->setLibrary(lib.currentShelf(),game);
+            settingsView.popup("DuckStation SA (TEST)","Unable to hand off exact upper lease and lower command pipe.");
+            sound.prime();dirty=true;drawn=false;return false;
+        }
         if (liteEasyRpg && !panel) {
             unlink(FIFO);
             std::lock_guard<std::mutex> l(worker.uiLock);
@@ -5427,6 +5443,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             if(nativeGbads) {
                 execl(DuoGbadsOwner::launcher,DuoGbadsOwner::launcher,rom.c_str(),(char*)nullptr);
                 _exit(126); // never execute a fallback stock or DRM-master route
+            }
+            if(liteDuckTest) {
+                execl("/usr/libexec/banana/run-duckstation-lite-test","run-duckstation-lite-test",rom.c_str(),(char*)nullptr);
+                _exit(126);
             }
             if(liteEasyRpg) execl("/usr/libexec/banana/run-rpg-duolite","run-rpg-duolite","easyrpg",rom.c_str(),(char*)nullptr);
             else execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);

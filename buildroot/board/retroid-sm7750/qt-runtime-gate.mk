@@ -6,8 +6,14 @@ endif
 ifneq ($(BR2_BANANA_SM7750_BETA3_CANDIDATE):$(BR2_PACKAGE_QT6BASE_BANANA_WAYLAND_RUNTIME):$(BR2_DOWNLOAD_FORCE_CHECK_HASHES),y:y:y)
 $(error SM7750 Qt runtime requires exact opt-in candidate configuration)
 endif
-SM7750_QT_OTHER_MAKE_VARS := $(filter-out O BR_ORIG_UMASK BR2_EXTERNAL BR2_DL_DIR BR2_CCACHE_DIR BR2_PRIMARY_SITE BR2_BACKUP_SITE BR2_CMAKE_CANDIDATES BR2_JLEVEL SM7750_QT_RUNTIME_OPT_IN SM7750_QT_REVIEWED_LEGAL_SHA256,$(.VARIABLES))
-ifneq ($(filter command,$(foreach n,$(SM7750_QT_OTHER_MAKE_VARS),$(firstword $(origin $(n))))),)
+# GNU Make 4.3 hit a parser segfault expanding .VARIABLES/foreach across the
+# much larger Qt/Wayland graph. Inspect the exact command-line assignments
+# instead, and refuse mechanisms that could conceal those assignments.
+ifneq ($(filter command line override,$(origin MAKEOVERRIDES) $(origin MAKEFLAGS)),)
+$(error SM7750 Qt runtime rejects overridden Make command-line controls)
+endif
+SM7750_QT_ALLOWED_ARGS := O=% BR_ORIG_UMASK=% BR2_EXTERNAL=% BR2_DL_DIR=% BR2_CCACHE_DIR=% BR2_PRIMARY_SITE=% BR2_BACKUP_SITE=% BR2_CMAKE_CANDIDATES=% BR2_JLEVEL=% SM7750_QT_RUNTIME_OPT_IN=% SM7750_QT_REVIEWED_LEGAL_SHA256=%
+ifneq ($(filter-out $(SM7750_QT_ALLOWED_ARGS),$(MAKEOVERRIDES)),)
 $(error SM7750 Qt runtime rejects command line target/source overrides)
 endif
 ifneq ($(origin BR2_PRIMARY_SITE):$(origin BR2_BACKUP_SITE):$(strip $(BR2_PRIMARY_SITE)$(BR2_BACKUP_SITE)),command line:command line:)

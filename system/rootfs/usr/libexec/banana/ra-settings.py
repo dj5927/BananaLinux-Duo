@@ -844,6 +844,8 @@ class Settings:
 
     def options(self):
         out=self.frontend_options()
+        if self.duo_lite() and self.system=='pc98' and self.core_id=='kairo98':
+            out=[o for o in out if o['key'] not in ('ra.savestate_auto_save','ra.savestate_auto_load')]
         for d in self.meta['options']:
             v=dict(d);v['key']='core.'+d['key'];v['category']='core/'+(d['category'] or self.guess_category(d))
             if d['key'] in FORCE_ANALOG_OPTIONS:

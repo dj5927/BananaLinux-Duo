@@ -111,35 +111,46 @@ def main():
  p=argparse.ArgumentParser()
  p.add_argument("action",choices=("view","batch","launch"));p.add_argument("--system",choices=("pc98",),required=True)
  p.add_argument("--data",type=Path,required=True);p.add_argument("--game",type=Path);p.add_argument("--language",default="ko");p.add_argument("--edits")
- a=p.parse_args(); folder=a.data/"kyuhachix"/"profiles"
+ p.add_argument("--owner-lite",action="store_true")
+ a=p.parse_args()
+ try: lite=Path("/etc/banana/board").read_text().strip()=="duolite"
+ except OSError: lite=False
+ lite=lite or a.owner_lite
+ allowed={k:r for k,r in RULES.items() if not lite or k in ("fit","ems","fmresp") or r[0] in ("audio","run","input","keys")}
+ folder=a.data/"owner-sa-test"/"kyuhachi"/"profiles" if lite else a.data/"kyuhachix"/"profiles"
+ if lite and any(p.is_symlink() for p in (folder,folder.parent,folder.parent.parent,a.data)):
+  raise ValueError("Invalid owner profile path")
  default=folder/"default.json"
  game=folder/(hashlib.sha256(os.fsencode(a.game.resolve())).hexdigest()+".json") if a.game else None
  own=game or default
+ if lite and (default.is_symlink() or own.is_symlink() or (folder/".lock").is_symlink()):raise ValueError("Invalid owner profile file")
  if a.action=="batch":
   spec=json.loads(a.edits)
   if not isinstance(spec,dict) or not isinstance(spec.get("values",{}),dict):raise ValueError("Invalid edits")
   changes=spec.get("values",{})
   for k,v in changes.items():
-   if k not in RULES or (v is not None and (not isinstance(v,str) or v not in RULES[k][3])):raise ValueError("Unknown setting")
+   if k not in allowed or (v is not None and (not isinstance(v,str) or v not in allowed[k][3])):raise ValueError("Unknown setting")
   folder.mkdir(parents=True,exist_ok=True)
   with (folder/".lock").open("a") as lock:
    fcntl.flock(lock,fcntl.LOCK_EX)
-   d={} if spec.get("reset") is True else read(own)
+   d={} if spec.get("reset") is True else {k:v for k,v in read(own).items() if k in allowed}
    for k,v in changes.items():
     if v is None:d.pop(k,None)
     else:d[k]=v
    write(own,d)
- base=read(default) if game else {}
- current=read(own)
+ base={k:v for k,v in read(default).items() if k in allowed} if game else {}
+ current={k:v for k,v in read(own).items() if k in allowed}
  if a.action=="launch":
-  for k,rule in RULES.items():print(k+"="+current.get(k,base.get(k,rule[1])))
-  for k,v in firmware(a.data,a.game,current.get("bios",base.get("bios","auto"))).items():print(k+"="+v)
+  for k,rule in allowed.items():
+   if not lite or k in current or k in base:print(k+"="+current.get(k,base.get(k,rule[1])))
+  if not lite:
+   for k,v in firmware(a.data,a.game,current.get("bios",base.get("bios","auto"))).items():print(k+"="+v)
   return
  i=0 if a.language=="ko" else 1
  help=("다음 게임 실행부터 적용합니다.","Applies on next launch.")[i]
  opts=[]
  bios_help=("게임과 같은 이름의 폴더를 먼저 사용합니다. 지원 파일: FONT.BMP, FONT.ROM, SOUND.ROM. 시스템 BIOS는 내장형입니다. 다음 실행부터 적용합니다.","Looks for the game folder first. Supports FONT.BMP, FONT.ROM and SOUND.ROM. The system BIOS is built in. Applies on next launch.")[i]
- for k,(cat,factory,label,values) in RULES.items():
+ for k,(cat,factory,label,values) in allowed.items():
   inherited=base.get(k,factory)
   detail=(
    ("이 버튼이 게임에 보낼 PC-98 키를 골라요. F 조합은 그대로예요. 재실행 후 적용됩니다.","Choose the PC-98 key this button sends. F shortcuts are unchanged. Applies on next launch.")[i]

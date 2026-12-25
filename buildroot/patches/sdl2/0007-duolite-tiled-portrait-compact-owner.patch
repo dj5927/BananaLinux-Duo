@@ -1,0 +1,124 @@
+--- /dev/null
++++ b/src/video/dummy/SDL_bananaportrait.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: Zlib */
++#ifndef BANANA_PORTRAIT_TILE_H
++#define BANANA_PORTRAIT_TILE_H
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++/* Exact nearest-neighbour 270-degree scanout. Stage eight rows in cached
++ * memory, then stream contiguous spans to the dumb scanout mapping. */
++static inline int banana_portrait_tile(void *out, int op, int pw, int ph,
++    const void *in, int ip, int w, int h, int gl, int bgra)
++{
++    enum { MAX=4096, B=8 };
++    int xm[MAX], ym[MAX], fw=ph, fh, left, top, x, y, j, rows;
++    uint32_t band[B][MAX];
++    if (!out || !in || pw<1 || ph<1 || pw>MAX || ph>MAX ||
++        w<1 || h<1 || w>MAX || h>MAX || op<pw*4 || ip<w*4) return 0;
++    fh=(int)((int64_t)ph*h/w);
++    if(fh>pw){fh=pw;fw=(int)((int64_t)pw*w/h);}
++    if(fw<1)fw=1;
++    if(fh<1)fh=1;
++    left=(ph-fw)/2;top=(pw-fh)/2;
++    for(x=0;x<pw;x++) {
++        int ry=x-top;
++        xm[x]=ry>=0&&ry<fh?(int)((int64_t)ry*h/fh):-1;
++        if(gl&&xm[x]>=0)xm[x]=h-1-xm[x];
++    }
++    for(y=0;y<ph;y++) {
++        int rx=ph-1-y-left;
++        ym[y]=rx>=0&&rx<fw?(int)((int64_t)rx*w/fw):-1;
++    }
++    for(y=0;y<ph;y+=B){
++        rows=ph-y<B?ph-y:B;
++        for(x=0;x<pw;x++){
++            const unsigned char *src=xm[x]<0?NULL:(const unsigned char*)in+(size_t)xm[x]*ip;
++            uint32_t prev=0;int prevcol=-2;
++            for(j=0;j<rows;j++){
++                int col=ym[y+j];
++                if(col!=prevcol){
++                    prev=0;
++                    if(src&&col>=0){
++                        memcpy(&prev,src+(size_t)col*4,4);
++                        if(gl&&!bgra)prev=(prev&0xff00ff00u)|((prev&255u)<<16)|((prev>>16)&255u);
++                    }
++                    prevcol=col;
++                }
++                band[j][x]=prev;
++            }
++        }
++        for(j=0;j<rows;j++)memcpy((unsigned char*)out+(size_t)(y+j)*op,band[j],(size_t)pw*4);
++    }
++    return 1;
++}
++#endif
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -19,6 +19,9 @@
+ #include "SDL_error.h"
+ #include "SDL_stdinc.h"
+ #include "SDL_bananapanels.h"
++#ifdef SDL_BANANA_DUOLITE
++#include "SDL_bananaportrait.h"
++#endif
+ 
+ #include <errno.h>
+ #include <fcntl.h>
+@@ -49,6 +52,7 @@
+ #ifdef SDL_BANANA_DUOLITE
+ static struct banana_hud bp_volume;
+ static SDL_bool bp_volume_enabled;
++static int bp_compact;
+ static const char *const bp_volume_path = "/run/banana/osd";
+ #endif
+ 
+@@ -121,6 +125,7 @@
+     int s, k;
+ #ifdef SDL_BANANA_DUOLITE
+     bp_volume_enabled = SDL_FALSE;
++    bp_compact = 0;
+     SDL_zero(bp_volume);
+ #endif
+     if (bp_fd < 0) return;
+@@ -228,6 +233,15 @@
+     }
+ #ifdef SDL_BANANA_DUOLITE
+     if (!bp_p[0].conn || bp_p[0].w != 1080 || bp_p[0].h != 1920 || !bp_duo_valid_lease(&bp_p[0])) goto invalid_lease;
++    {
++        const char *logical = SDL_getenv("SDL_BANANA_TOP_LOGICAL");
++        const char *session = SDL_getenv("BANANA_KYUHACHI_LITE_SESSION");
++        if (logical && *logical) {
++            if (!session || SDL_strcmp(session,"kyuhachi-lite-private-v1") || SDL_strcmp(logical,"640x480"))
++                goto invalid_lease;
++            bp_compact = 1;
++        }
++    }
+ #endif
+     if (!bp_p[0].conn || (!bp_single && !bp_p[1].conn)) { SDL_SetError("SDL_BANANA_PANELS: two panels not found"); goto fail; }
+     for (i = 0; i < (bp_single ? 1 : 2); i++) {
+@@ -243,6 +257,9 @@
+     bp_W = bp_side ? (int)(bp_p[0].w + bp_p[1].w) : (int)SDL_max(bp_p[0].w, bp_p[1].w);
+     bp_H = bp_side ? (int)SDL_max(bp_p[0].h, bp_p[1].h) : (int)(bp_p[0].h + bp_p[1].h);
+     if (bp_single) { bp_W = bp_rotation ? (int)bp_p[0].h : (int)bp_p[0].w; bp_H = bp_rotation ? (int)bp_p[0].w : (int)bp_p[0].h; }
++#ifdef SDL_BANANA_DUOLITE
++    if (bp_compact) { bp_W=640; bp_H=480; }
++#endif
+     *w = bp_W; *h = bp_H;
+ #ifdef SDL_BANANA_DUOLITE
+     {
+@@ -344,6 +361,13 @@
+     if (fw < 1) fw = 1;
+     if (fh < 1) fh = 1;
+     left = (vw-fw)/2; top = (vh-fh)/2;
++#ifdef SDL_BANANA_DUOLITE
++    if (bp_rotation==270 && banana_portrait_tile(pn->buf[back].map,pn->buf[back].pitch,pn->w,pn->h,
++                                                pixels,pitch,w,h,gl,BP_read_bgra)) {
++        bp_draw_volume(pn,back);
++        return;
++    }
++#endif
+     for (y=0; y<(int)pn->h; y++) {
+         Uint32 *dst = (Uint32 *)(pn->buf[back].map+(size_t)y*pn->buf[back].pitch);
+         for (x=0; x<(int)pn->w; x++) {

@@ -1,0 +1,34 @@
+--- a/src/settings_gamepanel.cpp
++++ b/src/settings_gamepanel.cpp
+@@ -2191,6 +2191,31 @@
+                         (gSaRow==4 && !(gOwnerSaCaps&owner_sa::Save)) ||
+                         (gSaRow==5 && !(gOwnerSaCaps&owner_sa::Load)) ||
+                         (gSaRow==6 && !(gOwnerSaCaps&(owner_sa::Fast|owner_sa::Fps)))));
++                } else if(gSysId=="ps2" && !gProjectKey.empty() &&
++                          (ev.key==Key::LEFT || ev.key==Key::RIGHT) &&
++                          ((page==3 && gSaRow>=3 && gSaRow<3+lite_video::count(gSysId)) ||
++                           (page==1 && gSaRow==2))){
++                    if(page==1){
++                        const auto id=rpg::key(gProjectKey)+".ps2_output";
++                        const auto v=perGame("rpg-per-game.conf",id);
++                        setPerGame("rpg-per-game.conf",id,v=="960x540"?"640x360":"960x540");
++                    } else {
++                        const auto opt=lite_video::option(gSysId,gSaRow-3);
++                        const auto id=rpg::key(gProjectKey)+"."+opt.key;
++                        auto value=perGame("rpg-per-game.conf",id);
++                        if(value.empty())value=getConfValue(data+"/emulator-defaults.conf",gSysId+"."+opt.key,opt.fallback);
++                        auto next=opt.next(value);
++                        if(ev.key==Key::LEFT){
++                            // Walk the existing PS2 cycle backwards without intermediate writes.
++                            auto prev=next;
++                            for(int i=0;i<4;i++){
++                                auto after=opt.next(prev);
++                                if(after==value){next=prev;break;}
++                                prev=after;
++                            }
++                        }
++                        setPerGame("rpg-per-game.conf",id,next);
++                    }
+                 } else if(page==2 && gSaRow==1 && (ev.key==Key::LEFT || ev.key==Key::RIGHT)){
+                     gSaSlot=(gSaSlot+(ev.key==Key::LEFT?3:5))%5+1;
+                 } else if(ev.key==Key::A){

@@ -24,7 +24,7 @@ int main(){
     m.tick(1701,true,false,send);assert(cmds.back()=="BANANA_MENU RESUME\n");
     assert(m.consume("BANANA_MENU RESUME OK",1800,e)&&e==Event::Closed);
     assert(m.request(2000));m.tick(2000,true,false,send);
-    assert(m.consume("BANANA_MENU PAUSE FAIL",2001,e)&&e==Event::PauseFailed);
+    assert(m.consume("BANANA_MENU PAUSE ERR",2001,e)&&e==Event::PauseFailed);
     fifo=false;assert(m.tick(2001,true,false,send)==Event::None);
     assert(m.tick(4001,true,false,send)==Event::ResumeFailed&&m.busy());
     m.tick(4002,false,false,send);assert(!m.busy());

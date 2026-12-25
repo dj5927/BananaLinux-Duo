@@ -53,7 +53,7 @@ public:
     }
     bool consume(std::string_view line,double now,Event& event) {
         event=Event::None;
-        if(line=="BANANA_MENU PAUSE OK" || line=="BANANA_MENU PAUSE FAIL") {
+        if(line=="BANANA_MENU PAUSE OK" || line=="BANANA_MENU PAUSE ERR") {
             if(state_==State::AwaitPause) {
                 if(line=="BANANA_MENU PAUSE OK" && now<deadline_) {
                     state_=State::Open; event=Event::OpenEditor;
@@ -64,7 +64,7 @@ public:
             // Delayed PAUSE while cancelling, or a duplicate reply, cannot open the editor.
             return true;
         }
-        if(line=="BANANA_MENU RESUME OK" || line=="BANANA_MENU RESUME FAIL") {
+        if(line=="BANANA_MENU RESUME OK" || line=="BANANA_MENU RESUME ERR") {
             if(state_==State::AwaitResume || state_==State::SendResume) {
                 if(line=="BANANA_MENU RESUME OK"){state_=State::Idle;event=Event::Closed;}
                 else {state_=State::SendResume;next_=now+50;}

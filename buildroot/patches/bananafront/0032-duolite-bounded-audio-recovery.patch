@@ -1,0 +1,244 @@
+diff --git a/src/audio.c b/src/audio.c
+--- a/src/audio.c
++++ b/src/audio.c
+@@ -6,6 +6,7 @@
+ #define _GNU_SOURCE
+ #include <alsa/asoundlib.h>
+ #include <pthread.h>
++#include <errno.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+@@ -23,6 +24,21 @@
+ static unsigned calls;
+ static bf_audio_stats st;
+ 
++// Scope the PCM lifecycle to the existing Lite portrait route only.
++static bool duo_menu_audio(void)
++{
++    const char* e=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    return e && !strcmp(e,"1");
++}
++static pthread_t duo_open_thread;
++static bool duo_open_joinable, duo_recovery_warned;
++static void duo_join_open(void)
++{
++    if (duo_open_joinable) {
++        pthread_join(duo_open_thread,NULL);
++        duo_open_joinable=false;
++    }
++}
+ static bool open_now(const char* device, int latency_ms);
+ // the device opened on a thread of its own: the Plus's amps take ~0.3 s to come up (its whole game start was 351 ms,
+ // 293 of them this); the game starts meanwhile and its first frames' sound is dropped
+@@ -36,12 +52,21 @@
+ }
+ bool bf_audio_open(const char* device, int latency_ms)
+ {
++    const bool duo=duo_menu_audio();
++    if (duo) {
++        duo_join_open();
++        if (__atomic_load_n(&g_pcm,__ATOMIC_ACQUIRE)) return false;
++        // The frontend owns the resampler even while the ALSA thread opens.
++        bf_resampler_reset(&rs);
++        duo_recovery_warned=false;
++    }
+     if (getenv("BANANAFRONT_AUDIO_SYNC_OPEN")) return open_now(device, latency_ms);
+     snprintf(async_dev, sizeof async_dev, "%s", device);
+     async_ms = latency_ms;
+     pthread_t t;
+     if (pthread_create(&t, NULL, open_thread, NULL) != 0) return open_now(device, latency_ms);
+-    pthread_detach(t);
++    if (duo) { duo_open_thread=t; duo_open_joinable=true; }
++    else pthread_detach(t);
+     return true;
+ }
+ 
+@@ -55,7 +80,9 @@
+     snd_pcm_t* pcm = p;  // (published at the end, once it's set up)
+     snd_pcm_hw_params_t* hw;
+     snd_pcm_hw_params_alloca(&hw);
+-    snd_pcm_hw_params_any(pcm, hw);
++    const bool duo=duo_menu_audio();
++    e=snd_pcm_hw_params_any(pcm, hw);
++    if (duo && e<0) goto failed;
+     unsigned rate = BF_AUDIO_RATE;
+     unsigned buf_us = (unsigned)latency_ms * 1000, per_us = buf_us / 4;
+     if ((e = snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED)) < 0 ||
+@@ -65,26 +92,32 @@
+         (e = snd_pcm_hw_params_set_buffer_time_near(pcm, hw, &buf_us, NULL)) < 0 ||
+         (e = snd_pcm_hw_params_set_period_time_near(pcm, hw, &per_us, NULL)) < 0 ||
+         (e = snd_pcm_hw_params(pcm, hw)) < 0) {
+-        bf_log("audio: %s: %s", device, snd_strerror(e));
+-        snd_pcm_close(pcm);
+-        return false;
+-    }
+-    snd_pcm_hw_params_get_buffer_size(hw, &buf_frames);
+-    snd_pcm_hw_params_get_period_size(hw, &period_frames, NULL);
++        goto failed;
++    }
++    e=snd_pcm_hw_params_get_buffer_size(hw, &buf_frames);
++    if (duo && (e<0 || !buf_frames)) { if (e>=0) e=-EINVAL; goto failed; }
++    e=snd_pcm_hw_params_get_period_size(hw, &period_frames, NULL);
++    if (duo && (e<0 || !period_frames)) { if (e>=0) e=-EINVAL; goto failed; }
+     snd_pcm_sw_params_t* sw;
+     snd_pcm_sw_params_alloca(&sw);
+-    snd_pcm_sw_params_current(pcm, sw);
++    e=snd_pcm_sw_params_current(pcm, sw);
++    if (duo && e<0) goto failed;
+     // starts once half the buffer is there: the target fill DRC keeps
+-    snd_pcm_sw_params_set_start_threshold(pcm, sw, buf_frames / 2);
+-    snd_pcm_sw_params(pcm, sw);
++    e=snd_pcm_sw_params_set_start_threshold(pcm, sw, buf_frames / 2);
++    if (duo && e<0) goto failed;
++    e=snd_pcm_sw_params(pcm, sw);
++    if (duo && e<0) goto failed;
+     if (rate != BF_AUDIO_RATE) bf_log("audio: the device gave %u Hz, not %d", rate, BF_AUDIO_RATE);
+     bf_log("audio: %s %u Hz, buffer %lu frames (%.1f ms), period %lu", device, rate, (unsigned long)buf_frames,
+            buf_frames * 1000.0 / rate, (unsigned long)period_frames);
+-    bf_resampler_reset(&rs);
+-    const char* duo=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
+-    if (duo && !strcmp(duo,"1")) bf_log("audio: open_ms=%.0f setup_ms=%.0f",setup_at-opened_at,bf_now_ms()-setup_at);
++    if (!duo) bf_resampler_reset(&rs);
++    if (duo) bf_log("audio: open_ms=%.0f setup_ms=%.0f",setup_at-opened_at,bf_now_ms()-setup_at);
+     __atomic_store_n(&g_pcm, pcm, __ATOMIC_RELEASE);
+     return true;
++failed:
++    bf_log("audio: %s: %s",device,snd_strerror(e));
++    snd_pcm_close(pcm);
++    return false;
+ }
+ #define pcm (__atomic_load_n(&g_pcm, __ATOMIC_ACQUIRE))
+ 
+@@ -103,8 +136,15 @@
+     static const int16_t z[2 * 256];
+     while (n) {
+         snd_pcm_uframes_t k = n > 256 ? 256 : n;
+-        if (snd_pcm_writei(pcm, z, k) < 0) break;
+-        n -= k;
++        const snd_pcm_sframes_t w=snd_pcm_writei(pcm,z,k);
++        if (duo_menu_audio()) {
++            if (w<=0 || (snd_pcm_uframes_t)w>k) break;
++            n-=(snd_pcm_uframes_t)w;
++            if ((snd_pcm_uframes_t)w<k) break; // finish idle fill on the next tick
++        } else {
++            if (w<0) break;
++            n-=k;
++        }
+     }
+ }
+ 
+@@ -131,11 +171,66 @@
+     return frames;
+ }
+ 
++// ALSA 1.2.15.3 snd_pcm_recover(-EPIPE) already prepares the stream;
++// -ESTRPIPE internally waits in an unbounded one-second poll loop.
++// The Lite renderer must never sit in that loop or prepare twice.
++static bool duo_recover(snd_pcm_t* stream,int err)
++{
++    int rc=err;
++    if (err==-EINTR || err==-EAGAIN) return false;
++    if (err==-EPIPE) {
++        st.underruns++;
++        rc=snd_pcm_prepare(stream);
++    } else if (err==-ESTRPIPE) {
++        rc=snd_pcm_resume(stream);
++        if (rc==-EAGAIN || rc==-EINTR) return false;
++        if (rc<0) rc=snd_pcm_prepare(stream);
++    }
++    if (rc<0 && !duo_recovery_warned) {
++        bf_log("audio: Lite bounded PCM recovery: %s",snd_strerror(rc));
++        duo_recovery_warned=true;
++    }
++    return rc>=0;
++}
++
++// Retain recent audio only when hardware did not accept it. No injected
++// silence on recovery: the existing start threshold queues real samples.
++static void duo_pending(size_t accepted)
++{
++    if (accepted>acc_n) accepted=acc_n;
++    st.written+=accepted;
++    size_t left=acc_n-accepted;
++    const size_t max=buf_frames>1 ? buf_frames/2 : buf_frames;
++    if (left>max) {
++        st.dropped+=left-max;
++        memmove(acc,acc+(acc_n-max)*2,max*4);
++        left=max;
++    } else if (accepted && left) memmove(acc,acc+accepted*2,left*4);
++    acc_n=left;
++}
+ void bf_audio_flush(void)
+ {
+     const double t0 = bf_now_ms();
+     if (!pcm || !acc_n) { acc_n = 0; return; }
+     snd_pcm_sframes_t avail = snd_pcm_avail(pcm);
++    if (duo_menu_audio()) {
++        bool recovered=false;
++        if (avail<0) {
++            recovered=true;
++            if (duo_recover(pcm,(int)avail)) avail=snd_pcm_avail(pcm);
++            if (avail<0) {
++                duo_pending(0); audio_ms+=bf_now_ms()-t0; return;
++            }
++        }
++        const double fill=avail>(snd_pcm_sframes_t)buf_frames ? 0.0 : 1.0-(double)avail/buf_frames;
++        cur_ratio=bf_drc_ratio(base_ratio,fill,drc_delta);
++        st.fill_sum+=fill; st.fill_n++;
++        snd_pcm_sframes_t w=snd_pcm_writei(pcm,acc,acc_n);
++        if (w<0 && !recovered && duo_recover(pcm,(int)w)) w=snd_pcm_writei(pcm,acc,acc_n);
++        duo_pending(w>0?(size_t)w:0);
++        audio_ms+=bf_now_ms()-t0;
++        return;
++    }
+     if (avail < 0) {
+         if (avail == -EPIPE) st.underruns++;
+         snd_pcm_recover(pcm, (int)avail, 1);
+@@ -171,11 +266,6 @@
+ // Only the existing game PCM owns these cues; never open a second PCM.
+ static struct duo_cues menu_cues;
+ static bool duo_menu_paused, duo_menu_fault;
+-static bool duo_menu_audio(void)
+-{
+-    const char* e=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
+-    return e && !strcmp(e,"1");
+-}
+ void bf_audio_menu_tick(void)
+ {
+     if (!duo_menu_paused || duo_menu_fault || !pcm) return;
+@@ -270,13 +360,27 @@
+ void bf_audio_close(void)
+ {
+     duo_cues_reset(&menu_cues);
+-    if (!pcm) return;
+-    const double t=bf_now_ms();
+-    snd_pcm_drop(pcm);
+-    const double dropped=bf_now_ms();
+-    snd_pcm_close(g_pcm);
+-    if (duo_menu_audio()) bf_log("audio: drop_ms=%.0f close_ms=%.0f",dropped-t,bf_now_ms()-dropped);
+-    __atomic_store_n(&g_pcm, NULL, __ATOMIC_RELEASE);
++    const bool duo=duo_menu_audio();
++    if (duo) {
++        // Close acknowledgment must include ownership by a pending opener.
++        // The kernel setup is synchronous; do not return and race next PCM.
++        duo_join_open();
++        snd_pcm_t* stream=__atomic_exchange_n(&g_pcm,NULL,__ATOMIC_ACQ_REL);
++        if (stream) {
++            const double t=bf_now_ms();
++            const int drop=snd_pcm_drop(stream);
++            const double dropped=bf_now_ms();
++            const int hw=snd_pcm_hw_free(stream);
++            const double freed=bf_now_ms();
++            const int close=snd_pcm_close(stream);
++            bf_log("audio: drop_ms=%.0f hw_free_ms=%.0f close_ms=%.0f rc=%d/%d/%d",dropped-t,freed-dropped,bf_now_ms()-freed,drop,hw,close);
++        }
++    } else {
++        if (!pcm) return;
++        snd_pcm_drop(pcm);
++        snd_pcm_close(g_pcm);
++        __atomic_store_n(&g_pcm,NULL,__ATOMIC_RELEASE);
++    }
+     free(acc);
+     acc = NULL;
+     acc_cap = acc_n = 0;

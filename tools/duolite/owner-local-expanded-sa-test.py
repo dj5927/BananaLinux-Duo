@@ -13,7 +13,7 @@ B=SA["B"];R=SA["R"];need=R.require
 FORMAT="duolite-private-expanded-test-component-delta-v1"
 REVIEW="duolite-private-expanded-test-review-v1"
 SCOPE="owner-local expendable SD expanded physical test only; no runtime qualification, public OTA activation or redistribution"
-GROUPS={"gbads","duckstation","ppsspp","armsx2","saturn","superdrastic","fbneo","flycast","qt6","frontend-latency"}
+GROUPS={"gbads","duckstation","ppsspp","armsx2","saturn","superdrastic","fbneo","flycast","qt6","frontend-latency","private-ota-runtime"}
 MARKERS={
  "etc/banana/duolite-gbads-owner-test":("gbads",b"duolite-gbads-owner-test-v1\n"),
  "etc/banana/duolite-duck-owner-test":("duckstation",b"duolite-duck-owner-test-v1\n"),
@@ -31,6 +31,7 @@ EXACT={
  "superdrastic":{"usr/libexec/banana/run-superdrastic-lite-test"},
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
  "flycast":{"usr/libexec/banana/run-easycast-owner-test"},
+ "private-ota-runtime":{"usr/bin/openssl","usr/libexec/banana/update-duolite-rgds","usr/libexec/banana/duolite-private-ota-policy"},
  "frontend-latency":{"usr/bin/bananafront","usr/bin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront",
      "usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json","usr/libexec/banana/duolite-audio-evidence"},
 }
@@ -120,6 +121,7 @@ REQUIRED={
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
  "flycast":{"usr/libexec/banana/run-easycast-owner-test"},
  "qt6":{"usr/lib/libQt6Core.so.6"},
+ "private-ota-runtime":set(EXACT["private-ota-runtime"]),
  "frontend-latency":{"usr/bin/bananafront","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront","usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json"}
 }
 REQUIRED["duckstation"]|=DUCK_RESOURCES
@@ -131,7 +133,7 @@ ELF_REQUIRED={
  "usr/lib/banana/owner-gpu-test/ppsspp/PPSSPPSDL","usr/lib/banana/owner-gpu-test/libSDL3.so.0",
  "usr/lib/banana/owner-gpu-test/armsx2/armsx2-sdl","usr/lib/banana/owner-gpu-test/armsx2/armsx2-presenter",
  "usr/lib/banana/owner-saturn-test/yabasanshiro","usr/lib/banana/owner-saturn-test/libSDL2-2.0.so.0",
- "usr/lib/libretro/fbneo_libretro.so","usr/bin/bananafront",
+ "usr/lib/libretro/fbneo_libretro.so","usr/bin/bananafront","usr/bin/openssl",
  "usr/lib/banana/superdrastic/owner-test/drastic","usr/lib/banana/superdrastic/owner-test/libsuperdrastic-owner-test.so"
 }
 SCRIPT_REQUIRED={p for group in REQUIRED.values() for p in group if p.startswith("usr/libexec/banana/")}

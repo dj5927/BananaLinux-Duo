@@ -277,7 +277,7 @@ def assemble(root,kernel,dtb,packed,work,mkfs):
     V.check_gzip(raw,packed)
     return {"raw_bytes":V.SIZE,"raw_sha256":R.digest(raw),"gzip":identity(packed),"boot":observed,
             "ab":ab,"new_gpt":True,"no_precreated_data_partition":True,"no_donor_boot_bytes":True}
-def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,owner,out,unsquash,mksquash,mkfs,policy_sha,seven_review_path=None,seven_review_sha=None,sa_test_review_path=None,sa_test_review_sha=None,sa_components_path=None,sa_components_sha=None,sa_components_root=None,expanded_path=None,expanded_sha=None,expanded_root=None,expanded_review_path=None,expanded_review_sha=None):
+def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,owner,out,unsquash,mksquash,mkfs,policy_sha,seven_review_path=None,seven_review_sha=None,sa_test_review_path=None,sa_test_review_sha=None,sa_components_path=None,sa_components_sha=None,sa_components_root=None,expanded_path=None,expanded_sha=None,expanded_root=None,expanded_review_path=None,expanded_review_sha=None,expanded_root_only=False):
     exact_version();p,psha=policy()
     need(psha==policy_sha,"independent owner firmware policy approval required")
     w=checked(witness_path,witness_sha,65536);m=R.load_manifest(record_file(manifest_path),manifest_sha,VERSION)
@@ -298,6 +298,8 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
     expanded_count=sum(x is not None for x in (expanded_path,expanded_sha,expanded_root,expanded_review_path,expanded_review_sha))
     need(expanded_count in (0,5) and (not expanded_count or (sa_test and present==3)),
          "expanded test requires exact original private review plus separately approved expanded manifest/root/review")
+    need(bool(expanded_count)==bool(expanded_root_only),
+         "expanded first build must be an unprofiled root-only candidate; separately review signed owner profile before SD assembly")
     expanded_manifest=None;expanded=None;expanded_size=0
     if expanded_count:
         expanded_manifest=checked(expanded_path,expanded_sha,4*1024**2)
@@ -336,7 +338,14 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
             need(V.run(unsquash,"-cat",test_root,GPU_MARK)==GPU_MARK_BYTES,"owner reconstruction lost GPU runtime denial")
         stage=work/"private-output";stage.mkdir(mode=0o700)
         image_name="banana-duolite-owner-local-expanded-test-beta3.img.gz" if expanded_count else "banana-duolite-owner-local-sa-test-beta3.img.gz" if sa_test else ("banana-duolite-owner-local-seven-beta3.img.gz" if seven else "banana-duolite-owner-local-beta3.img.gz")
-        proof=assemble(test_root,kernel,dtb,stage/image_name,work,mkfs)
+        if expanded_root_only:
+            root_artifact=stage/"rootfs.expanded-unprofiled.squashfs"
+            shutil.copyfile(test_root,root_artifact)
+            need(identity(root_artifact)==identity(test_root),"expanded root copy mismatch")
+            proof={"candidate_root":identity(root_artifact),"boot_assets":{V.KERNEL:identity(kernel),V.DTB:identity(dtb)},
+                   "root_only":True,"private_ota_profile_present":False,"no_sd_image":True,
+                   "owner_firmware_policy_sha256":psha,"owner_firmware":identity(owner)}
+        else:proof=assemble(test_root,kernel,dtb,stage/image_name,work,mkfs)
         need(identity(clean)==w["clean"] and identity(kernel)==w["boot_assets"][V.KERNEL] and
              identity(dtb)==w["boot_assets"][V.DTB] and identity(owner)=={"bytes":p["owner_bytes"],"sha256":p["owner_sha256"]},"source changed during assembly")
         proof.update({"format":"duolite-current-seven-private-owner-sd-v1" if seven else "duolite-current-private-owner-sd-v1","version":VERSION,"witness_sha256":witness_sha,
@@ -349,7 +358,7 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
             "private_component_manifest_sha256":sa_components_sha,
             "private_component_deltas":{k:v["row"] for k,v in components.items()} if components else {}})
         if expanded_count:
-            proof.update({"format":"duolite-current-expanded-private-owner-sd-v1","expanded_test_review_sha256":expanded_review_sha,
+            proof.update({"format":"duolite-current-expanded-unprofiled-root-v1","expanded_test_review_sha256":expanded_review_sha,
                 "expanded_manifest_sha256":expanded_sha,"expanded_source_groups":expanded_manifest["groups"],
                 "expanded_components":{k:v["row"] for k,v in expanded.items()},"expanded_directories":expanded_manifest["directories"],
                 "private_test_routes_enabled":True,"physical_runtime_qualified":False,"gpu_runtime_admitted":False,
@@ -357,7 +366,8 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
         (stage/"receipt.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")
         (stage/"PRIVATE-OWNER-ONLY.txt").write_text("Owner-local firmware. Never upload or distribute. Expendable external SD only. No OTA or physical boot proof.\n")
         need(not os.path.lexists(out),"owner output appeared");stage.rename(out)
-    print("Private Beta3 SD candidate verified offline with current source-built boot assets; no physical or OTA claim.")
+    if expanded_root_only:print("Private expanded unprofiled root verified offline; no SD image, key, physical or OTA activation.")
+    else:print("Private Beta3 SD candidate verified offline with current source-built boot assets; no physical or OTA claim.")
 if __name__=="__main__":
     a=argparse.ArgumentParser();sub=a.add_subparsers(dest="command",required=True)
     r=sub.add_parser("record")
@@ -371,10 +381,11 @@ if __name__=="__main__":
     b.add_argument("--sa-test-components",type=Path);b.add_argument("--approved-sa-test-components-sha256");b.add_argument("--sa-test-component-root",type=Path)
     b.add_argument("--expanded-components",type=Path);b.add_argument("--approved-expanded-components-sha256");b.add_argument("--expanded-component-root",type=Path)
     b.add_argument("--expanded-review",type=Path);b.add_argument("--approved-expanded-review-sha256")
+    b.add_argument("--expanded-root-only",action="store_true")
     for arg in (r,b):
         arg.add_argument("--seven-review",type=Path);arg.add_argument("--approved-seven-review-sha256")
     try:
         x=a.parse_args()
         if x.command=="record":record(x.work,x.seal_receipt,x.approved_seal_sha256,x.out,x.unsquashfs,x.pseudo_limit,x.seven_review,x.approved_seven_review_sha256)
-        else:build(x.witness,x.approved_witness_sha256,x.manifest,x.approved_manifest_sha256,x.clean,x.kernel,x.dtb,x.owner,x.out,x.unsquashfs,x.mksquashfs,x.mkfs_fat,x.approved_owner_policy_sha256,x.seven_review,x.approved_seven_review_sha256,x.sa_test_review,x.approved_sa_test_review_sha256,x.sa_test_components,x.approved_sa_test_components_sha256,x.sa_test_component_root,x.expanded_components,x.approved_expanded_components_sha256,x.expanded_component_root,x.expanded_review,x.approved_expanded_review_sha256)
+        else:build(x.witness,x.approved_witness_sha256,x.manifest,x.approved_manifest_sha256,x.clean,x.kernel,x.dtb,x.owner,x.out,x.unsquashfs,x.mksquashfs,x.mkfs_fat,x.approved_owner_policy_sha256,x.seven_review,x.approved_seven_review_sha256,x.sa_test_review,x.approved_sa_test_review_sha256,x.sa_test_components,x.approved_sa_test_components_sha256,x.sa_test_component_root,x.expanded_components,x.approved_expanded_components_sha256,x.expanded_component_root,x.expanded_review,x.approved_expanded_review_sha256,x.expanded_root_only)
     except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as e:sys.exit("REFUSED: "+str(e))

@@ -10,7 +10,7 @@ else ifneq ($(filter sm7750-sa-source sm7750-sa-legal-info sm7750-sa-compile,$(M
 ifneq ($(BR2_BANANA_SM7750_BETA3_CANDIDATE)$(BR2_BANANA_SM7750_USERSPACE),yy)
 $(error SM7750 SA witness requires exact board-neutral common candidate)
 endif
-SM7750_SA_OTHER_MAKE_VARS := $(filter-out O BR_ORIG_UMASK BR2_EXTERNAL BR2_DL_DIR BR2_CCACHE_DIR BR2_PRIMARY_SITE BR2_BACKUP_SITE BR2_CMAKE_CANDIDATES BR2_JLEVEL BANANA_ARMSX2_SOURCE_CACHE_DIR SM7750_SA_OPT_IN,$(.VARIABLES))
+SM7750_SA_OTHER_MAKE_VARS := $(filter-out O BR_ORIG_UMASK BR2_EXTERNAL BR2_DL_DIR BR2_CCACHE_DIR BR2_PRIMARY_SITE BR2_BACKUP_SITE BR2_CMAKE_CANDIDATES BR2_JLEVEL BANANA_ARMSX2_SOURCE_CACHE_DIR BANANA_PIRRY_NATIVE_SELECTED_CACHE_DIR SM7750_SA_OPT_IN,$(.VARIABLES))
 ifneq ($(filter command,$(foreach n,$(SM7750_SA_OTHER_MAKE_VARS),$(firstword $(origin $(n))))),)
 $(error SM7750 SA witness refuses command line target/source overrides)
 endif
@@ -25,6 +25,9 @@ $(error SM7750 SA witness did not resolve pinned host-cmake)
 endif
 ifneq ($(origin BANANA_ARMSX2_SOURCE_CACHE_DIR):$(abspath $(BANANA_ARMSX2_SOURCE_CACHE_DIR)),command line:$(abspath $(BASE_DIR)/../armsx2-source-cache))
 $(error SM7750 SA witness requires exact isolated reviewed ARMSX2 cache location)
+endif
+ifneq ($(origin BANANA_PIRRY_NATIVE_SELECTED_CACHE_DIR):$(abspath $(BANANA_PIRRY_NATIVE_SELECTED_CACHE_DIR)),command line:$(abspath $(BASE_DIR)/../pirry-selected-source-cache))
+$(error SM7750 SA witness requires exact isolated reviewed Pirry source-only cache location)
 endif
 ifneq ($(origin BR2_DL_DIR):$(abspath $(BR2_DL_DIR)),command line:$(abspath $(BASE_DIR)/../dl))
 $(error SM7750 SA witness requires a dedicated exact local archive cache)

@@ -1,10 +1,11 @@
 {
-  "schema": "sm7750-private-sa-source-lock-v1",
+  "schema": "sm7750-private-sa-source-lock-v2",
   "scope": "private-sm7750-a53-source-only-named-sa-core-witness",
   "approved_source_plan_sha256": null,
   "approved_actual_compile_permit_sha256": null,
   "source_inventory": null,
   "config_sha256": null,
   "graph_sha256": null,
-  "archive_map_sha256": null
+  "archive_map_sha256": null,
+  "derived_sources_sha256": null
 }

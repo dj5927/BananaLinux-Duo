@@ -68,3 +68,25 @@ ROM/BIOS/media, no proprietary engine extraction as a substitute. FBNeo
 noncommercial and Pirry supplied-binary EULA/source distinctions remain
 specific rights constraints. All public distribution, runtime admission,
 persistent A/B and OTA remain independently gated.
+
+## SM-specific deterministic positive text source (Pirry)
+
+The original exact upstream Pirry archive may carry excluded media/assets and
+is not required by this SM-only lane. Preserve the separate legacy/Lite pin
+and extraction route unchanged. The locally reproducible **929 positive text
+source files** from official upstream commit 4b7b7721ad9de6039281390762372f364a1f30a6
+are checked against the existing exact source lock; no whole archive, ROM,
+BIOS, music/test media, supplied platform binary, embedded font/graphics,
+or donor executable is fetched or staged. The source-only USTAR is sorted,
+mode0644, uid/gid/mtime0, 20,162,560 bytes, SHA256
+bc20a68101afe4f4aae1fbbcf25d89cd13383c9900edec00837b92e43d89642b.
+Use the positive existing local source tree and `rebuild-pirry-selected.py`
+to populate a new isolated cache only after exact review. It never downloads.
+The second 275-text-file libchdr archive is independently pinned (SHA256
+2ce7b81b06cdefa1b7eb1aa3f411fc1e2adfc80c55c70cd2da9cdc7f38675436)
+and cannot be replaced with a whole libchdr archive containing test audio.
+
+The new plan/lock schema v2 binds these source-only inputs. Original source
+plan remains separate and the new hard-null lock admits no build by default.
+Pirry source GPL and mixed notices/EULA are preserved; no agreement to
+supplied-binary EULA, no public redistribution, no runtime admission.

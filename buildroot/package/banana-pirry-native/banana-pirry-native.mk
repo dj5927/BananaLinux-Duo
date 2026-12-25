@@ -1,6 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 BANANA_PIRRY_NATIVE_VERSION = 4b7b7721ad9de6039281390762372f364a1f30a6
+ifeq ($(BR2_BANANA_SM7750_SA_SOURCE_WITNESS),y)
+# SM source witness must not use the whole upstream media-bearing archive.
+BANANA_PIRRY_NATIVE_SOURCE = pirry-$(BANANA_PIRRY_NATIVE_VERSION)-selected-source.tar
+BANANA_PIRRY_NATIVE_SELECTED_CACHE_DIR ?= $(BR2_EXTERNAL_BANANA_PATH)/package/banana-pirry-native/source-cache
+BANANA_PIRRY_NATIVE_SITE = file://$(BANANA_PIRRY_NATIVE_SELECTED_CACHE_DIR)
+BANANA_PIRRY_NATIVE_SITE_METHOD = file
+BANANA_PIRRY_NATIVE_SELECTION_ARG = --sm-selected-source-only
+else
 BANANA_PIRRY_NATIVE_SITE = $(call github,pirrypirrypirry,yabasanshiro-pirry,$(BANANA_PIRRY_NATIVE_VERSION))
+endif
 BANANA_PIRRY_NATIVE_EXTRA_DOWNLOADS = \
 	https://github.com/libigl/eigen/archive/c34a9130bc585b288703bd9716d7efae194974e2/eigen-c34a9130bc585b288703bd9716d7efae194974e2.tar.gz \
 	https://github.com/nlohmann/json/archive/359f98d14065bf4e53eeb274f5987fd08f16e5bf/json-359f98d14065bf4e53eeb274f5987fd08f16e5bf.tar.gz \
@@ -17,7 +26,7 @@ BANANA_PIRRY_NATIVE_EXTRACT_DEPENDENCIES = host-python3
 BANANA_PIRRY_NATIVE_DEPENDENCIES = host-python3 host-cmake host-pkgconf sdl2 libegl libgles libpng zlib
 
 define BANANA_PIRRY_NATIVE_EXTRACT_CMDS
-	$(HOST_DIR)/bin/python3 -B "$(BANANA_PIRRY_NATIVE_PKGDIR)/prepare-pirry-core.py" "$(BANANA_PIRRY_NATIVE_DL_DIR)/$(BANANA_PIRRY_NATIVE_SOURCE)" "$(@D)" "$(BR2_EXTERNAL_BANANA_PATH)/.."
+	$(HOST_DIR)/bin/python3 -B "$(BANANA_PIRRY_NATIVE_PKGDIR)/prepare-pirry-core.py" "$(BANANA_PIRRY_NATIVE_DL_DIR)/$(BANANA_PIRRY_NATIVE_SOURCE)" "$(@D)" "$(BR2_EXTERNAL_BANANA_PATH)/.." $(BANANA_PIRRY_NATIVE_SELECTION_ARG)
 	$(HOST_DIR)/bin/python3 -B "$(BANANA_PIRRY_NATIVE_PKGDIR)/prepare-pirry-deps.py" "$(@D)" "$(BANANA_PIRRY_NATIVE_DL_DIR)" "$(BR2_EXTERNAL_BANANA_PATH)/.."
 endef
 

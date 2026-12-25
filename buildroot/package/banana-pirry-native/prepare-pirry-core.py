@@ -5,15 +5,29 @@ import hashlib,json,re,subprocess,sys,tarfile
 from pathlib import Path,PurePosixPath
 pin='4b7b7721ad9de6039281390762372f364a1f30a6'
 archive=Path(sys.argv[1]).resolve();src=Path(sys.argv[2]).resolve();repo=Path(sys.argv[3]).resolve()
-assert hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()=='a63c3e4a9dd76fabb84911fce0332a3940d8089db893b7ebc6e02cc5c2b34095'
+sm_selected = len(sys.argv)==5 and sys.argv[4]=='--sm-selected-source-only'
+assert len(sys.argv)==4 or sm_selected, 'unexpected source extraction mode'
+expected_archive = ('bc20a68101afe4f4aae1fbbcf25d89cd13383c9900edec00837b92e43d89642b' if sm_selected else
+                    'a63c3e4a9dd76fabb84911fce0332a3940d8089db893b7ebc6e02cc5c2b34095')
+assert hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()==expected_archive
+lock=Path(__file__).resolve().parent/'pirry-source-lock.json'
+locked=json.loads(lock.read_text())
+if sm_selected:
+ assert archive.name=='pirry-'+pin+'-selected-source.tar' and archive.stat().st_size==20162560 and len(locked)==929
 src.mkdir(parents=True,exist_ok=True)
 assert all(x.name=='.stamp_downloaded' and x.is_file() and not x.is_symlink() for x in src.iterdir()), 'stale source stage'
 prefix='yabasanshiro-pirry-'+pin
 text_ext={'.h','.hpp','.c','.cpp','.cc','.s','.S','.asm','.inc','.inl','.mk','.in','.txt','.md','.py','.cmake','.sh','.cfg','.vert','.frag','.m','.mm'}
 selected={}
+sm_order=[]
 with tarfile.open(archive) as z:
  for m in z:
   q=PurePosixPath(m.name);assert not q.is_absolute() and '..' not in q.parts and q.parts[0]==prefix
+  if sm_selected:
+   p='/'.join(q.parts[1:])
+   assert m.isfile() and p in locked and p not in selected and not m.issym() and not m.islnk()
+   assert m.mode==0o644 and m.mtime==m.uid==m.gid==0 and not m.uname and not m.gname
+   sm_order.append(p)
   if len(q.parts)==1 or not m.isfile():continue
   p='/'.join(q.parts[1:]);n=q.name
   # The shared VDP2 core unconditionally includes this one GPL text
@@ -27,8 +41,8 @@ with tarfile.open(archive) as z:
   assert b'\0' not in b,p
   selected[p]=hashlib.sha256(b).hexdigest()
   f=src/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(b)
-lock=Path(__file__).resolve().parent/'pirry-source-lock.json'
-assert selected==json.loads(lock.read_text()),'Pirry source text lock changed'
+if sm_selected: assert sm_order==sorted(locked), 'derived member order/set changed'
+assert selected==locked,'Pirry source text lock changed'
 for p in (repo/'tools/saturn-pirry/banana-port.patch',repo/'buildroot/board/duolite/rocknix-dc-saturn/pirry-lite-rgds-semantics.patch'):
  subprocess.run(['patch','-p1','--fuzz=0','--batch','--forward','-d',str(src)],input=p.read_bytes(),check=True)
 theme=src/'yabause/src/retro_arena/nanogui-sdl/src/theme.cpp'

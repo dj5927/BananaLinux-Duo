@@ -11,11 +11,16 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent
 g=runpy.run_path(str(HERE.parent/"duolite/public-build-gate.py"))
 need=g["need"];canon=g["canon"];digest=g["digest"]
-SCHEMA="sm7750-private-sa-source-plan-v1"
+SCHEMA="sm7750-private-sa-source-plan-v2"
 SCOPE="private-sm7750-a53-source-only-named-sa-core-witness"
 LOCK="tools/sm7750/sa-source-lock.json"
 ARMS_NAME="armsx2-28dba6071d25398032d830eda9ce3f675ac0e645-selected-source.tar"
 ARMS_SHA="7be22824119ebe7509bb3ccbc6bb0545e7b10fba7d192331f488d8d71a195fd3"
+PIRRY_NAME="pirry-4b7b7721ad9de6039281390762372f364a1f30a6-selected-source.tar"
+PIRRY_SHA="bc20a68101afe4f4aae1fbbcf25d89cd13383c9900edec00837b92e43d89642b"
+LIBCHDR_PATH="banana-pirry-native/libchdr-selected-source.tar"
+LIBCHDR_SHA="2ce7b81b06cdefa1b7eb1aa3f411fc1e2adfc80c55c70cd2da9cdc7f38675436"
+DERIVED={"pirry_positive_source":{"path":PIRRY_NAME,"sha256":PIRRY_SHA,"bytes":20162560,"files":929,"manifest_sha256":"86cf70de300a452c2758ed2eb5fe5ce343bfbc6db49c28fede5832867487b143"},"libchdr_positive_source":{"path":LIBCHDR_PATH,"sha256":LIBCHDR_SHA,"bytes":3522560,"files":275,"manifest_sha256":"2abf545f5984be0ddf3cdd0f5b4dfdb5a50d40dae176b4fd5e1fd089e7db3a1e"}}
 SUPER_NAME="superdrastic-38ddea84-source-only.tar.gz"
 SUPER_SHA="ce9f01eb5465474e68e201464b2ef169dd7c6e4c4592576bdd41d47027d6cfd9"
 ENGINES=("banana-ppsspp-sa202","banana-armsx2","bananads","duo-easyrpg-player","banana-kyuhachi","banana-gbads","banana-duckstation-legacy","banana-pirry-native","banana-flycast2021-offline","duo-superdrastic-witness","libretro-fbneo")
@@ -52,7 +57,10 @@ def graph(src,br,cfg,info,cache,dl):
     src,br,cfg,info,cache,dl=(Path(p).resolve(strict=True) for p in (src,br,cfg,info,cache,dl))
     need(git(br,"rev-parse","HEAD").decode().strip()==g["BUILDROOT"] and not git(br,"status","--porcelain").strip(),"not exact pinned clean Buildroot")
     config=cfg_identity(cfg)
-    need(not any(cache.iterdir()) and not any(dl.iterdir()),"metadata observation cannot fetch or use populated source archives")
+    pirry_cache=cache.parent/"pirry-selected-source-cache"
+    need(pirry_cache.resolve(strict=True)==pirry_cache and not any(pirry_cache.iterdir()) and not any(cache.iterdir()) and not any(dl.iterdir()),"metadata observation cannot fetch or use populated source archives")
+    package=src/"buildroot/package/banana-pirry-native"
+    need(sha_file(package/"pirry-source-lock.json")==DERIVED["pirry_positive_source"]["manifest_sha256"] and sha_file(package/"libchdr-selected-source-manifest.json")==DERIVED["libchdr_positive_source"]["manifest_sha256"],"derived source positive manifest changed")
     entries=obj(info);rows={};archives={}
     need(set(ENGINES+PROVIDERS)<=set(entries),"missing exact desired named package graph")
     # Source-only means every selected engine installs NOTHING into target,
@@ -80,6 +88,10 @@ def graph(src,br,cfg,info,cache,dl):
                 need(name==ARMS_NAME and sub==k and urls==["file+file://"+cache.as_posix()],"unexpected filtered ARMS source cache origin")
                 h=g["hash_declarations"](v,name,br,src);need(h==ARMS_SHA,"filtered ARMS archive pin changed")
                 row={"source":name,"uris":["derived:armsx2-reviewed-filtered-source"],"sha256":h}
+            elif k=="banana-pirry-native" and name==PIRRY_NAME:
+                need(sub==k and urls==["file+file://"+pirry_cache.as_posix()],"unexpected Pirry positive-source origin")
+                h=g["hash_declarations"](v,name,br,src);need(h==PIRRY_SHA,"Pirry positive-source archive pin changed")
+                row={"source":name,"uris":["derived:pirry-reviewed-positive-text-source"],"sha256":h}
             elif k=="duo-superdrastic-witness":
                 rel="system/superdrastic-source"
                 allowed={"file+"+(src/rel).as_posix(),"file+"+(src/"buildroot").as_posix()+"/../"+rel}
@@ -96,16 +108,22 @@ def graph(src,br,cfg,info,cache,dl):
             key=sub+"/"+name;need(key not in archives or archives[key]==row["sha256"],"conflicting exact archive identity")
             archives[key]=row["sha256"];downloads.append(row)
         rows[k]={"version":v.get("version"),"licenses":v.get("licenses"),"license_files":v.get("license_files",[]),"redistributable":v.get("redistributable"),"dl_dir":v.get("dl_dir"),"dependencies":sorted(v.get("dependencies",[])),"downloads":downloads,"install_target":v.get("install_target"),"install_staging":v.get("install_staging"),"install_images":v.get("install_images")}
-    return {"schema":SCHEMA,"scope":SCOPE,"reviewed":False,"source_inventory":inventory(src),"buildroot_commit":g["BUILDROOT"],"config_sha256":config,"canonical_graph":rows,"graph_sha256":digest(canon(rows)),"archive_sha256s":archives,"archive_map_sha256":digest(canon(archives)),"package_count":len(rows),"archive_count":len(archives),"runtime_admitted":False,"bootable":False,"ota_ready":False,"redistribution_admitted":False}
+    need(archives.get("banana-pirry-native/"+PIRRY_NAME)==PIRRY_SHA and not any(n.startswith("banana-pirry-native/banana-pirry-native-") for n in archives),"whole Pirry upstream archive forbidden in SM witness")
+    return {"schema":SCHEMA,"scope":SCOPE,"reviewed":False,"derived_sources":DERIVED,"derived_sources_sha256":digest(canon(DERIVED)),"source_inventory":inventory(src),"buildroot_commit":g["BUILDROOT"],"config_sha256":config,"canonical_graph":rows,"graph_sha256":digest(canon(rows)),"archive_sha256s":archives,"archive_map_sha256":digest(canon(archives)),"package_count":len(rows),"archive_count":len(archives),"runtime_admitted":False,"bootable":False,"ota_ready":False,"redistribution_admitted":False}
 def exact_plan(p,cfg,src,br):
     p=Path(p).resolve(strict=True);src=Path(src).resolve(strict=True);br=Path(br).resolve(strict=True)
     plan=obj(p);lock=obj(src/LOCK)
     need(plan.get("schema")==SCHEMA and plan.get("scope")==SCOPE and plan.get("reviewed") is False and plan.get("runtime_admitted") is False and plan.get("bootable") is False and plan.get("ota_ready") is False and plan.get("redistribution_admitted") is False,"wrong source-only observation scope")
-    need(lock.get("schema")=="sm7750-private-sa-source-lock-v1" and lock.get("scope")==SCOPE and lock.get("approved_source_plan_sha256") is not None,"NO independently reviewed exact SM SA source graph")
+    need(lock.get("schema")=="sm7750-private-sa-source-lock-v2" and lock.get("scope")==SCOPE and lock.get("approved_source_plan_sha256") is not None,"NO independently reviewed exact SM SA source graph")
     need(lock["approved_source_plan_sha256"]==sha_file(p) and plan["config_sha256"]==cfg_identity(cfg)==lock["config_sha256"] and plan["source_inventory"]==inventory(src)==lock["source_inventory"] and plan["buildroot_commit"]==git(br,"rev-parse","HEAD").decode().strip()==g["BUILDROOT"],"exact SM SA config/source/plan changed")
     need(plan["graph_sha256"]==digest(canon(plan["canonical_graph"]))==lock["graph_sha256"] and plan["archive_map_sha256"]==digest(canon(plan["archive_sha256s"]))==lock["archive_map_sha256"],"SM SA exact graph/archive digest changed")
     cache=p.parent.parent/"armsx2-source-cache"
     need(cache.resolve(strict=True)==cache and {x.name for x in cache.iterdir()}=={ARMS_NAME} and sha_file(cache/ARMS_NAME)==ARMS_SHA and (cache/ARMS_NAME).stat().st_size==70041600,"exact filtered ARMS source input absent/different")
+    pirry_cache=p.parent.parent/"pirry-selected-source-cache"
+    need(plan.get("derived_sources")==DERIVED and plan.get("derived_sources_sha256")==digest(canon(DERIVED))==lock.get("derived_sources_sha256"),"derived positive-source contract changed")
+    need(pirry_cache.resolve(strict=True)==pirry_cache and {x.name for x in pirry_cache.iterdir()}=={PIRRY_NAME} and sha_file(pirry_cache/PIRRY_NAME)==PIRRY_SHA and (pirry_cache/PIRRY_NAME).stat().st_size==DERIVED["pirry_positive_source"]["bytes"],"exact Pirry positive text source absent/different")
+    libchdr=p.parent.parent/"dl"/LIBCHDR_PATH
+    need(sha_file(libchdr)==LIBCHDR_SHA and libchdr.stat().st_size==DERIVED["libchdr_positive_source"]["bytes"],"exact separate libchdr positive text source absent/different")
     return plan,lock
 def gate(phase,cfg,p,src,br):
     need(phase in ("source","compile"),"invalid named gate phase")

@@ -14,6 +14,7 @@ CORE=/usr/lib/libretro/$1_libretro.so
 case $1 in /*) CORE=$1 ;; esac          # (tests: a core by its path)
 ROM=$2
 BF_DUO=0
+BF_OWNER_TEST=0
 unset BANANAFRONT_DUOLITE_PAD BANANAFRONT_START_FPS
 if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
     . "$(dirname "$0")/duolite-launch-hardware"
@@ -21,6 +22,12 @@ if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
     # common runner may transfer the lease after selecting the real core.
     [ "${BANANA_DUO_BF_APPROVED:-}" = 1 ] && duo_top_lease &&
         duo_bf_core "${BANANA_SYSTEM:-}" "$CORE" && [ -p "${BANANA_RA_OUT:-}" ] || exit 69
+    if duo_bf_owner_test_core "${BANANA_SYSTEM:-}" "$CORE"; then
+        [ "${BANANA_DUO_BF_OWNER_TEST_APPROVED:-}" = 1 ] && [ "${BANANA_DUO_MENU_HOST:-}" = 1 ] &&
+            [ "$BF" = /usr/bin/bananafront ] || exit 69
+        BF_OWNER_TEST=1
+        duo_fbneo_transport_clear
+    fi
     BF_DUO=1
     export BANANAFRONT_DUOLITE_PORTRAIT=1
     export BANANAFRONT_DUOLITE_PAD=1
@@ -77,6 +84,15 @@ if command -v ra_profile_prepare >/dev/null 2>&1; then
     rp_core=${CORE##*/}; rp_core=${rp_core%_libretro.so}
     ra_profile_prepare bananafront "$rp_core" "${BANANA_ROM:-$ROM}" || exit 1
 fi
+if [ "$BF_OWNER_TEST" = 1 ]; then
+    [ "${BANANA_RA_PROFILE_ACTIVE:-}" = 1 ] || exit 69
+    case "${BANANA_RA_PROFILE_CONFIG:-}" in /run/banana/ra-profile-*/config) ;; *) exit 69 ;; esac
+    case "${BANANA_RA_PROFILE_APPEND:-}" in /run/banana/ra-profile-*/frontend.cfg) ;; *) exit 69 ;; esac
+    scope=$(/usr/bin/python3 /usr/libexec/banana/bf-owner-test.py scope --system "$BANANA_SYSTEM" --core "$CORE" --rom "$ROM" \
+        --override "$BANANA_RA_PROFILE_CONFIG" --override "$BANANA_RA_PROFILE_APPEND") || exit 69
+    TEST_SAVE=${scope%%|*}; rem=${scope#*|}; TEST_STATES=${rem%%|*}; TEST_BIOS=${rem#*|}
+    case "$TEST_SAVE:$TEST_STATES" in /data/saves/*/bananafront-owner-test/*:/data/states/*/bananafront-owner-test/*) ;; *) exit 69 ;; esac
+fi
 n64_hw=0
 if [ "${BANANAFRONT_EXPERIMENTAL_N64_GLES:-}" = 1 ] && [ "${BANANA_SYSTEM:-}" = n64 ]; then
     case "$CORE" in
@@ -105,9 +121,9 @@ if [ "$BF_DUO" = 1 ]; then
 fi
 mkdir -p /data/saves /data/states /data/screenshots
 RAW_POLICY=
-if [ "$BF_DUO" = 1 ]; then
+if [ "$BF_DUO" = 1 ] && [ "$BF_OWNER_TEST" != 1 ]; then
     RAW_POLICY=$(/usr/bin/python3 "$RAW_HELPER" policy --system "${BANANA_SYSTEM:-}" --core="$CORE" --rom="$ROM") || exit 1
-else
+elif [ "$BF_DUO" != 1 ]; then
 case "${BANANA_SYSTEM:-}:${CORE##*/}" in
     nes:banananes_libretro.so|snes:snes9x_libretro.so|megadrive:picodrive_libretro.so)
         if [ -f "$RAW_HELPER" ] && { [ -d /data/banana/raw-console-saves ] || [ -L /data/banana/raw-console-saves ] ||
@@ -120,7 +136,11 @@ if [ "$BF_DUO" != 1 ] && [ -z "$RAW_POLICY" ] && [ -x /usr/libexec/banana/saves-
     /usr/libexec/banana/saves-flat
 fi
 set -- --system "${BANANA_SYSTEM:-}" --config "${BANANA_RA_PROFILE_CONFIG:-/data/retroarch/config}" "$CORE" "$ROM"
-[ -z "${BANANA_RA_PROFILE_BIOS:-}" ] || set -- --bios "$BANANA_RA_PROFILE_BIOS" "$@"
+if [ "$BF_OWNER_TEST" = 1 ] && [ -n "$TEST_BIOS" ]; then
+    set -- --bios "$TEST_BIOS" "$@"
+else
+    [ -z "${BANANA_RA_PROFILE_BIOS:-}" ] || set -- --bios "$BANANA_RA_PROFILE_BIOS" "$@"
+fi
 if [ "${CORE##*/}" = kairo98_libretro.so ]; then
     # The file-backed Kairo98 disk lives under saves/pc98/kairo98. Do not load a Neko state.
     mkdir -p /data/states/pc98/kairo98
@@ -149,7 +169,9 @@ $(cat "${BANANA_RUN:-/run/banana}/sd2/roms" 2>/dev/null)"
         done
     done | grep -q other || echo "$_f"
 }
-if [ "$BANANA_SYSTEM" = gba ]; then
+if [ "$BF_OWNER_TEST" = 1 ]; then
+    set -- --save-dir "$TEST_SAVE" "$@"
+elif [ "$BANANA_SYSTEM" = gba ]; then
     G=/data/saves/gba; mkdir -p $G
     n=${ROM##*/}; n=${n%.*}
     if [ "$BF_DUO" = 1 ]; then
@@ -182,13 +204,17 @@ fi
 # Settings > Other systems > Audio latency (RetroArch's setting, the same buffer)
 lat=$(setting ra_audio_latency)
 case $lat in 32|64|128) set -- --audio-latency $lat "$@" ;; esac
-if [ "$BF_DUO" = 1 ]; then
+if [ "$BF_OWNER_TEST" = 1 ]; then
+    set -- --states "$TEST_STATES" "$@"
+elif [ "$BF_DUO" = 1 ]; then
     STATE_SCOPE=$(/usr/bin/python3 "$RAW_HELPER" states --system "${BANANA_SYSTEM:-}" --core="$CORE" --frontend bananafront \
         --override "${BANANA_RA_PROFILE_CONFIG:-}" --override "${BANANA_RA_PROFILE_APPEND:-}") || exit 69
     [ -z "$STATE_SCOPE" ] || set -- --states "$STATE_SCOPE" "$@"
 fi
 # N64 trial shares the flat in-game save, not unverified RetroArch snapshots.
-if [ "$n64_hw" = parallel ]; then
+if [ "$BF_OWNER_TEST" = 1 ]; then
+    : # Private tests never consume ordinary shared resume-once or auto-load.
+elif [ "$n64_hw" = parallel ]; then
     set -- --states /data/states/bananafront-n64/parallel "$@"
 elif [ "$n64_hw" = 1 ]; then
     set -- --states /data/states/bananafront-n64 "$@"

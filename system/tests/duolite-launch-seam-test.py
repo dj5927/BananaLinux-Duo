@@ -251,6 +251,56 @@ exit "${BF_FAIL:-0}"
         self.assertFalse((self.r/'probe').exists())
         self.assertFalse((self.r/'bf').exists())
 
+    def test_private_bf_owner_route_explicit_only_and_isolated_arguments(self):
+        # The actual immutable-manifest and path helper has its own filesystem
+        # fixtures; mock only its result here to exercise real shell routing.
+        for name in ('mednafen_pce_fast','fbneo'):
+            self.put('cores/'+name+'_libretro.so','fixture core')
+        self.put('lib/bf-owner-test.py',r'''import os,sys
+from pathlib import Path
+a=sys.argv[1:]
+if os.environ.get('TEST_PRIVATE_BF')!='1':sys.exit(69)
+if a[0]=='probe' and os.environ.get('TEST_PRIVATE_PROBE_FAIL')=='1':sys.exit(69)
+if a[0]=='scope':
+    r=Path(os.environ['TEST_ROOT'])/'data';s=a[a.index('--system')+1]
+    save=r/'saves'/s/'bananafront-owner-test/core/game'
+    state=r/'states'/s/'bananafront-owner-test/core/game'
+    bios=r/'bios/bananafront-owner-test/fbneo/game' if s=='fbneo' else ''
+    print(str(save)+'|'+str(state)+'|'+str(bios))
+''')
+        self.put('lib/ra-settings-launch',self.localize(r'''ra_profile_prepare() {
+    BANANA_RA_PROFILE_ACTIVE=1
+    BANANA_RA_PROFILE_CONFIG=/run/banana/ra-profile-fixture/config
+    BANANA_RA_PROFILE_APPEND=/run/banana/ra-profile-fixture/frontend.cfg
+    mkdir -p "$BANANA_RA_PROFILE_CONFIG"
+    printf '%s\n' 'config_save_on_exit = "false"' > "$BANANA_RA_PROFILE_APPEND"
+}
+ra_profile_override() { :; }
+'''))
+        (self.r/'data/roms/pcengine').mkdir();self.put('data/roms/pcengine/game.pce','fixture')
+        pce=self.r/'data/roms/pcengine/game.pce'
+        self.put('run/banana/resume-once',str(pce)+'\n')
+        self.put('data/banana/settings.conf','ra_frontend = bananafront\ncore.pcengine = mednafen_pce_fast\n')
+        self.run_game(args=['mednafen_pce_fast',str(pce)],BANANA_SYSTEM='pcengine',BANANA_ROM=str(pce),TEST_PRIVATE_BF='1')
+        args=self.contents('bf').splitlines()
+        self.assertEqual(args[args.index('--save-dir')+1],str(self.r/'data/saves/pcengine/bananafront-owner-test/core/game'))
+        self.assertEqual(args[args.index('--states')+1],str(self.r/'data/states/pcengine/bananafront-owner-test/core/game'))
+        self.assertNotIn('--resume-load',args);self.assertEqual(self.contents('run/banana/resume-once'),str(pce)+'\n')
+        self.assertFalse((self.r/'ra').exists())
+        (self.r/'bf').unlink();self.put('data/banana/settings.conf','ra_frontend = auto\ncore.pcengine = mednafen_pce_fast\n')
+        self.run_game(args=['mednafen_pce_fast',str(pce)],BANANA_SYSTEM='pcengine',BANANA_ROM=str(pce),TEST_PRIVATE_BF='1')
+        self.assertTrue((self.r/'ra').exists());self.assertFalse((self.r/'bf').exists())
+        (self.r/'ra').unlink();self.put('data/banana/settings.conf','ra_frontend = bananafront\ncore.fbneo = fbneo\n')
+        (self.r/'data/roms/fbneo').mkdir();self.put('data/roms/fbneo/game.zip','fixture');fb=self.r/'data/roms/fbneo/game.zip'
+        self.run_game(args=['fbneo',str(fb)],BANANA_SYSTEM='fbneo',BANANA_ROM=str(fb),TEST_PRIVATE_BF='1')
+        args=self.contents('bf').splitlines()
+        self.assertEqual(args[args.index('--bios')+1],str(self.r/'data/bios/bananafront-owner-test/fbneo/game'))
+        self.assertFalse((self.r/'data/bios/fbneo').exists())
+        self.assertFalse((self.r/'ra').exists())
+        (self.r/'bf').unlink()
+        self.run_game(args=['fbneo',str(fb)],BANANA_SYSTEM='fbneo',BANANA_ROM=str(fb),TEST_PRIVATE_BF='1',TEST_PRIVATE_PROBE_FAIL='1',result=69)
+        self.assertFalse((self.r/'bf').exists());self.assertFalse((self.r/'ra').exists())
+
     def test_bad_lease_and_unapproved_bf_do_not_run_or_change_saves(self):
         self.run_game(result=69,BANANA_DRM_LEASE_FD='2')
         self.run_game(launcher='run-bananafront',result=69)

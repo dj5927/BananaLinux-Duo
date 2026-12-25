@@ -1,0 +1,5 @@
+# Duo Lite Wi-Fi and first-boot review
+
+Source-only candidates against the Beta10 baseline. The Wi-Fi candidate restores original saved-network startup admission, waits boundedly for wlan0 and catches up already-associated DHCP, then retries time synchronization after route readiness. It preserves the existing saved network configuration and strict TLS. Host tests: boot/DHCP 13/13 and time sync 9/9. The p4 candidate handles absent kernel metadata only when exact external card GPT CRCs, geometry, IDs and mounts are independently validated; wrong present metadata still fails. Host and packed AArch64 QEMU tests: 22/22 each. The physical first-boot metadata issue recovered after normal reboot; the actual GitHub connection recovered after correcting device time. No runtime activation or device writes in these patches; physical Wi-Fi automatic reconnect remains to be verified.
+
+SHA256 Wi-Fi `adf14f46b8f802e27367416603972f0f8f79e23bfad72026f00ecb49e10db8a1`; p4 `e99ca0d1996cbddd6d162518a39cb8a05b6b45a7d86d57049931db323568af42`.

@@ -1,0 +1,223 @@
+diff --git a/system/rootfs/usr/libexec/banana/duolite-private-ota-policy b/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
+--- a/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
++++ b/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
+@@ -18,6 +18,8 @@
+ import sys
+ import tarfile
+ import tempfile
++import uuid
++import zlib
+ from importlib.machinery import SourceFileLoader
+ from importlib.util import module_from_spec, spec_from_loader
+ 
+@@ -287,6 +289,77 @@
+     return parent
+ 
+ 
++def gpt_partition_witness(read_at, sectors, facts):
++    """Validate primary/backup standard 512-byte GPT, no writes.
++    facts are independently resolved kernel partition records for exactly p1-p4.
++    Only the firstboot missing p4 metadata case may call this witness.
++    """
++    need(type(sectors) is int and sectors > 4751393 and len(facts) == 4, "invalid external GPT geometry")
++    def read_exact(offset, count):
++        data = read_at(offset, count)
++        need(len(data) == count, "short external GPT read")
++        return data
++    def header(lba):
++        data=read_exact(lba*512,512)
++        signature,rev,n,crc,reserved,current,alternate,first,last,guid,table,count,size,tablecrc=struct.unpack_from("<8sIIIIQQQQ16sQIII",data)
++        need(signature==b"EFI PART" and rev==0x00010000 and n==92 and reserved==0,
++             "invalid external GPT header")
++        clean=bytearray(data[:n]);struct.pack_into("<I",clean,16,0)
++        need(zlib.crc32(clean)==crc and current==lba and alternate==(sectors-1 if lba==1 else 1),
++             "external GPT header CRC/position mismatch")
++        need(first>=34 and first<=last<sectors-1 and guid!=bytes(16) and count==128 and size==128,
++             "unexpected external GPT entry geometry")
++        arrbytes=count*size;arrsectors=arrbytes//512
++        need((lba==1 and table==2 and table+arrsectors<=first) or
++             (lba==sectors-1 and table==lba-arrsectors and table>last),
++             "unexpected external GPT table geometry")
++        entries=read_exact(table*512,arrbytes)
++        need(zlib.crc32(entries)==tablecrc,"external GPT entries CRC mismatch")
++        return first,last,guid,entries
++    a=header(1);b=header(sectors-1)
++    need(a==b,"external GPT primary/backup mismatch")
++    first,last,_,entries=a
++    previous=first-1;seen=set()
++    for i in range(128):
++        row=entries[i*128:(i+1)*128]
++        if i>=4:
++            need(row==bytes(128),"unexpected extra GPT entry")
++            continue
++        typ,part_guid,start,end,attrs,name=struct.unpack("<16s16sQQQ72s",row)
++        expected_type=uuid.UUID("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7" if i in (0,3) else
++                                "0fc63daf-8483-4772-8e79-3d69d8477de4").bytes_le
++        expected_attrs=(1<<63)|4 if i==0 else 0
++        need(typ==expected_type and attrs==expected_attrs and part_guid!=bytes(16) and
++             first<=start<=end<=last and start>previous,"invalid external GPT partition entry")
++        label=name.decode("utf-16-le").rstrip("\x00")
++        puid=str(uuid.UUID(bytes_le=part_guid))
++        expected_start,expected_size,expected_label,kernel_label,kernel_uuid=facts[i]
++        need((start,end-start+1,label)==(expected_start,expected_size,expected_label),
++             "external GPT partition geometry/label mismatch")
++        need(puid not in seen and (kernel_label is None or kernel_label==label) and
++             (kernel_uuid is None or kernel_uuid.lower()==puid),"external GPT partition identity mismatch")
++        # Only the newly created data partition may lack kernel metadata.
++        need(i==3 or (kernel_label is not None and kernel_uuid is not None),"missing fixed partition kernel identity")
++        seen.add(puid);previous=end
++    return True
++
++
++def external_gpt_for_missing_data_label(parent, sysdev, facts):
++    """Open ONLY the already verified external parent, read-only, bind to sysfs device."""
++    dev=(parent/"dev").read_text().strip()
++    need(re.fullmatch(r"[0-9]+:[0-9]+",dev) and (sysdev/dev).resolve(strict=True)==parent,
++         "wrong external parent block identity")
++    need((parent/"queue/logical_block_size").read_text().strip()=="512","unexpected external GPT sector size")
++    sectors=int((parent/"size").read_text())
++    path=Path("/dev/mmcblk0")
++    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
++    try:
++        st=os.fstat(fd);major,minor=map(int,dev.split(":"))
++        need(stat.S_ISBLK(st.st_mode) and st.st_rdev==os.makedev(major,minor),"wrong external parent FD")
++        return gpt_partition_witness(lambda offset,count: os.pread(fd,count,offset),sectors,facts)
++    finally:os.close(fd)
++
++
+ def card_witness(require_boot_ro=False, *, sysblock=Path("/sys/class/block"), sysdev=Path("/sys/dev/block"),
+                  sysdevices=Path("/sys/devices"), sysmmc=Path("/sys/class/mmc_host"),
+                  dtbase=Path("/sys/firmware/devicetree/base"), read_mount=mount_record):
+@@ -295,14 +368,27 @@
+     parent=external_sd_parent(sysblock,sysdevices,sysmmc,dtbase)
+     seq=(parent/"diskseq").read_text().strip()
+     need(seq.isdecimal() and 0<int(seq)<=0xffffffffffffffff, "missing external SD generation")
+-    devices={}
++    devices={};facts=[];missing_data_metadata=False
+     for n, start, sectors, label in ((1,32768,524288,"boot"),(2,557056,2097152,"banana-root-a"),
+                                      (3,2654208,2097152,"banana-root-b"),(4,4751360,None,"banana-data")):
+         p=(sysblock/f"mmcblk0p{n}").resolve(strict=True)
+         need(p.parent==parent and (p/"partition").read_text().strip()==str(n) and (p/"start").read_text().strip()==str(start), "wrong external partition parent/offset")
+-        if sectors is None: need(int((p/"size").read_text())>0, "missing writable data extent")
+-        else: need((p/"size").read_text().strip()==str(sectors), "wrong fixed slot geometry")
+-        need("PARTNAME="+label in (p/"uevent").read_text().splitlines(), "wrong external partition label")
++        actual_sectors=int((p/"size").read_text())
++        if sectors is None: need(actual_sectors>0, "missing writable data extent")
++        else: need(actual_sectors==sectors, "wrong fixed slot geometry")
++        ue={}
++        for line in (p/"uevent").read_text().splitlines():
++            key,sep,value=line.partition("=")
++            if sep and key in ("PARTNAME","PARTUUID"):
++                need(key not in ue,"ambiguous external partition identity");ue[key]=value
++        kernel_label=ue.get("PARTNAME");kernel_uuid=ue.get("PARTUUID")
++        # Never accept a conflicting label. Only firstboot p4 may have neither
++        # label nor UUID cached by BLKPG; verify the actual disk table below.
++        if n==4 and kernel_label is None and kernel_uuid is None:
++            missing_data_metadata=True
++        else:
++            need(kernel_label==label,"wrong external partition label")
++        facts.append((start,actual_sectors,label,kernel_label,kernel_uuid))
+         dev=(p/"dev").read_text().strip()
+         need(re.fullmatch(r"[0-9]+:[0-9]+",dev) and (sysdev/dev).resolve(strict=True)==p, "wrong block device identity")
+         devices[n]=dev
+@@ -312,6 +398,8 @@
+     need(rootdev in (devices[2],devices[3]) and rootfs=="squashfs" and "ro" in rootflags and "rw" not in rootflags and
+          bootdev==devices[1] and bootfs=="vfat" and (not require_boot_ro or "ro" in bootflags) and
+          datadev==devices[4] and datafs=="exfat" and "rw" in dataflags, "root/boot/data not exact same SD profile")
++    if missing_data_metadata:
++        external_gpt_for_missing_data_label(parent,sysdev,facts)
+     need((parent/"diskseq").read_text().strip()==seq, "external SD replaced during witness")
+     return {"DISKSEQ":seq,"SLOT":"a" if rootdev==devices[2] else "b", "INACTIVE_DEV":devices[3] if rootdev==devices[2] else devices[2]}
+ 
+diff --git a/tools/duolite/test-p4-gpt-witness.py b/tools/duolite/test-p4-gpt-witness.py
+new file mode 100644
+--- /dev/null
++++ b/tools/duolite/test-p4-gpt-witness.py
+@@ -0,0 +1,87 @@
++#!/usr/bin/env python3
++"""Pure synthetic read-only GPT witness fixture, never opens a real device."""
++from pathlib import Path
++from importlib.machinery import SourceFileLoader
++from importlib.util import module_from_spec,spec_from_loader
++import struct,uuid,zlib,tempfile
++p=Path(__file__).with_name("duolite-private-ota-policy")
++if not p.is_file():p=Path(__file__).resolve().parents[2]/"system/rootfs/usr/libexec/banana/duolite-private-ota-policy"
++s=spec_from_loader("policy",SourceFileLoader("policy",str(p)));m=module_from_spec(s);s.loader.exec_module(m)
++total=5000000
++last=total-34
++rows=[(32768,524288,"boot"),(557056,2097152,"banana-root-a"),(2654208,2097152,"banana-root-b"),(4751360,last-4751360+1,"banana-data")]
++guids=[uuid.UUID(int=i+1) for i in range(4)]
++facts=[(*row,row[2],str(guid)) for row,guid in zip(rows,guids)]
++facts[-1]=(*rows[-1],None,None)
++def table(rows=rows,ids=guids):
++ b=bytearray(16384)
++ for i,((start,size,label),guid) in enumerate(zip(rows,ids)):
++  typ=uuid.UUID("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7" if i in (0,3) else "0fc63daf-8483-4772-8e79-3d69d8477de4")
++  struct.pack_into("<16s16sQQQ72s",b,i*128,typ.bytes_le,guid.bytes_le,start,start+size-1,(1<<63)|4 if i==0 else 0,label.encode("utf-16-le"))
++ return b
++def header(entries,backup=False):
++ b=bytearray(512);cur=total-1 if backup else 1;alt=1 if backup else total-1;tbl=total-33 if backup else 2
++ struct.pack_into("<8sIIIIQQQQ16sQIII",b,0,b"EFI PART",0x10000,92,0,0,cur,alt,34,last,uuid.UUID(int=100).bytes_le,tbl,128,128,zlib.crc32(entries))
++ struct.pack_into("<I",b,16,zlib.crc32(b[:92]));return b
++def disk(a=None,b=None):
++ if a is None:a=table()
++ if b is None:b=a
++ return {512:header(a),1024:a,(total-1)*512:header(b,True),(total-33)*512:b}
++def run(dd=None,ff=None):
++ dd=disk() if dd is None else dd;ff=facts if ff is None else ff
++ return m.gpt_partition_witness(lambda o,n:bytes(dd[o]) if o in dd else bytes(),total,ff)
++def reject(name,dd=None,ff=None):
++ try:run(dd,ff)
++ except (ValueError,UnicodeError):print("PASS reject",name)
++ else:raise AssertionError(name)
++assert run();print("PASS exact p4 firstboot missing both fields")
++d=disk();d[512][16]^=1;reject("primary header CRC",d)
++d=disk();d[(total-1)*512][16]^=1;reject("backup header CRC",d)
++d=disk();d[1024][0]^=1;reject("primary table CRC",d)
++d=disk();d[(total-33)*512][0]^=1;reject("backup table CRC",d)
++alt=table();alt[128*3+56]^=1;reject("valid but divergent GPT copies",disk(table(),alt))
++wrong=list(rows);wrong[-1]=(wrong[-1][0],wrong[-1][1],"banana-new");reject("unformatted data label",disk(table(wrong)))
++wrong=list(rows);wrong[-1]=(wrong[-1][0]+1,wrong[-1][1]-1,"banana-data");reject("wrong p4 start/size",disk(table(wrong)))
++badid=guids[:];badid[-1]=guids[0];reject("duplicate UUID",disk(table(ids=badid)))
++badid=guids[:];badid[-1]=uuid.UUID(int=0);reject("zero UUID",disk(table(ids=badid)))
++ff=facts[:];ff[1]=(*rows[1],rows[1][2],str(uuid.UUID(int=700)));reject("wrong fixed kernel UUID",ff=ff)
++ff=facts[:];ff[1]=(*rows[1],None,None);reject("missing fixed kernel identity",ff=ff)
++ff=facts[:];ff[-1]=(*rows[-1],"banana-new",None);reject("present conflicting p4 label",ff=ff)
++extra=table();extra[512]=1;reject("unexpected extra partition",disk(extra))
++wrongtype=table();wrongtype[384]=0;reject("wrong p4 type",disk(wrongtype))
++d=disk();del d[(total-1)*512];reject("short backup read",d)
++print("PASS 16 GPT witness cases; synthetic only")
++with tempfile.TemporaryDirectory() as t:
++ root=Path(t);parent=root/"external";parent.mkdir();sysblock=root/"sysblock";sysblock.mkdir();sysdev=root/"sysdev";sysdev.mkdir()
++ (parent/"diskseq").write_text("9")
++ for n,(start,size,label) in enumerate(rows,1):
++  part=parent/("mmcblk0p"+str(n));part.mkdir()
++  for name,value in {"partition":n,"start":start,"size":size,"dev":"179:"+str(n)}.items():
++   (part/name).write_text(str(value))
++  (part/"uevent").write_text("PARTNAME="+label+"\nPARTUUID="+str(guids[n-1])+"\n")
++  (sysblock/part.name).symlink_to(part)
++  (sysdev/("179:"+str(n))).symlink_to(part)
++ calls=[]
++ m.external_sd_parent=lambda *args:parent
++ def witness(p,sd,f):
++  assert p==parent and sd==sysdev
++  calls.append(f);return run(ff=f)
++ m.external_gpt_for_missing_data_label=witness
++ mounts={"/":("179:2",{"ro"},"squashfs"),"/boot":("179:1",{"ro"},"vfat"),"/data":("179:4",{"rw"},"exfat")}
++ def card():return m.card_witness(sysblock=sysblock,sysdev=sysdev,read_mount=mounts.__getitem__)
++ assert card()=={"DISKSEQ":"9","SLOT":"a","INACTIVE_DEV":"179:3"} and not calls
++ print("PASS normal kernel labels do not invoke fallback")
++ u=parent/"mmcblk0p4/uevent";u.write_text("PARTN=4\n")
++ assert card()["SLOT"]=="a" and len(calls)==1
++ print("PASS missing p4 metadata enters exact GPT witness")
++ def deny_card(name):
++  before=len(calls)
++  try:card()
++  except ValueError:assert len(calls)==before;print("PASS reject",name)
++  else:raise AssertionError(name)
++ u.write_text("PARTNAME=banana-new\n");deny_card("present wrong p4 kernel label")
++ u.write_text("PARTUUID="+str(guids[3])+"\n");deny_card("partial p4 kernel metadata")
++ u.write_text("PARTN=4\n");mounts["/data"]=("179:5",{"rw"},"exfat");deny_card("wrong data mount before fallback")
++ mounts["/data"]=("179:4",{"rw"},"exfat")
++ (parent/"mmcblk0p2/uevent").write_text("PARTN=2\n");deny_card("missing fixed p2 kernel label")
++ print("PASS 6 card witness routing cases; synthetic only")

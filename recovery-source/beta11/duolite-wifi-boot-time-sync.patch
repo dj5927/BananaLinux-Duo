@@ -1,0 +1,385 @@
+diff --git a/system/rootfs/usr/libexec/banana/wifi b/system/rootfs/usr/libexec/banana/wifi
+--- a/system/rootfs/usr/libexec/banana/wifi
++++ b/system/rootfs/usr/libexec/banana/wifi
+@@ -35,7 +35,33 @@
+     LITE_SCAN=1
+     scan_initial=$(uptime_s)
+ fi
++# RG DS starts the normal supplicant only for a saved configuration at
++# boot. Duo Lite's asynchronous Qualcomm helpers can register wlan0 later
++# than the ordinary interactive five-second wait. Wait for that one kernel
++# device (not scans or association retries) before taking the Wi-Fi lock.
++duolite_boot_enabled() {
++    [ -f "$CONF" ] && ! grep -q '^ *wifi *= *off' /data/banana/settings.conf 2>/dev/null &&
++        [ ! -f "$DOWN_REQ" ]
++}
++duolite_wait_boot_interface() {
++    i=0
++    while [ "$i" -lt 60 ]; do
++        duolite_boot_enabled || return 1
++        [ -d /sys/class/net/wlan0 ] && return 0
++        i=$((i+1))
++        sleep 0.5
++    done
++    logger -t wifi 'Duo Lite boot: wlan0 registration timed out'
++    return 1
++}
+ case $1 in
++boot)
++    [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] || exit 1
++    duolite_wait_boot_interface || exit 0
++    exec 9>/run/banana/wifi.lock
++    flock -w 6 9 || exit 1
++    duolite_boot_enabled || exit 0
++    ;;
+ up|restart) rm -f "$DOWN_REQ"; exec 9>/run/banana/wifi.lock; flock 9 ;;
+ scan)
+     exec 9>/run/banana/wifi.lock
+@@ -63,6 +89,34 @@
+ running() { $W ping 2>/dev/null | grep -q PONG; }	# whether one answers, pid file or not
+ # the wpa_cli running this script on events (also one whose pid file wasn't written yet when a down came)
+ actions() { for p in $(pidof wpa_cli); do tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q " -a /usr/libexec/banana/wifi " && echo $p; done; }
++# CONNECTED can occur between wpa_supplicant -B and wpa_cli attaching.
++# Use the same DHCP path for the event and an already-associated catch-up.
++# Never scan, detach a valid lease, or start a duplicate DHCP client.
++duolite_dhcp_client_live() {
++    p=$(cat /run/banana/udhcpc.pid 2>/dev/null)
++    case "$p" in ''|*[!0-9]*) return 1 ;; esac
++    [ "$(cat "/proc/$p/comm" 2>/dev/null)" = udhcpc ] &&
++        tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q ' -i wlan0 '
++}
++duolite_dhcp_connected() (
++    exec 7>/run/banana/duolite-dhcp.lock
++    flock -w 6 7 || exit 1
++    [ ! -f "$DOWN_REQ" ] &&
++        $W status 2>/dev/null | grep -qx 'wpa_state=COMPLETED' || exit 0
++    duolite_dhcp_client_live && exit 0
++    # A stale pidfile is not permission to signal an unrelated process.
++    rm -f /run/banana/udhcpc.pid
++    udhcpc -b -t 5 -i wlan0 -p /run/banana/udhcpc.pid -s /usr/share/udhcpc/default.script 7>&- >/dev/null 2>&1 || exit 1
++    flock -u 7
++    exec 7>&-
++    duolite_time_sync event
++)
++duolite_dhcp_catch_up() {
++    [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ] || return 0
++    [ ! -f "$DOWN_REQ" ] &&
++        $W status 2>/dev/null | grep -qx 'wpa_state=COMPLETED' || return 0
++    duolite_dhcp_connected 9>&- &
++}
+ up() {
+     for i in 1 2 3 4 5 6 7 8 9 10; do
+         [ -f "$DOWN_REQ" ] && return 0
+@@ -74,8 +128,13 @@
+     if running; then
+         [ -f "$DOWN_REQ" ] && return 0
+         pidof wpa_supplicant > /run/banana/wpa.pid
+-        [ -n "$(actions)" ] || $W -a /usr/libexec/banana/wifi -B -P /run/banana/wpa_cli.pid 9>&-
++        if [ -z "$(actions)" ]; then
++            $W -a /usr/libexec/banana/wifi -B -P /run/banana/wpa_cli.pid 9>&- || {
++                [ "$(cat /etc/banana/board 2>/dev/null)" != duolite ] || return 1
++            }
++        fi
+         [ -f "$DOWN_REQ" ] && { down; return 0; }
++        duolite_dhcp_catch_up
+         return 0
+     fi
+     # with no known network in reach, scans back off from every 3 s to every 5 min (the radio mostly asleep)
+@@ -85,8 +144,11 @@
+     [ -f "$DOWN_REQ" ] && { ip link set wlan0 down 2>/dev/null; return 0; }
+     wpa_supplicant -B -i wlan0 -c /run/banana/wpa.conf -P /run/banana/wpa.pid 9>&- || return 1
+     [ -f "$DOWN_REQ" ] && { down; return 0; }
+-    $W -a /usr/libexec/banana/wifi -B -P /run/banana/wpa_cli.pid 9>&-
++    $W -a /usr/libexec/banana/wifi -B -P /run/banana/wpa_cli.pid 9>&- || {
++        [ "$(cat /etc/banana/board 2>/dev/null)" != duolite ] || return 1
++    }
+     [ -f "$DOWN_REQ" ] && { down; return 0; }
++    duolite_dhcp_catch_up
+     return 0
+ }
+ down() {
+@@ -102,8 +164,56 @@
+     rm -f $CTRL/wlan0
+     ip link set wlan0 down 2>/dev/null
+ }
++# Duo Lite's PMIC RTC cannot reliably save wall clock. The existing
++# qualified duolite-clock helper stores the UTC/RTC offset on the SD.
++# Wait for the actual DHCP lease and default route, never an udhcpc -b return.
++duolite_time_route_ready() {
++    $W status 2>/dev/null | grep -qx 'wpa_state=COMPLETED' &&
++        ip -4 addr show dev wlan0 2>/dev/null | grep -Eq '^[[:space:]]*inet [0-9]' &&
++        ip -4 route show 2>/dev/null | grep -Eq '^default([[:space:]].*)?[[:space:]]dev wlan0([[:space:]]|$)'
++}
++duolite_time_plausible() {
++    case "$1" in ''|*[!0-9]*) return 1 ;; esac
++    [ "$1" -ge 1704067200 ] && [ "$1" -lt 4102444800 ]
++}
++duolite_time_sync() (
++    # Separate lock from Wi-Fi control. The CONNECTED caller runs in the
++    # background and a duplicate event never starts a second NTP worker.
++    exec 8>/run/banana/duolite-time.lock
++    if [ "$1" = test ]; then flock -w 45 8 || exit 1
++    else flock -n 8 || exit 0
++    fi
++    previous=$(cat /run/banana/time-synced 2>/dev/null)
++    now=$(date +%s)
++    if duolite_time_plausible "$previous" && duolite_time_plausible "$now" &&
++       [ "$now" -ge "$((previous - 60))" ]; then exit 0; fi
++    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
++        duolite_time_route_ready && break
++        sleep 1
++    done
++    duolite_time_route_ready || { logger -t wifi 'Duo Lite clock: waiting for DHCP/default route timed out'; exit 1; }
++    for attempt in 1 2; do
++        duolite_time_route_ready || exit 1
++        # Existing network-time mechanism, bounded to avoid a leaked worker.
++        # Do not write a saved clock on failure or disable TLS validation.
++        if timeout 12 ntpd -q -n -p pool.ntp.org 8>&- >/dev/null 2>&1; then
++            now=$(date +%s)
++            if duolite_time_plausible "$now"; then
++                /usr/libexec/banana/duolite-clock save 8>&- ||
++                    logger -t wifi 'Duo Lite clock: network time set; SD clock save failed'
++                printf '%s\n' "$now" > /run/banana/time-synced.new &&
++                    mv -f /run/banana/time-synced.new /run/banana/time-synced || exit 1
++                logger -t wifi 'Duo Lite clock: network time synchronized'
++                exit 0
++            fi
++        fi
++        [ "$attempt" = 1 ] && sleep 1
++    done
++    logger -t wifi 'Duo Lite clock: network time synchronization failed'
++    exit 1
++)
+ case $1 in
+-up)
++up|boot)
+     up; rc=$?
+     [ -f "$DOWN_REQ" ] && rm -f "$DOWN_REQ"
+     [ "$rc" = 0 ] || exit 1
+@@ -164,9 +274,13 @@
+     echo "internet $net"
+     # the clock: the connect's ntpd (above) marks time-synced; one still asking is waited for, else asked once more
+     if [ ! -f /run/banana/time-synced ] && [ $net = ok ]; then
+-        for i in 1 2 3 4 5 6 7 8 9 10; do pidof ntpd >/dev/null || break; sleep 1; done
+-        [ -f /run/banana/time-synced ] ||
+-            { timeout 12 ntpd -q -n -p pool.ntp.org >/dev/null 2>&1 && { hwclock -w 2>/dev/null; date +%s > /run/banana/time-synced; }; }
++        if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
++            duolite_time_sync test
++        else
++            for i in 1 2 3 4 5 6 7 8 9 10; do pidof ntpd >/dev/null || break; sleep 1; done
++            [ -f /run/banana/time-synced ] ||
++                { timeout 12 ntpd -q -n -p pool.ntp.org >/dev/null 2>&1 && { hwclock -w 2>/dev/null; date +%s > /run/banana/time-synced; }; }
++        fi
+     fi
+     [ -f /run/banana/time-synced ] && echo "time ok" || echo "time fail"
+     ;;
+@@ -174,10 +288,14 @@
+     # wpa_cli's events
+     case $2 in
+     CONNECTED)
+-        stop /run/banana/udhcpc.pid
+-        # (time-synced: the clock came from the network this boot, for wifi test)
+-        udhcpc -b -t 5 -i wlan0 -p /run/banana/udhcpc.pid -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &&
+-            { ntpd -q -n -p pool.ntp.org >/dev/null 2>&1 && { hwclock -w 2>/dev/null; date +%s > /run/banana/time-synced; }; } &
++        if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
++            duolite_dhcp_connected &
++        else
++            stop /run/banana/udhcpc.pid
++            # Original RG DS DHCP and network clock handling.
++            udhcpc -b -t 5 -i wlan0 -p /run/banana/udhcpc.pid -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &&
++                { ntpd -q -n -p pool.ntp.org >/dev/null 2>&1 && { hwclock -w 2>/dev/null; date +%s > /run/banana/time-synced; }; } &
++        fi
+         # Settings > System > Updates > Update check: Daily asks GitHub for a newer version, once a day at most (the update
+         # script reads the setting itself; nothing is downloaded). After the clock had its chance: TLS needs it
+         ( sleep 20; /usr/libexec/banana/update check --daily ) >/dev/null 2>&1 &
+@@ -190,6 +308,6 @@
+         ;;
+     esac
+     ;;
+-*) echo "usage: wifi up|down|restart|scan|status|test" >&2; exit 1 ;;
++*) echo "usage: wifi up|down|restart|scan|status|test|boot" >&2; exit 1 ;;
+ esac
+ exit 0
+diff --git a/buildroot/board/duolite/rootfs/etc/init.d/rcS b/buildroot/board/duolite/rootfs/etc/init.d/rcS
+--- a/buildroot/board/duolite/rootfs/etc/init.d/rcS
++++ b/buildroot/board/duolite/rootfs/etc/init.d/rcS
+@@ -95,8 +95,8 @@
+ bananad &
+ # Do not block rcS: init's supervised Qualcomm helpers start when it returns.
+ ( for module in ath10k_snoc; do modprobe "$module"; done
+-  if ! grep -q '^ *wifi *= *off' /data/banana/settings.conf 2>/dev/null; then
+-      /usr/libexec/banana/wifi up
++  if [ -f /data/banana/wifi.conf ] && ! grep -q '^ *wifi *= *off' /data/banana/settings.conf 2>/dev/null; then
++      /usr/libexec/banana/wifi boot
+   fi ) 2>&1 | logger -t wifi &
+ # Restore the user's Bluetooth On setting; scanning/pairing remains in Settings.
+ if grep -q '^ *bluetooth *= *on' /data/banana/settings.conf 2>/dev/null; then
+diff --git a/tools/duolite/test-duolite-time-sync.py b/tools/duolite/test-duolite-time-sync.py
+new file mode 100644
+--- /dev/null
++++ b/tools/duolite/test-duolite-time-sync.py
+@@ -0,0 +1,78 @@
++#!/usr/bin/env python3
++"""Run actual shell synchronization helper with synthetic DHCP/NTP/time only."""
++from pathlib import Path
++import subprocess,tempfile,os,time
++source=Path(__file__).with_name("wifi")
++if not source.is_file():source=Path(__file__).resolve().parents[2]/"system/rootfs/usr/libexec/banana/wifi"
++s=source.read_text();start=s.index("duolite_time_route_ready()");end=s.index("case $1 in\nup|boot)",start)
++helper=s[start:end]
++def case(name,mode,prior=None,expected=0,ntp=0,save=0,parallel=False,kind="event"):
++ with tempfile.TemporaryDirectory() as tmp:
++  d=Path(tmp);(d/"run").mkdir()
++  if prior is not None:(d/"run/time-synced").write_text(str(prior)+"\n")
++  (d/"now").write_text("1798211760" if mode=="cached" else "1700000000")
++  (d/"addr").write_text("0");(d/"ntp").write_text("0");(d/"save").write_text("0")
++  (d/"clock").write_text("#!/bin/sh\n[ \"$1\" = save ] || exit 2\nprintf '1' > \"$FIX/save\"\n[ \"$MODE\" != savefail ]\n")
++  (d/"clock").chmod(0o755)
++  pre=r"""#!/bin/sh
++W=mock_wpa
++mock_wpa() { echo wpa_state=COMPLETED; }
++ip() {
++  case "$*" in
++    '-4 addr show dev wlan0')
++      n=$(cat "$FIX/addr"); n=$((n+1)); printf '%s' "$n" > "$FIX/addr"
++      [ "$MODE" = delay ] && [ "$n" -lt 4 ] && return 0
++      [ "$MODE" = noaddr ] && return 0
++      echo '    inet 192.0.2.2/24 scope global wlan0' ;;
++    '-4 route show')
++      [ "$MODE" = noroute ] && return 0
++      echo 'default via 192.0.2.1 dev wlan0 metric 100' ;;
++    *) return 1 ;;
++  esac
++}
++date() { [ "$1" = +%s ] && cat "$FIX/now"; }
++sleep() { :; }
++logger() { printf '%s\n' "$*" >> "$FIX/log"; }
++timeout() {
++   [ "$*" = '12 ntpd -q -n -p pool.ntp.org' ] || exit 9
++   n=$(cat "$FIX/ntp"); n=$((n+1)); printf '%s' "$n" > "$FIX/ntp"
++   case "$MODE" in
++     retry) [ "$n" = 1 ] && return 1 ;;
++     ntpfail) return 1 ;;
++     badclock) return 0 ;;
++     parallel) /bin/sleep 1 ;;
++   esac
++   echo 1798211760 > "$FIX/now"
++   return 0
++}
++"""
++  script=d/"sync.sh"
++  script.write_text(pre+helper.replace("/run/banana",str(d/"run")).replace("/usr/libexec/banana/duolite-clock",str(d/"clock"))+"\nduolite_time_sync \"$1\"\n")
++  env={**os.environ,"FIX":str(d),"MODE":mode}
++  if parallel:
++   p=subprocess.Popen(["sh",str(script),kind],env=env)
++   for _ in range(100):
++    if (d/"ntp").read_text()=="1": break
++    time.sleep(0.01)
++   assert (d/"ntp").read_text()=="1"
++   q=subprocess.run(["sh",str(script),"event"],env=env,timeout=5)
++   assert q.returncode==0
++   rc=p.wait(timeout=5)
++  else:rc=subprocess.run(["sh",str(script),kind],env=env,timeout=5).returncode
++  assert rc==expected,(name,rc,expected)
++  assert int((d/"ntp").read_text())==ntp,name
++  assert int((d/"save").read_text())==save,name
++  if expected==0:
++   assert (d/"run/time-synced").read_text().strip()=="1798211760",name
++  else:assert not (d/"run/time-synced").exists(),name
++  print("PASS",name)
++case("DHCP delayed then NTP/save","delay",ntp=1,save=1)
++case("IPv4 absent","noaddr",expected=1)
++case("default route absent","noroute",expected=1)
++case("first NTP fails, second succeeds","retry",ntp=2,save=1,kind="test")
++case("both NTP attempts fail","ntpfail",expected=1,ntp=2)
++case("successful command but implausible clock","badclock",expected=1,ntp=2)
++case("correct NTP marker avoids duplicate","cached",prior=1798211760)
++case("two simultaneous connection events one worker","parallel",ntp=1,save=1,parallel=True)
++case("offset save failure does not fake TLS time failure","savefail",ntp=1,save=1)
++print("PASS 9 clock-sync cases, no real network/time/device writes")
+diff --git a/tools/duolite/test-duolite-wifi-boot.py b/tools/duolite/test-duolite-wifi-boot.py
+new file mode 100644
+--- /dev/null
++++ b/tools/duolite/test-duolite-wifi-boot.py
+@@ -0,0 +1,81 @@
++#!/usr/bin/env python3
++"""Actual boot/DHCP functions in synthetic paths, no actual network."""
++from pathlib import Path
++import subprocess,tempfile,os
++source=Path(__file__).with_name("wifi")
++if not source.is_file(): source=Path(__file__).resolve().parents[2]/"system/rootfs/usr/libexec/banana/wifi"
++s=source.read_text()
++def part(a,b): return s[s.index(a):s.index(b,s.index(a))]
++helper=part("duolite_boot_enabled()","case $1 in\nboot)")+part("duolite_dhcp_client_live()","\nup() {")+part("\nup() {","\ndown() {")
++mock=r"""
++CONF=$FIX/wifi.conf
++DOWN_REQ=$FIX/run/wifi-down-req
++CTRL=/control
++W=mock_wpa
++logger() { echo "$*" >> "$FIX/log"; }
++sleep() {
++ n=$(cat "$FIX/waits"); n=$((n+1)); echo "$n" > "$FIX/waits"
++ [ "$MODE" = late ] && [ "$n" = 16 ] && mkdir "$FIX/wlan0"
++ [ "$MODE" = offduring ] && [ "$n" = 2 ] && echo 'wifi=off' > "$FIX/settings"
++ [ "$MODE" = downduring ] && [ "$n" = 2 ] && touch "$DOWN_REQ"
++ return 0
++}
++mock_wpa() {
++ case "$1" in
++ status) [ "$MODE" = disconnected ] && echo 'wpa_state=DISCONNECTED' || echo 'wpa_state=COMPLETED';;
++ -a) echo attach >> "$FIX/log";;
++ *) echo unexpected >> "$FIX/log"; return 1;;
++ esac
++}
++duolite_time_sync() { echo time >> "$FIX/log"; }
++udhcpc() {
++ [ "$*" = "-b -t 5 -i wlan0 -p $FIX/run/udhcpc.pid -s /usr/share/udhcpc/default.script" ] || exit 9
++ echo dhcp >> "$FIX/log"; echo 777 > "$FIX/run/udhcpc.pid"
++ mkdir -p "$FIX/proc/777"; echo udhcpc > "$FIX/proc/777/comm"
++ printf '%s\0' udhcpc -b -t 5 -i wlan0 > "$FIX/proc/777/cmdline"
++}
++running() { [ "$MODE" = running ]; }
++actions() { [ "$MODE" = running ] && echo 99; }
++pidof() { echo 888; }
++ip() { [ "$*" = 'link set wlan0 up' ] || exit 9; echo link-up >> "$FIX/log"; }
++wpa_supplicant() { echo supplicant >> "$FIX/log"; }
++down() { echo down >> "$FIX/log"; }
++"""
++def run(name,mode,command,config=True,ready=False,off=False,want=0,dhcp=0,waits=None,setup=None):
++ with tempfile.TemporaryDirectory() as tmp:
++  d=Path(tmp);(d/"run").mkdir();(d/"proc").mkdir()
++  (d/"settings").write_text("wifi=off\n" if off else "wifi=on\n")
++  (d/"board").write_text("duolite\n"); (d/"waits").write_text("0"); (d/"log").touch()
++  if config:(d/"wifi.conf").write_text('network={\n ssid="synthetic"\n psk="fixture_password_not_for_logs"\n}\n')
++  if ready:(d/"wlan0").mkdir()
++  if setup:setup(d)
++  raw=(d/"wifi.conf").read_bytes() if config else None
++  text=(mock+helper+"\n"+command+"\n").replace("/run/banana",str(d/"run")).replace("/data/banana/settings.conf",str(d/"settings")).replace("/sys/class/net/wlan0",str(d/"wlan0")).replace("/etc/banana/board",str(d/"board")).replace('"/proc/$p/',f'"{d}/proc/$p/')
++  script=d/"run.sh";script.write_text(text)
++  res=subprocess.run(["sh",str(script)],env={**os.environ,"FIX":str(d),"MODE":mode},capture_output=True,text=True,timeout=10)
++  assert res.returncode==want,(name,res.returncode,res.stdout,res.stderr)
++  lines=(d/"log").read_text().splitlines()
++  assert lines.count("dhcp")==lines.count("time")==dhcp,(name,lines)
++  if waits is not None: assert int((d/"waits").read_text())==waits,name
++  if config:assert (d/"wifi.conf").read_bytes()==raw
++  assert "fixture_password" not in res.stdout+res.stderr+"\n".join(lines),name
++  if command.startswith("up;"):
++   assert lines.count("supplicant")==int(mode!="running"),lines
++   if mode!="running":assert lines.count("attach")==1
++  print("PASS",name)
++run("late registration beyond prior five-second wait","late","duolite_wait_boot_interface",waits=16)
++run("already registered","ready","duolite_wait_boot_interface",ready=True,waits=0)
++run("saved config absent no boot","ready","duolite_wait_boot_interface",config=False,want=1,waits=0)
++run("WiFi explicitly off","ready","duolite_wait_boot_interface",off=True,want=1,waits=0)
++run("WiFi switched off during wait","offduring","duolite_wait_boot_interface",want=1,waits=2)
++run("down request cancels wait","downduring","duolite_wait_boot_interface",want=1,waits=2)
++run("registration timeout bounded 30s","timeout","duolite_wait_boot_interface",want=1,waits=60)
++run("cold original supplicant path with association catchup","ready","up; wait",ready=True,dhcp=1)
++run("existing association before event registration","running","up; wait",ready=True,dhcp=1)
++run("not associated no DHCP","disconnected","duolite_dhcp_catch_up; wait")
++run("parallel event and catchup one DHCP","ready","duolite_dhcp_connected & duolite_dhcp_catch_up; wait",dhcp=1)
++run("reconnect after original disconnect clears lease","ready","duolite_dhcp_connected; rm -f $FIX/run/udhcpc.pid; duolite_dhcp_connected",dhcp=2)
++def stale(d):
++ (d/"run/udhcpc.pid").write_text("999");p=d/"proc/999";p.mkdir();(p/"comm").write_text("other")
++run("stale unrelated PID not signalled","ready","duolite_dhcp_connected",dhcp=1,setup=stale)
++print("PASS 13 boot/DHCP cases")

@@ -59,6 +59,20 @@ legal-info witness for the Qt runtime closure under each combined config,
 preserve all notices, and require an independent review before compile.
 No old public build lock or old seven-SA legal receipt admits this profile.
 
+`runtime-source-plan.py plan` bounds the named Qt/Mesa/Vulkan/XKB runtime
+closure (also FFmpeg in the existing Lite SA profile, since its optional XML
+dependency changes). It compares all declared archives with actual prior
+base and isolated Qt legal/byte receipts. `seed` copies only matching ordinary
+download archives into a new private cache, never binaries; `--fill-missing`
+may fill another private cache after checking every already present archive.
+Fetch only its listed missing `*-source` targets directly with strict hashes,
+no backup mirrors. `verify` rehashes the complete named archive closure.
+Use `run-legal-info.sh` in a separate unprivileged network namespace to run
+genuine named Buildroot legal-info after rechecking these bytes. Then run
+`runtime-legal-audit.py` against the actual manifest, notice paths, warnings,
+log, exit status and prior exact Qt notice hashes. Review that output rather
+than treating the evidence as permission to distribute or compile.
+
 Named runtime targets can compile the actual Qt, Mesa and WSI closure in a
 separate output after source/rights review, with bounded parallelism and no
 network access during compilation. Do not relabel old prebuilt libraries,
@@ -67,12 +81,20 @@ tools to final images. A fresh full combined target is preferred. A private
 composition must independently prove exact ABI/package/source provenance,
 every changed provider (including Mesa, Vulkan, and affected shared libs),
 immutable root inventory and recursive closure before replacing a file.
+`run-package-compile.py` accepts the SHA256 of an independently reviewed
+actual legal audit, rechecks exact config, graph, package archives and notice
+bytes, requires a separate unprivileged offline namespace and two explicitly
+allocated CPUs, and starts only the named package targets. It checks at least
+5 GiB available memory and 40 GiB free disk before and during compilation;
+low resources stop this process group only. It leaves a real log/exit status
+and never finalizes or assembles a device image.
 
 ## Validation and actual device obligations
 
 ```sh
 python3 -B tools/duolite/qt6121-common-runtime/test-profile.py -v
 python3 -B tools/duolite/qt6121-common-runtime/test-audit-target.py -v
+python3 -B tools/duolite/qt6121-common-runtime/test-runtime-source-plan.py -v
 python3 -B tools/duolite/qt6121-common-runtime/audit-target.py "$FINAL_TARGET"
 ```
 

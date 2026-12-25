@@ -321,16 +321,64 @@ def recheck(receipt, card, fd=None):
         need(stat.S_ISBLK(info.st_mode) and info.st_rdev==os.makedev(major,minor), "opened descriptor is not the exact inactive SD slot")
 
 
+def settings_candidates(identity, key, directory, receipt):
+    """Display only signed owner-matching local candidates; no archive write/hash.
+
+    The real apply command still checks every archive/member byte after
+    separate explicit confirmation. This scan is never install admission.
+    """
+    need(directory.is_dir() and not directory.is_symlink() and directory.resolve()==directory.absolute(), "unsafe local package directory")
+    current=immutable_identity(identity)
+    with tempfile.TemporaryDirectory(prefix="key-check-",dir=receipt) as work:
+        need(key_fingerprint(key,Path(work))==current["key_sha256"],"wrong immutable owner key")
+    candidates=[]
+    for index,entry in enumerate(directory.iterdir()):
+        need(index < 256,"too many entries in local update directory")
+        if not re.fullmatch(r"banana-duolite-rgds-[A-Za-z0-9.+-]{1,64}\.update\.tar",entry.name):continue
+        try:
+            md=regular_bytes(Path(str(entry)+".owner-manifest.json"),16384)
+            sig=regular_bytes(Path(str(entry)+".owner-manifest.sig"),64)
+            _,target,m=verify_manifest(identity,md)
+            need(entry.name==m["archive"]["name"],"wrong signed local archive name")
+            # Stat the exact ordinary candidate, never process an archive
+            # symlink, FIFO or unrelated package. Full signed byte hash is
+            # intentionally deferred to the separately authorized writer.
+            fd=os.open(entry,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+            try:
+                st=os.fstat(fd)
+                need(stat.S_ISREG(st.st_mode) and st.st_size==m["archive"]["bytes"] and entry.resolve()==entry.absolute(),
+                     "wrong signed local archive size/type")
+            finally:os.close(fd)
+            verify_signature(current,key,md,sig,receipt)
+            candidates.append((entry,target["release"]))
+        except (OSError,ValueError,TypeError,KeyError,UnicodeError,subprocess.SubprocessError):
+            continue
+    return sorted(candidates,key=lambda row:ota.version_key(row[1]),reverse=True)
+
+
 if __name__ == "__main__":
     try:
         p=argparse.ArgumentParser(description=__doc__)
-        p.add_argument("--runtime", action="store_true", required=True)
+        mode=p.add_mutually_exclusive_group(required=True)
+        mode.add_argument("--runtime", action="store_true")
+        mode.add_argument("--settings-list",action="store_true")
         p.add_argument("--archive", type=Path)
-        p.add_argument("--receipt", type=Path, required=True)
+        p.add_argument("--receipt", type=Path)
         p.add_argument("--extract", type=Path)
         p.add_argument("--recheck",action="store_true")
         p.add_argument("--fd",type=int)
         a=p.parse_args()
+        if a.settings_list:
+            need(a.archive is None and a.receipt is None and a.extract is None and not a.recheck and a.fd is None,
+                 "wrong local Settings list scope")
+            need(os.geteuid()==0 and mount_record("/run")[2]=="tmpfs","untrusted Settings list workspace")
+            with tempfile.TemporaryDirectory(prefix="banana-private-ota.",dir=RUN) as work:
+                identity,key,card=runtime_files(Path(work),None,None)
+                rows=settings_candidates(identity,key,UPDATES,Path(work))
+                need(card_witness()==card,"external SD changed during signed package list")
+                for path,release in rows:print(str(path)+"\t"+release+"\t"+BOARD)
+            sys.exit(0)
+        need(a.receipt is not None,"missing actual private runtime receipt")
         need((a.recheck and a.archive is None and a.extract is None) or (not a.recheck and a.archive is not None and a.fd is None), "wrong private OTA verification mode")
         identity, key, card = runtime_files(a.receipt, a.archive, a.extract)
         if a.recheck:

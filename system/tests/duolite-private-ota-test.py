@@ -104,6 +104,35 @@ class Test(unittest.TestCase):
         m=self.bundle();md,sig=self.sign(m);r=self.d/"trusted";r.mkdir();card={"DISKSEQ":"7","SLOT":"a","INACTIVE_DEV":"179:3"}
         p.record(r,m,md,card);m["target_identity"]={**m["target_identity"],"source_receipt_sha256":"4"*64}
         with self.assertRaises(ValueError):p.record(r,m,p.canonical(m),card)
+    def test_settings_list_only_signed_matching_local_candidates(self):
+        def local(target,wrong_sig=False):
+            m=self.bundle(target=target);data,sig=self.sign(m);archive=self.archive
+            Path(str(archive)+".owner-manifest.json").write_bytes(data)
+            Path(str(archive)+".owner-manifest.sig").write_bytes(bytes(64) if wrong_sig else sig)
+            return archive
+        good=local(self.target)
+        newer=local({**self.target,"release":"0.8.0.41-beta5"})
+        local({**self.target,"release":"0.8.0.41-beta6","owner_id":"b"*32})
+        local({**self.target,"release":"0.8.0.41-beta7"},True)
+        wrongsize=local({**self.target,"release":"0.8.0.41-beta8"})
+        with wrongsize.open("ab") as f:f.write(b"x")
+        symlink=local({**self.target,"release":"0.8.0.41-beta9"})
+        old=symlink.with_suffix(".ordinary")
+        symlink.rename(old);symlink.symlink_to(old)
+        local({**self.target,"release":self.identity["release"]})
+        self.assertEqual(p.settings_candidates(self.source,self.key,self.d,self.work),
+                         [(newer,"0.8.0.41-beta5"),(good,"0.8.0.41-beta4")])
+        # The display scan is intentionally not permission to install: a
+        # same-size altered archive must still fail actual full verification.
+        raw=bytearray(good.read_bytes());raw[100]^=1;good.write_bytes(raw)
+        self.assertIn((good,"0.8.0.41-beta4"),p.settings_candidates(self.source,self.key,self.d,self.work))
+        with self.assertRaises(ValueError):
+            p.verify(self.source,self.key,Path(str(good)+".owner-manifest.json").read_bytes(),
+                     Path(str(good)+".owner-manifest.sig").read_bytes(),good)
+    def test_settings_list_wrong_key_and_bound(self):
+        with self.assertRaises((ValueError,subprocess.CalledProcessError)):p.settings_candidates(self.source,b"not a public key",self.d,self.work)
+        for i in range(256):(self.d/f"irrelevant-{i}").touch()
+        with self.assertRaises(ValueError):p.settings_candidates(self.source,self.key,self.d,self.work)
     def test_regular_file_fd_does_not_follow_replaced_path(self):
         old=self.d/"fake-slot";old.write_bytes(b"original")
         command='exec 9<> "$1"; mv "$1" "$1.old"; printf replacement > "$1"; printf stage | dd of=/proc/self/fd/9 bs=5 count=1 conv=notrunc 2>/dev/null'

@@ -55,6 +55,9 @@ with tempfile.TemporaryDirectory(prefix="settings-host-renders-") as d:
     lite_hidden,p,trace=example(d,"lite-missing-updates","duolite",pre+"settingssection Updates; settingskey update;")
     assert p.returncode==2 and "Missing setting update" in p.stderr,p.stderr
     assert not trace.exists()
+    lite_private,p,trace=example(d,"lite-no-private-profile","duolite","press start; settingssection System; settingskey private_ota_update;")
+    assert p.returncode==2 and "Missing setting private_ota_update" in p.stderr,p.stderr
+    assert not trace.exists(),"unprofiled root exposed private local action"
     print("PASS Lite Update is informational (A does not navigate or call updater), and no dormant update control can be selected")
 
     for board in ("rgds","rgds-plus"):

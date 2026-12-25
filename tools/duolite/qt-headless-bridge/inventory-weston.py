@@ -16,6 +16,11 @@ spec=importlib.util.spec_from_file_location("qt_abi",HERE.parent/"qt6121-common-
 B=importlib.util.module_from_spec(spec);spec.loader.exec_module(B)
 I=B.I;A=B.A
 ROOTS=("usr/bin/weston","usr/lib/weston/kiosk-shell.so","usr/lib/libweston-14/headless-backend.so")
+PRIVATE_NAME="libexec_weston.so.0"
+PRIVATE_ALIAS="usr/lib/weston/"+PRIVATE_NAME
+PRIVATE_VERSIONED="usr/lib/weston/libexec_weston.so.0.0.0"
+STOCK_RPATHS={"usr/bin/weston":[["RPATH","/usr/lib/weston"]],
+              "usr/lib/weston/kiosk-shell.so":[["RPATH","$ORIGIN"]]}
 need=B.need
 
 
@@ -26,9 +31,10 @@ def elf(path,executable=False):
     d=subprocess.check_output(["readelf","-W","-d",path],text=True,timeout=30)
     names=re.findall(r"\(SONAME\).*?\[([^\]]+)\]",d)
     deps=re.findall(r"\(NEEDED\).*?\[([^\]]+)\]",d)
-    rpaths=re.findall(r"\((?:RPATH|RUNPATH)\).*?\[([^\]]+)\]",d)
+    tags=[list(x) for x in re.findall(r"\((RPATH|RUNPATH)\).*?\[([^\]]+)\]",d)]
+    rpaths=[v for _,v in tags]
     need(len(names)<=1 and len(set(deps))==len(deps) and all(A.TOKEN.fullmatch(x) for x in names+deps),"unsafe ELF dynamic entry")
-    result={"soname":names,"needed":deps,"rpaths":rpaths}
+    result={"soname":names,"needed":deps,"rpaths":rpaths,"rpath_tags":tags}
     if executable:
         p=subprocess.check_output(["readelf","-W","-l",path],text=True,timeout=30)
         interp=re.findall(r"Requesting program interpreter: ([^\]]+)\]",p)
@@ -46,6 +52,25 @@ def provider_optional(root,name):
     if not hits:return None
     p=hits.pop();need(p.is_file(),"reference provider is not regular")
     return p
+
+
+def exact_rpaths(rel,info):
+    expected=STOCK_RPATHS.get(rel,[])
+    need(info["rpath_tags"]==expected and info["rpaths"]==[v for _,v in expected],
+         "unexpected Weston runtime RPATH/RUNPATH "+rel)
+
+
+def exact_private_provider(root):
+    # Upstream 14.0.2 stock Weston executable/kiosk load their own private
+    # helper through exact target-root/ORIGIN RPATHs. Never add a generic
+    # libdir alias or generic RPATH/path search to make it resolve.
+    need(provider_optional(root,PRIVATE_NAME) is None,"unexpected generic private Weston provider alias")
+    alias=root/PRIVATE_ALIAS;actual=root/PRIVATE_VERSIONED
+    if not (os.path.lexists(alias) or os.path.lexists(actual)):return None
+    need(alias.parent.resolve(strict=True)==alias.parent and alias.is_symlink() and
+         os.readlink(alias)==PurePosixPath(PRIVATE_VERSIONED).name and actual.is_file() and not actual.is_symlink() and
+         A.resolve(root,PRIVATE_ALIAS)==actual,"unexpected exact private Weston provider path/alias")
+    return actual
 
 
 def chain(root,relative,selected):
@@ -91,6 +116,13 @@ def scan(target,reference=None):
         rel=f.relative_to(target).as_posix()
         if rel in checked:continue
         d=elf(f,roots.get(f)==ROOTS[0]);checked[rel]=d
+        if rel in ROOTS or rel==PRIVATE_VERSIONED:
+            exact_rpaths(rel,d)
+        elif d["rpath_tags"] or d["rpaths"]:
+            # Only selected new providers reach this queue. Raw named
+            # libtool builds can retain a build-host search path. Record
+            # every such blocker without admitting or changing those bytes.
+            errors.append("unadmitted raw selected provider RPATH/RUNPATH "+rel)
         if "interpreter" in d:
             loader=d["interpreter"].lstrip("/")
             A.resolve(target,loader)
@@ -98,19 +130,26 @@ def scan(target,reference=None):
         for name in d["needed"]:
             need(not re.match(r"^(?:libQt6|libEGL\.so|libGLES|libgbm\.so|libseat\.so)",name),
                  "unexpected GPU/Qt/full-seat provider "+name)
+            if name==PRIVATE_NAME:
+                need(rel in STOCK_RPATHS,"private Weston provider used outside stock fixed caller")
             if name in providers:continue
-            actual=A.provider(target,name)
-            old=provider_optional(ref,name) if ref else None
+            actual=exact_private_provider(target) if name==PRIVATE_NAME else A.provider(target,name)
+            need(actual is not None,"missing exact private Weston provider")
+            old=(exact_private_provider(ref) if name==PRIVATE_NAME else provider_optional(ref,name)) if ref else None
             actual_info=elf(actual)
+            if name==PRIVATE_NAME:exact_rpaths(actual.relative_to(target).as_posix(),actual_info)
             need(actual_info["soname"]==[name],"wrong actual provider SONAME "+name)
             if old:
-                need(elf(old)["soname"]==[name],"wrong reference provider SONAME "+name)
+                old_info=elf(old);exact_rpaths(old.relative_to(ref).as_posix(),old_info)
+                need(old_info["soname"]==[name],"wrong reference provider SONAME "+name)
                 delta=B.differs(B.exported(actual),B.exported(old))
                 if delta["missing"] or delta["changed"]:errors.append("preserved existing provider ABI delta "+name)
                 providers[name]={"action":"preserve-existing","actual":actual.relative_to(target).as_posix(),
                     "actual_identity":I.file_info(target,actual.relative_to(target).as_posix()),
+                    "actual_rpath_tags":actual_info["rpath_tags"],
                     "reference":old.relative_to(ref).as_posix(),
-                    "reference_identity":I.file_info(ref,old.relative_to(ref).as_posix()),"abi":delta}
+                    "reference_identity":I.file_info(ref,old.relative_to(ref).as_posix()),
+                    "reference_rpath_tags":old_info["rpath_tags"],"abi":delta}
                 # The actual final root recursive audit checks preserved
                 # providers' own dependencies. Never harvest unrelated new
                 # runtime files merely because a preserved provider depends
@@ -120,10 +159,14 @@ def scan(target,reference=None):
                 if protected:
                     if ref:errors.append("missing protected existing provider "+name)
                     providers[name]={"action":"preserve-existing-required","actual":actual.relative_to(target).as_posix(),
-                        "actual_identity":I.file_info(target,actual.relative_to(target).as_posix())}
+                        "actual_identity":I.file_info(target,actual.relative_to(target).as_posix()),
+                        "actual_rpath_tags":actual_info["rpath_tags"]}
                     continue
                 added_alias=False
-                for folder in A.LIBDIRS:
+                if name==PRIVATE_NAME:
+                    need(chain(target,PRIVATE_ALIAS,selected)==actual,"wrong exact private Weston alias")
+                    added_alias=True
+                for folder in (() if name==PRIVATE_NAME else A.LIBDIRS):
                     alias=target/folder/name
                     # Parent aliases (lib -> usr/lib) are original root
                     # metadata, not copied. Select actual ordinary folder.
@@ -134,7 +177,8 @@ def scan(target,reference=None):
                         chain(target,folder+"/"+name,selected);added_alias=True
                 need(added_alias,"missing exact actual SONAME alias "+name)
                 providers[name]={"action":"add-review" if ref else "candidate-unreviewed",
-                    "actual":actual.relative_to(target).as_posix(),"actual_identity":I.file_info(target,actual.relative_to(target).as_posix())}
+                    "actual":actual.relative_to(target).as_posix(),"actual_identity":I.file_info(target,actual.relative_to(target).as_posix()),
+                    "actual_rpath_tags":actual_info["rpath_tags"]}
                 queue.append(actual)
     files={}
     for rel in sorted(selected):

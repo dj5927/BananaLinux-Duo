@@ -25,12 +25,14 @@ class Projection(unittest.TestCase):
         (self.target/"usr/lib/libnew.so.1").symlink_to("libnew.so.1.0")
         self.orig_elf=M.elf;self.orig_exports=M.B.exported
         def fake_elf(path,executable=False):
+            rel=path.relative_to(self.target).as_posix() if path.is_relative_to(self.target) else path.relative_to(self.ref).as_posix()
+            tags=M.STOCK_RPATHS.get(rel,[])
             if path.name=="weston":
-                return {"soname":[],"needed":["libexisting.so.1","libnew.so.1"],"rpaths":[],"interpreter":"/lib/ld-linux-aarch64.so.1"}
+                return {"soname":[],"needed":["libexisting.so.1","libnew.so.1"],"rpaths":[v for _,v in tags],"rpath_tags":tags,"interpreter":"/lib/ld-linux-aarch64.so.1"}
             soname=[]
             if path.name.startswith("libexisting"):soname=["libexisting.so.1"]
             if path.name.startswith("libnew"):soname=["libnew.so.1"]
-            return {"soname":soname,"needed":[],"rpaths":[]}
+            return {"soname":soname,"needed":[],"rpaths":[v for _,v in tags],"rpath_tags":tags}
         M.elf=fake_elf;M.B.exported=lambda path:{"symbol@@V1":("FUNC","GLOBAL","DEFAULT",None)}
 
     def tearDown(self):
@@ -58,6 +60,51 @@ class Projection(unittest.TestCase):
         j=M.scan(self.target)
         self.assertEqual(j["providers"]["libexisting.so.1"]["action"],"candidate-unreviewed")
         self.assertFalse(j["projection_approved"])
+
+    def test_exact_stock_private_provider_alias_and_no_generic_alias(self):
+        actual=self.target/M.PRIVATE_VERSIONED
+        actual.write_bytes(b"fixed private")
+        (self.target/M.PRIVATE_ALIAS).symlink_to(actual.name)
+        self.assertEqual(M.exact_private_provider(self.target),actual)
+        orig=M.elf
+        def fake(path,executable=False):
+            result=orig(path,executable)
+            if path.name=="weston":result["needed"].append(M.PRIVATE_NAME)
+            if path==actual:result["soname"]=[M.PRIVATE_NAME]
+            return result
+        M.elf=fake
+        j=M.scan(self.target,self.ref)
+        self.assertIn(M.PRIVATE_ALIAS,j["files"])
+        self.assertIn(M.PRIVATE_VERSIONED,j["files"])
+        self.assertNotIn("usr/lib/weston/libexec_weston.so",j["files"])
+        (self.target/"usr/lib"/M.PRIVATE_NAME).symlink_to("weston/"+actual.name)
+        with self.assertRaises(ValueError):M.scan(self.target,self.ref)
+
+    def test_nonstock_or_wrong_kind_rpath_refused(self):
+        orig=M.elf
+        for tags in ([["RUNPATH","/usr/lib/weston"]],[["RPATH","/tmp/build"]],[]):
+            def fake(path,executable=False):
+                result=orig(path,executable)
+                if path.name=="weston":
+                    result["rpath_tags"]=tags;result["rpaths"]=[v for _,v in tags]
+                return result
+            M.elf=fake
+            with self.assertRaises(ValueError):M.scan(self.target,self.ref)
+
+    def test_raw_preserved_rpath_recorded_but_new_projected_rpath_blocked(self):
+        orig=M.elf
+        def fake(path,executable=False):
+            result=orig(path,executable)
+            if path.is_relative_to(self.target) and path.name.startswith(("libexisting","libnew")):
+                result["rpath_tags"]=[["RPATH","/home/build/sysroot/usr/lib"]]
+                result["rpaths"]=["/home/build/sysroot/usr/lib"]
+            return result
+        M.elf=fake
+        j=M.scan(self.target,self.ref)
+        self.assertEqual(j["errors"],["unadmitted raw selected provider RPATH/RUNPATH usr/lib/libnew.so.1.0"])
+        self.assertEqual(j["providers"]["libexisting.so.1"]["actual_rpath_tags"],[["RPATH","/home/build/sysroot/usr/lib"]])
+        self.assertEqual(j["providers"]["libexisting.so.1"]["reference_rpath_tags"],[])
+        self.assertNotIn("usr/lib/libexisting.so.1.0",j["files"])
 
 if __name__=="__main__":unittest.main()
 

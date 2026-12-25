@@ -257,3 +257,18 @@ physical input/rotation, performance, or public release claim.
 foreign FD rejection, fixed control bytes, XRGB sampling, trace rejection
 and special-node refusal. These host fixtures do not run target children.
 
+The actual Lite Weston 14.0.2 named build uses the upstream private
+`usr/lib/weston/libexec_weston.so.0` alias to
+`libexec_weston.so.0.0.0`. Its fixed stock executable uses RPATH
+`/usr/lib/weston`, and the stock kiosk shell RPATH `$ORIGIN`. The
+read-only Weston collector recognizes only these exact two stock runtime
+RPATH entries and this exact private alias/provider, without a new generic
+libdir alias or arbitrary RPATH search. Other newly selected providers
+with any RPATH/RUNPATH remain unadmitted. If a raw named dependency has a
+build-host RPATH but the existing reviewed reference provider fulfills its
+complete reverse symbol-version ABI and has no RPATH, preserve the reference
+bytes and record the raw identity/RPATH without projecting it. Repeat against
+the actual final pre-Weston root. Do not strip/remove RPATH or replace
+providers without separate exact byte/ABI review. Qt final projection and
+custom bridge artifacts keep their independent strict no-RPATH policy.
+

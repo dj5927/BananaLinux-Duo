@@ -88,8 +88,11 @@ if [ "$BF_OWNER_TEST" = 1 ]; then
     [ "${BANANA_RA_PROFILE_ACTIVE:-}" = 1 ] || exit 69
     case "${BANANA_RA_PROFILE_CONFIG:-}" in /run/banana/ra-profile-*/config) ;; *) exit 69 ;; esac
     case "${BANANA_RA_PROFILE_APPEND:-}" in /run/banana/ra-profile-*/frontend.cfg) ;; *) exit 69 ;; esac
+    [ -n "${BANANA_BF_PROBE_RECEIPT:-}" ] && [ -n "${BANANA_BF_PROBE_PID:-}" ] || exit 69
     scope=$(/usr/bin/python3 /usr/libexec/banana/bf-owner-test.py scope --system "$BANANA_SYSTEM" --core "$CORE" --rom "$ROM" \
+        --receipt "$BANANA_BF_PROBE_RECEIPT" --owner-pid "$BANANA_BF_PROBE_PID" \
         --override "$BANANA_RA_PROFILE_CONFIG" --override "$BANANA_RA_PROFILE_APPEND") || exit 69
+    unset BANANA_BF_PROBE_RECEIPT BANANA_BF_PROBE_PID
     TEST_SAVE=${scope%%|*}; rem=${scope#*|}; TEST_STATES=${rem%%|*}; TEST_BIOS=${rem#*|}
     case "$TEST_SAVE:$TEST_STATES" in /data/saves/*/bananafront-owner-test/*:/data/states/*/bananafront-owner-test/*) ;; *) exit 69 ;; esac
 fi

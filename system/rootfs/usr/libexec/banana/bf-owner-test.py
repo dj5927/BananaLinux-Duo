@@ -133,19 +133,100 @@ def test_scope(data,system,core,rom,create=False,root=Path('/'),overrides=()):
             if not os.path.lexists(hi):
                 with hi.open('xb') as f:f.write((root/'usr/share/banana/fbneo/hiscore.dat').read_bytes())
     return save,states,bios
+def launch_process(pid):
+    need(type(pid)is int and pid>=2,'invalid private BF launch pid')
+    def info(n):
+        fields=(Path('/proc')/str(n)/'stat').read_text().rsplit(')',1)[1].split()
+        return int(fields[1]),int(fields[19])
+    current=os.getpid()
+    for _ in range(12):
+        parent,start=info(current)
+        if current==pid:return {'pid':pid,'starttime':start}
+        if parent<2 or parent==current:break
+        current=parent
+    raise ValueError('private BF receipt not from current launch ancestry')
+
+def immutable_snapshot(root,system,core):
+    # Same actual immutable root, not a writable bind mount or /data provider.
+    need(os.statvfs(root).f_flag&os.ST_RDONLY,'private BF test needs read-only root')
+    paths={MARK,OWNER,'etc/banana/board','etc/banana/update-family','usr/bin/bananafront',core.lstrip('/')}
+    paths.update(PINS[SYSTEMS[system][0]][2])
+    root_stat=root.stat();out={}
+    for name in sorted(paths):
+        p=root/name;st=p.lstat()
+        need(p.resolve(strict=True)==p and stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_gid==0 and
+             st.st_dev==root_stat.st_dev and os.statvfs(p).f_flag&os.ST_RDONLY,'private BF payload not immutable sealed filesystem: '+name)
+        out[name]={'dev':st.st_dev,'ino':st.st_ino,'bytes':st.st_size,'mode':stat.S_IMODE(st.st_mode),
+                   'mtime_ns':st.st_mtime_ns,'ctime_ns':st.st_ctime_ns}
+    return {'root_dev':root_stat.st_dev,'root_ino':root_stat.st_ino,'marker_sha256':sha(root/MARK),'paths':out}
+
+def proof_path(path):
+    need(path and path.is_absolute() and re.fullmatch(r'/run/banana/bf-proof-[A-Za-z0-9_-]{6,20}/verified.json',str(path)),
+         'invalid private BF receipt location')
+    need(path.parent.resolve(strict=True)==path.parent,'private BF receipt directory alias')
+    d=path.parent.lstat()
+    need(stat.S_ISDIR(d.st_mode) and d.st_uid==0 and d.st_gid==0 and stat.S_IMODE(d.st_mode)==0o700,'unsafe private BF receipt directory')
+    return path
+
+def proof_record(root,system,core,rom,pid,snapshot):
+    return {'format':'duolite-private-bf-one-launch-proof-v1','launch':launch_process(pid),
+            'system':system,'core':core,'rom':str(rom),'immutable':snapshot}
+
+def write_proof(path,record):
+    path=proof_path(path)
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+    with os.fdopen(fd,'w') as f:json.dump(record,f,sort_keys=True,separators=(',',':'))
+
+def consume_proof(path,expected):
+    path=proof_path(path)
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+    with os.fdopen(fd,'rb') as f:
+        st=os.fstat(f.fileno())
+        need(stat.S_ISREG(st.st_mode) and stat.S_IMODE(st.st_mode)==0o600 and st.st_uid==0 and st.st_gid==0 and st.st_nlink==1 and
+             0<st.st_size<=16384,'unsafe or stale private BF receipt')
+        def unique(items):
+            out={}
+            for k,v in items:
+                need(k not in out,'duplicate private BF receipt field');out[k]=v
+            return out
+        raw=f.read(16385);rec=json.loads(raw,object_pairs_hook=unique)
+        need(type(rec)is dict and raw==json.dumps(expected,sort_keys=True,separators=(',',':')).encode() and rec==expected,'private BF receipt identity changed or belongs to another launch')
+        live=path.lstat();need((live.st_dev,live.st_ino)==(st.st_dev,st.st_ino),'replaced private BF receipt')
+    path.unlink();path.parent.rmdir()
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('action',choices=('marker','probe','scope'));p.add_argument('--system',required=True);p.add_argument('--core',required=True);p.add_argument('--rom',type=Path);p.add_argument('--override',action='append',default=[])
+    p.add_argument('--receipt',type=Path);p.add_argument('--owner-pid',type=int)
     a=p.parse_args();root=Path('/')
     try:
         need(os.statvfs(root).f_flag&os.ST_RDONLY,'private BF test needs read-only root')
-        # Routing probes only inspect immutable identities; actual probe and
-        # independent scope each hash all payload bytes before game start.
-        verify_marker(root,a.system,a.core,verify_payload=a.action!='marker')
+        need((a.receipt is None)==(a.owner_pid is None) and (not a.receipt or a.action!='marker'),'private BF receipt arguments must be paired')
+        if a.receipt and a.action=='probe':
+            before=immutable_snapshot(root,a.system,a.core)
+            verify_marker(root,a.system,a.core,verify_payload=True)
+            snap=immutable_snapshot(root,a.system,a.core)
+            need(before==snap,'immutable BF payload changed during full verification')
+            record=proof_record(root,a.system,a.core,a.rom,a.owner_pid,snap)
+        elif a.receipt and a.action=='scope':
+            verify_marker(root,a.system,a.core,verify_payload=False)
+            snap=immutable_snapshot(root,a.system,a.core)
+            consume_proof(a.receipt,proof_record(root,a.system,a.core,a.rom,a.owner_pid,snap))
+        else:
+            # Direct legacy use still verifies all bytes before any scope.
+            verify_marker(root,a.system,a.core,verify_payload=a.action!='marker')
+    except (OSError,ValueError,KeyError,TypeError,IndexError) as e:
+        print('BananaFront private test integrity refused: '+str(e),file=sys.stderr);return 69
+    try:
         if a.action!='marker':
             need(a.rom is not None,'private BF ROM required')
             save,states,bios=test_scope(Path('/data'),a.system,a.core,a.rom,a.action=='scope',root,a.override)
             if a.action=='scope':print(str(save)+'|'+str(states)+'|'+(str(bios) if bios else ''))
     except (OSError,ValueError) as e:
-        print('BananaFront private test refused: '+str(e),file=sys.stderr);return 69
+        print('BananaFront private test content/storage refused: '+str(e),file=sys.stderr)
+        return 70 if a.action=='probe' else 69
+    if a.action=='probe' and a.receipt:
+        try:write_proof(a.receipt,record)
+        except (OSError,ValueError) as e:
+            print('BananaFront private proof creation refused: '+str(e),file=sys.stderr);return 69
     return 0
 if __name__=='__main__':sys.exit(main())

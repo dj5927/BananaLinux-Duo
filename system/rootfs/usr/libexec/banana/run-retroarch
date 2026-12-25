@@ -199,7 +199,40 @@ if [ "$DUO" = 1 ] && [ "$MENU" = 0 ]; then
         echo 'run-retroarch: foreign FBNeo core is not admitted' >&2; exit 69
     fi
     BF_OWNER_TEST=0
+    BF_PROOF_DIR=
+    unset BANANA_BF_PROBE_RECEIPT BANANA_BF_PROBE_PID
+    duo_bf_clear_probe() {
+        if [ -n "$BF_PROOF_DIR" ]; then
+            rm -f "$BF_PROOF_DIR/verified.json"
+            rmdir "$BF_PROOF_DIR" 2>/dev/null || :
+            BF_PROOF_DIR=
+        fi
+        unset BANANA_BF_PROBE_RECEIPT BANANA_BF_PROBE_PID
+    }
+    duo_bf_private_probe() {
+        BF_PROOF_DIR=$(mktemp -d /run/banana/bf-proof-XXXXXX) || exit 69
+        chmod 700 "$BF_PROOF_DIR" || exit 69
+        /usr/bin/python3 /usr/libexec/banana/bf-owner-test.py probe --system "${BANANA_SYSTEM:-}" --core "$CORE" --rom "$ROM" \
+            --receipt "$BF_PROOF_DIR/verified.json" --owner-pid "$$"
+        rc=$?
+        if [ "$rc" = 0 ]; then
+            export BANANA_BF_PROBE_RECEIPT="$BF_PROOF_DIR/verified.json" BANANA_BF_PROBE_PID="$$"
+            return 0
+        fi
+        duo_bf_clear_probe
+        # Corrupt/changed root identity is never a fallback.
+        [ "$rc" = 70 ] && return 1
+        exit 69
+    }
     if duo_bf_owner_test_core "${BANANA_SYSTEM:-}" "$CORE"; then BF_OWNER_TEST=1; fi
+    if [ "$BF_OWNER_TEST" = 0 ] &&
+        { [ "$selected" = bananafront ] || [ "$selected" = bananafront_duo_test ]; } &&
+        { [ -e /etc/banana/duolite-owner-bf-test.json ] || [ -L /etc/banana/duolite-owner-bf-test.json ]; }; then
+        case "${BANANA_SYSTEM:-}:$CORE" in
+            pcengine:/usr/lib/libretro/mednafen_pce_fast_libretro.so|pcenginecd:/usr/lib/libretro/mednafen_pce_fast_libretro.so)
+                echo 'run-retroarch: invalid private BananaFront marker; no integrity fallback' >&2; exit 69 ;;
+        esac
+    fi
     # Auto promises BananaFront on tested systems, including existing cards
     # whose settings were seeded before the Lite-specific factory default.
     # An explicit RetroArch preference and Auto's Hardcore requirement win.
@@ -215,7 +248,7 @@ if [ "$DUO" = 1 ] && [ "$MENU" = 0 ]; then
                 echo 'run-retroarch: Duo BananaFront core not qualified; using RetroArch before game start' >&2
             elif ! duo_top_lease || [ ! -p "${BANANA_RA_OUT:-}" ] || { [ "$BF_OWNER_TEST" = 1 ] && [ "$DUO_REQ" != 1 ]; }; then
                 echo 'run-retroarch: Duo BananaFront needs a live top lease and reply FIFO; using RetroArch before game start' >&2
-            elif [ "$BF_OWNER_TEST" = 1 ] && ! /usr/bin/python3 /usr/libexec/banana/bf-owner-test.py probe --system "${BANANA_SYSTEM:-}" --core "$CORE" --rom "$ROM"; then
+            elif [ "$BF_OWNER_TEST" = 1 ] && ! duo_bf_private_probe; then
                 echo 'run-retroarch: private BananaFront test storage/content preflight refused before game start' >&2
             elif [ -x /usr/bin/bananafront ] && [ -x /usr/libexec/banana/run-bananafront ] &&
                  (duo_fbneo_transport_clear; BANANAFRONT_DUOLITE_PORTRAIT=1 /usr/bin/bananafront --duo-display-probe >&2); then
@@ -232,6 +265,7 @@ if [ "$DUO" = 1 ] && [ "$MENU" = 0 ]; then
                 echo 'run-retroarch: Duo BananaFront preflight failed; using RetroArch before game start' >&2
             fi ;;
     esac
+    duo_bf_clear_probe
     # No ordinary RA or unqualified master fallback for a private arcade test.
     if [ "${CORE##*/}" = fbneo_libretro.so ] && ! duo_fbneo_qualified; then
         echo 'run-retroarch: FBNeo private test must enter BananaFront with a live lease; no RetroArch fallback' >&2

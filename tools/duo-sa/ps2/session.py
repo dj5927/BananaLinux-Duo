@@ -3,8 +3,12 @@ import collections,json,os,re,stat,sys
 from pathlib import Path
 from capture import event,HEADER
 
-AUDIO={'setup_ms','accepted_ms','close_ms','safe_preflight_ms','residual_wait_ms','release_wait_ms'}
-DISPLAY={'select_to_fork_ms','drm_drain_ms','audio_preflight_ms','audio_residual_ack_wait_ms',
+AUDIO={'config_ms','open_ms','drop_ms','hw_free_ms','closed_by_ms','wake_prepare_ms',
+       'resume_prepare_ms','write-stall_ms','setup_ms','accepted_ms','close_ms','safe_preflight_ms','residual_wait_ms','release_wait_ms'}
+DISPLAY={'select_to_request_ms','route_read_ms','post_audio_prelease_ms','companion_input_close_ms',
+         'perf_nas_ms','fork_prep_ms','reap_to_cleanup_ms','nas_ms','nds_ms','owner_cleanup_ms',
+         'log_read_ms','log_print_ms','display_open_ms','stats_lock_ms','stats_mutation_ms',
+         'stats_sync_ms','since_signal_ms','precompose_ms','select_to_fork_ms','drm_drain_ms','audio_preflight_ms','audio_residual_ack_wait_ms',
          'lease_fifo_ms','request_to_fork_ms','quit_to_exit_ms','since_exit_ms','compose_ms'}
 def lines(path):
     try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
@@ -34,6 +38,7 @@ def summary(values):
 def report(folder):
     values=collections.defaultdict(list)
     counts=collections.Counter()
+    pending_fork=None
     for raw in lines(folder/'banana-ui.log'):
         text=raw.decode('ascii','replace').strip()
         if 'PS2 menu handshake failed, recovery=' in text:counts['ps2_handshake_fail']+=1
@@ -42,19 +47,35 @@ def report(folder):
             label='audio'
             fields=AUDIO
             if msg.startswith('handoff refused:'):counts['handoff_refused']+=1
-            if re.search(r'\brc=-[1-9]',msg):counts['audio_setup_error']+=1
+            if msg.startswith('route-not-ready '):counts['audio_route_timeout']+=1
+            if msg.startswith('prime-retry '):counts['audio_prime_retry']+=1
+            if msg.startswith('write-stall_ms='):counts['audio_write_stall']+=1
+            if re.search(r'(?:^| )(?:drop|free|close)_rc=-[1-9]',msg):
+                counts['audio_close_error']+=1
+            if re.search(r'\brc=-[1-9]',msg):
+                key = ('audio_write_error' if msg.startswith(('write-stall_ms=', 'repeated-write-error '))
+                       else 'audio_setup_error')
+                counts[key]+=1
         else:
             _,tag,msg=text.partition('duo-latency ')
             if not tag:continue
             label='display'
             fields=DISPLAY
+            prior_fork,pending_fork=pending_fork,None
             if msg.startswith('event=game-return ') and 'confirmed=0' in msg:
                 counts['unconfirmed_return']+=1
                 continue
-        for name,number in re.findall(r'(?:^| )([a-z_]+_ms)=([0-9]{1,9}(?:\.[0-9]{1,6})?)(?= |$)',msg):
+        for name,number in re.findall(r'(?:^| )([a-z_-]+_ms)=([0-9]{1,9}(?:\.[0-9]{1,6})?)(?= |$)',msg):
             if name not in fields:continue
             prefix=label
-            if label=='audio' and name=='setup_ms':
+            if label=='display' and name=='request_to_fork_ms':
+                if msg.startswith('event=guest-fork '):
+                    pending_fork=float(number)
+                elif msg.startswith('event=launch-phases ') and prior_fork==float(number):
+                    continue  # Already emitted by the preceding guest-fork.
+            if label=='display' and name=='compose_ms' and msg.startswith('event=return-fresh-'):
+                prefix+='.present'
+            if label=='audio' and name in ('setup_ms','config_ms','open_ms'):
                 prefix+='.'+next((k for k in ('prime','first-cue') if msg.startswith(k+' ')),'other')
             values[prefix+'.'+name].append(float(number))
     runs=[]

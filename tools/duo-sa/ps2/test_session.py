@@ -26,6 +26,26 @@ with tempfile.TemporaryDirectory() as td:
     assert first['counts']['pause.pause_ok']==1 and first['values']['speed_pct']['max']==98.5
     assert second['output']=='960x540' and 'speed_pct' not in second['values']
     assert second['counts']['resume.timeout']==1
+    ui.write_bytes(b'menu-audio first-cue config_ms=1 open_ms=210 setup_ms=221 rc=0\n'
+        b'menu-audio route-not-ready timeout_ms=1500\nmenu-audio prime-retry idle-stall\n'
+        b'menu-audio write-stall_ms=181 rc=-11 remaining_frames=64 route=secret\n'
+        b'menu-audio drop_ms=2 hw_free_ms=25 close_ms=5 drop_rc=0 free_rc=-5 close_rc=0\n'
+        b'duo-latency event=guest-fork request_to_fork_ms=300\n'
+        b'duo-latency event=launch-phases perf_nas_ms=88 request_to_fork_ms=300\n'
+        b'duo-latency event=return-phases stats_sync_ms=103.34 display_open_ms=17.6\n'
+        b'duo-latency event=return-raster-ready compose_ms=8.1\n'
+        b'duo-latency event=return-fresh-pageflips compose_ms=12.3\n')
+    data=report(base)
+    assert 'secret' not in json.dumps(data)
+    assert data['events']==dict(audio_route_timeout=1,audio_prime_retry=1,audio_write_stall=1,
+                                audio_write_error=1,audio_close_error=1)
+    for field, value in [('audio.first-cue.open_ms',210),('audio.write-stall_ms',181),
+                         ('audio.hw_free_ms',25),('display.request_to_fork_ms',300),
+                         ('display.perf_nas_ms',88),('display.stats_sync_ms',103.34),
+                         ('display.compose_ms',8.1),('display.present.compose_ms',12.3)]:
+        assert data['timing'][field]['n']==1 and data['timing'][field]['first']==value
+    ui.write_bytes(b'duo-latency event=launch-phases request_to_fork_ms=170.1\n')
+    assert report(base)['timing']['display.request_to_fork_ms']['first']==170.1
     ui.unlink()
     ui.symlink_to(base/'owner-armsx2.log')
     try:report(base)

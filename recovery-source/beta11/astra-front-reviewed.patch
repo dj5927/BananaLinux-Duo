@@ -1,0 +1,342 @@
+diff --git a/docs/DUO-FRONT-MILESTONE.md b/docs/DUO-FRONT-MILESTONE.md
+new file mode 100644
+index 00000000..90b8da85
+--- /dev/null
++++ b/docs/DUO-FRONT-MILESTONE.md
+@@ -0,0 +1,53 @@
++# BananaFront Duo family — first SD milestone
++
++Work on front/duo-family-20261225 separately from parallel development. Start at
++Duo d8d646c. Keep the immutable RG DS .41 reference and compare subsequent
++dj5927/BananaLinux changes separately (observed 68c50cf057f88a7c596839e26c0acea32e3a907c).
++
++## Acceptance criteria
++
++- Preserve Korean, launcher and save semantics, BananaFront, touch dashboard,
++  F-key settings and all standalone and RetroArch routes from RG DS / RG DS Plus.
++  Test the command effect in each engine, including resume and clean exit.
++- Profile first audible cue, home navigation, game start and return from cold
++  boot and after idle. Compare cold and warm frames, audio underruns, GPU
++  renderer, frame times and speed against the appropriate donor on each device.
++- Produce and read back flashable external SD full images for Lite, Duo Lite
++  Plus and Duo. Each needs a tested recovery path and model-bound OTA from
++  that first installation. Verify rollback under interrupted writes and boot
++  failure, saves, signed metadata, checksums and update isolation before
++  GitHub publication. Preserve internal storage, other branches and feeds.
++
++## Board-specific work
++
++See DUO-FAMILY.md and DUOLITE-PORTING.md. ROCKNIX SM6115 device tree at
++21d9dc6759cc3016c2e2e7244574c0e6a5a6bcd8 is the Lite reference. Armada
++06a11dbedea8aca87e6c0dcffb47e7b006bdba91 system_files/usr/lib/armada/devices/
++retroid-pocket-duo{,-lite-plus}.conf specifies DSI-1 and linear DSI-2.
++Backlight names differ (ae94000.dsi.0 / ae96000.dsi.0 versus backlight-top /
++backlight-bottom). Never apply the Lite DP-1 lease policy to these displays.
++
++Menu PCM priming now uses the two canonical SM7750 board markers as well as
++duolite. Lite-only display scheduling remains isolated. Lite traces remain enabled by default during investigation; SM7750 audio
++traces are opt-in with BANANA_DUO_AUDIO_TRACE=1. Display traces remain Lite-only.
++Host fixtures do not measure device latency. Native SM7750 launch is still
++blocked in this public tree pending working ownership adapters.
++
++## Inventory and remaining gaps
++
++Run python3 tools/duo-image-inventory.py RGDS_SYSTEMS_CONF IMAGE --offset BYTES
++with the verified SquashFS start. This compares default sections and paths.
++It cannot qualify executable permissions, alternate choices, dynamic routes,
++firmware rights, hardware operation or OTA. Each image and model needs an
++independent inventory and physical boot check; do not infer parity from a
++prototype or publish owner-only firmware.
++
++## Timing diagnostics
++
++For an offline log, use python3 tools/duo-audio-report.py < banana-ui.log.
++The report omits unrelated log data. ALSA accepted_ms is a software timestamp,
++not actual sound output. Measure speaker output independently. Capture steady
++frame times separately from the kernel GPU frequency. Keep the Lite diagnostic
++traces enabled by default until physical latency is confirmed solved; SM7750
++menu audio tracing is opt-in with BANANA_DUO_AUDIO_TRACE=1.
++Do not shorten the PCM close deadline or allow concurrent direct PCM ownership.
+diff --git a/tools/duo-audio-report.py b/tools/duo-audio-report.py
+new file mode 100755
+index 00000000..d394ca0d
+--- /dev/null
++++ b/tools/duo-audio-report.py
+@@ -0,0 +1,30 @@
++#!/usr/bin/env python3
++"""Reduce menu-audio stderr to timings without copying paths, titles or log lines."""
++import json
++import re
++import sys
++
++
++def summarize(lines):
++    values = {}
++    for line in lines:
++        _, tag, message = line.partition("menu-audio ")
++        if not tag:
++            continue
++        for field, raw in re.findall(
++                r"\b(accepted_ms|setup_ms|close_ms|residual_wait_ms|safe_preflight_ms|closed_by_ms)=(\d+(?:\.\d+)?)\b",
++                message):
++            key = field
++            if field == "setup_ms":
++                reason = message.split()[0]
++                key = (reason if reason in ("prime", "first-cue") else "other") + "_" + field
++            values.setdefault(key, []).append(float(raw))
++    return {k: dict(samples=len(v), min=min(v), max=max(v), last=v[-1])
++            for k, v in sorted(values.items())}
++
++
++if __name__ == "__main__":
++    report = summarize(sys.stdin)
++    if not report:
++        sys.exit("No menu-audio timing fields found")
++    print(json.dumps(report, indent=2))
+diff --git a/tools/duo-image-inventory.py b/tools/duo-image-inventory.py
+new file mode 100755
+index 00000000..dfe1e77a
+--- /dev/null
++++ b/tools/duo-image-inventory.py
+@@ -0,0 +1,61 @@
++#!/usr/bin/env python3
++"""Read a raw SquashFS or an image at a supplied byte offset. Never mounts or writes."""
++import argparse
++import configparser
++import json
++from pathlib import Path
++import subprocess
++import shlex
++
++
++def routes(data):
++    cfg = configparser.ConfigParser(interpolation=None)
++    cfg.read_string(data.lstrip("\ufeff"))
++    if not cfg.sections():
++        raise ValueError("empty system inventory")
++    return {name: cfg.get(name, "run", fallback="").strip() for name in cfg.sections()}
++
++
++def compare(image, offset, baseline):
++    if offset < 0 or image.is_symlink() or not image.is_file() or offset >= image.stat().st_size:
++        raise ValueError("expected a regular image and nonnegative byte offset")
++
++    def read(mode, *args):
++        return subprocess.check_output(
++            ["unsquashfs", "-o", str(offset), mode, str(image.resolve()), *args],
++            text=True,
++        )
++
++    actual = routes(read("-cat", "etc/banana/systems.conf"))
++    files = {line.removeprefix("squashfs-root") for line in read("-ls").splitlines()
++             if line.startswith("squashfs-root/")}
++    cores = sorted(Path(f).name.removesuffix("_libretro.so") for f in files
++                   if str(Path(f).parent) == "/usr/lib/libretro" and f.endswith("_libretro.so"))
++    missing = {}
++    for system, command in actual.items():
++        try:
++            words = shlex.split(command)
++        except ValueError:
++            missing[system] = "malformed route"
++            continue
++        if not words:
++            missing[system] = "empty route"
++        elif words[0].startswith("/") and words[0] not in files:
++            missing[system] = words[0]
++        elif Path(words[0]).name in ("run-retroarch", "run-retroarch-duolite") and len(words) > 1 and words[1] not in cores:
++            missing[system] = words[1]
++    return dict(systems=len(actual), cores=cores, missing_paths_or_core_names=missing,
++                absent_sections=sorted(baseline.keys() - actual.keys()),
++                added_sections=sorted(actual.keys() - baseline.keys()),
++                changed_routes={k: actual[k] for k in sorted(actual.keys() & baseline.keys())
++                                if baseline[k] != actual[k]})
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("reference", type=Path, help="RG DS systems.conf")
++    parser.add_argument("image", type=Path)
++    parser.add_argument("--offset", type=int, default=0)
++    a = parser.parse_args()
++    print(json.dumps(compare(a.image, a.offset, routes(a.reference.read_text(encoding="utf-8-sig"))),
++                     indent=2, ensure_ascii=False))
+diff --git a/tools/tests/test-duo-front-diagnostics.py b/tools/tests/test-duo-front-diagnostics.py
+new file mode 100755
+index 00000000..c789171c
+--- /dev/null
++++ b/tools/tests/test-duo-front-diagnostics.py
+@@ -0,0 +1,69 @@
++#!/usr/bin/env python3
++"""Exercise actual SquashFS diagnostics with synthetic non-owner data."""
++from pathlib import Path
++import hashlib
++import json
++import subprocess
++import sys
++import tempfile
++
++tools=Path(__file__).resolve().parents[1]
++def run(script, *a, **kw):
++    return subprocess.run([sys.executable, str(tools/script), *map(str,a)], text=True, capture_output=True, **kw)
++
++with tempfile.TemporaryDirectory() as t:
++    d=Path(t)
++    root=d/"root"
++    conf=root/"etc/banana/systems.conf"
++    conf.parent.mkdir(parents=True)
++    conf.write_text("""[nes]
++run = /usr/libexec/banana/run-retroarch banananes %ROM%
++[gba]
++run = /usr/libexec/banana/run-retroarch-duolite gpsp %ROM%
++[psp]
++run = /usr/libexec/banana/absent %ROM%
++[empty]
++run =
++[quoted]
++run = "/usr/libexec/banana/has space" %ROM%
++[bad]
++run = "/bad
++""")
++    exe=root/"usr/libexec/banana"
++    exe.mkdir(parents=True)
++    for name in ["run-retroarch", "run-retroarch-duolite", "has space"]:
++        (exe/name).touch()
++    cores=root/"usr/lib/libretro"
++    cores.mkdir(parents=True)
++    (cores/"banananes_libretro.so").touch()
++    (cores/"nested").mkdir()
++    (cores/"nested/gpsp_libretro.so").touch()
++    ref=d/"reference.conf"
++    ref.write_text("[nes]\nrun = /old %ROM%\n[psp]\nrun = /usr/libexec/banana/absent %ROM%\n[nds]\nrun= /nds\n")
++    raw=d/"root.sqfs"
++    subprocess.run(["mksquashfs",str(root),str(raw),"-quiet","-no-progress","-processors","1","-noappend"],check=True)
++    img=d/"offset.img"
++    img.write_bytes(b"\0"*4096+raw.read_bytes())
++    def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
++    before=sha(img)
++    actual=run("duo-image-inventory.py",ref,img,"--offset",4096,check=True)
++    result=json.loads(actual.stdout)
++    assert result["systems"] == 6
++    assert result["cores"] == ["banananes"]
++    assert result["absent_sections"] == ["nds"]
++    assert result["missing_paths_or_core_names"] == {"gba":"gpsp","psp":"/usr/libexec/banana/absent","empty":"empty route","bad":"malformed route"}
++    assert result["added_sections"] == ["bad","empty","gba","quoted"]
++    assert result["changed_routes"] == {"nes":"/usr/libexec/banana/run-retroarch banananes %ROM%"}
++    assert sha(img)==before
++    direct=run("duo-image-inventory.py",ref,raw,check=True)
++    assert json.loads(direct.stdout)==result
++    assert run("duo-image-inventory.py",ref,img,"--offset",-1).returncode != 0
++    assert run("duo-image-inventory.py",ref,img,"--offset",999999999).returncode != 0
++    log="secret/title ignored close_ms=7\nmenu-audio prime setup_ms=702 rc=0\nmenu-audio first-cue setup_ms=800 accepted_ms=801\nmenu-audio handoff residual_wait_ms=122.5 safe_preflight_ms=15 closed_by_ms=137.5\nmenu-audio first-cue accepted_ms=804\nmenu-audio drop_ms=1 close_ms=1500\n"
++    out=run("duo-audio-report.py",input=log,check=True).stdout
++    audio=json.loads(out)
++    assert audio["accepted_ms"] == {"samples":2,"min":801.0,"max":804.0,"last":804.0}
++    assert audio["close_ms"]["min"]==1500 and audio["prime_setup_ms"]["last"]==702
++    assert audio["residual_wait_ms"]["last"]==122.5 and "secret/title" not in out
++    assert run("duo-audio-report.py",input="unrelated close_ms=7").returncode != 0
++print("PASS raw+offset inventory, missing paths/core, quoted and malformed routes, no write, timing aggregation and privacy")
+diff --git a/ui/src/main.cpp b/ui/src/main.cpp
+index 0fe8045a..0e91693b 100644
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -3496,16 +3496,17 @@ int main(int argc, char** argv)
+ 	if (!speakereq::applySaved(o.data, speakereq::shareDir(o.assets)))
+ 		logf("speaker EQ: %s can't be written", speakereq::livePath().c_str());
+ 
+-	const bool duoMenuAudio = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
+-	                                             "/proc/cmdline", false) == "duolite";
+-	const bool duoUiPacing = duoMenuAudio;
++	const auto homeBoard = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
++	                                             "/proc/cmdline", false);
++	const bool duoUiPacing = homeBoard == "duolite";
++	const bool duoMenuAudio = duoUiPacing || sm7750caps::board(homeBoard);
+ 	be.enableParallelScaled(duoUiPacing && disp.duoLiteGeometry());
+ 	disp.enableLiteVectorScanout(duoUiPacing && disp.duoLiteGeometry());
+     const bool duoDisplayTrace=duoUiPacing && envOr("BANANA_DUO_DISPLAY_TRACE","1") != "0";
+ 	disp.enableDuoDisplayTrace(duoDisplayTrace);
+ 	const bool duoIndependent = duoUiPacing && envOr("BANANA_DUO_HOME_INDEPENDENT","1") != "0";
+ 	const bool duoPartialCopy = duoUiPacing && envOr("BANANA_DUO_HOME_PARTIAL_COPY","1") != "0";
+-	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio);
++	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio && envOr("BANANA_DUO_AUDIO_TRACE", duoUiPacing ? "1" : "0") != "0");
+ 	FrameStats fstat;
+ 	ClockBoost boost;
+ 	sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
+diff --git a/ui/src/sound.cpp b/ui/src/sound.cpp
+index 5f95a96a..24499283 100644
+--- a/ui/src/sound.cpp
++++ b/ui/src/sound.cpp
+@@ -375,7 +375,7 @@ namespace banana
+ 	void Sound::runDuo()
+ 	{
+ #ifdef BANANA_ALSA
+-		// Only SM6125 Duo Lite calls this worker. Bounded silence starts
++		// Duo family menu worker. Bounded silence starts
+ 		// the PCM before interactive playback and keeps the mixer format
+ 		// stable across ordinary mono/stereo cues; no driver gain changes.
+ 		const auto QUIET = std::chrono::seconds(60);
+diff --git a/ui/tests/duo-game-menu-host-test.py b/ui/tests/duo-game-menu-host-test.py
+index 12497641..12098267 100644
+--- a/ui/tests/duo-game-menu-host-test.py
++++ b/ui/tests/duo-game-menu-host-test.py
+@@ -48,7 +48,7 @@ struct Input {
+     int fds(int*, int) {return 0;}
+     template <typename F> void read(int,F) {}
+ };
+-bool originalGameMenu(Display&,SoftBackend&,Input&,pid_t,int,int,const std::string&,const volatile sig_atomic_t*,int,bool);
++bool originalGameMenu(Display&,SoftBackend&,Input&,pid_t,int,int,const std::string&,const volatile sig_atomic_t*,int,bool,bool);
+ }
+ ''')
+  (t/'src/test.cpp').write_text(r'''
+@@ -111,16 +111,29 @@ static void child(int r,int w,int mode) {
+         } else if (!strcmp(s,"BANANA_MENU RESET\n")) {
+             reset=true;dprintf(w,"BANANA_MENU RESET OK\n");
+         } else if (!strcmp(s,"BANANA_MENU RESUME\n")) {
+-            _exit((mode==0 && saved && loaded && reset)||mode==2 ? 20 : 21);
++            if (mode==2) _exit(20); // PAUSE cancellation is not a completed menu handback.
++            if (mode==5) _exit(27); // Guest exited without first restored frame ACK.
++            if (mode==0 && saved && loaded && reset) {
++                dprintf(w,"BANANA_MENU RESUME OK\n");
++                // Stay alive until the host consumes the first-frame receipt.
++                if (fgets(s,sizeof s,f)) _exit(77);
++                _exit(20);
++            }
++            _exit(21);
+         } else if (!strcmp(s,"BANANA_MENU ADVANCED\n")) {
+-            _exit(mode==4 ? 22 : 23);
++            if(mode==4) {
++                dprintf(w,"BANANA_MENU ADVANCED OK\n");
++                if (fgets(s,sizeof s,f)) _exit(77);
++                _exit(22);
++            }
++            _exit(23);
+         } else _exit(77);
+     }
+     _exit(mode==1 ? 24 : 25);
+ }
+ int main() {
+     signal(SIGPIPE,SIG_IGN);
+-    for(scenario=0;scenario<5;++scenario) {
++    for(scenario=0;scenario<6;++scenario) {
+         int commands[2], replies[2]; assert(pipe(commands)==0 && pipe(replies)==0);
+         pid_t pid=fork(); assert(pid>=0);
+         if(!pid){setpgid(0,0);close(commands[1]);close(replies[0]);child(commands[0],replies[1],scenario);}
+@@ -130,14 +143,15 @@ int main() {
+         assert(pfd>=0);
+         Display display; SoftBackend soft; Input input; disp=&display; opened=0;
+         auto start=std::chrono::steady_clock::now();
+-        bool ok=originalGameMenu(display,soft,input,pid,commands[1],replies[0],"test.rom",nullptr,pfd,true);
++        bool ok=originalGameMenu(display,soft,input,pid,commands[1],replies[0],"test.rom",nullptr,pfd,true,true);
+         auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count();
+         close(commands[1]);close(replies[0]);close(pfd);
+-        const bool on=scenario==0 || scenario==4;
+-        assert(ok==on && opened==int(on) && display.borrowed==int(on) && display.given==int(on));
++        const bool on=scenario==0 || scenario==4 || scenario==5;
++        const bool acknowledged=on && scenario!=5;
++        assert(ok==acknowledged && opened==int(on) && display.borrowed==int(on) && display.given==int(on));
+         assert(ms<(scenario==2 ? 1200 : scenario==1 ? 750 : scenario==3 ? 325 : 1500));
+         int code=-1; assert(waitpid(pid,&code,0)==pid && WIFEXITED(code));
+-        const int expect[]={20,24,20,26,22};
++        const int expect[]={20,24,20,26,22,27};
+         assert(WEXITSTATUS(code)==expect[scenario]);  // RESUME, no false ACK/menu, cancel PAUSE, crash, explicit advanced
+         std::printf("PASS compiled original_game_menu case %d in %lldms\n",scenario,(long long)ms);
+     }

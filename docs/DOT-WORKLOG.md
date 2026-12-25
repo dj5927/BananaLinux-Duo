@@ -446,3 +446,7 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Fifth actual SM A53 named link Kyuhachi completed (prior four preserved). Actual previous Lite selected the same private vendored zlib but host CMake3.28.3; SM CMake4.2.3 rejects its old minimum. Source-only v4 branch now published with exact hash-guarded one-line vendored CMake policy range; no global override, no Lite change, exact selected notice coverage. Metadata-only actual v4 graph shows same archive map and only GBADS license/notice field delta.
 - Original completed outputs and failed log remain unchanged. Approved separate verified private working copy plus isolated canonical-path namespace for fresh source/legal evidence only; actual compile retry requires separate exact legal review. No retry launched yet.
 - Lite Stage2 initial private profile/SD awaits owner backup confirmation; no key/profile/image changes.
+
+## 2026-12-25 18:50 KST — Verified retry preparation check
+- SM v4 exact original work-tree read-only evidence process remains live (about ten minutes elapsed), before any copy/namespace source/legal retry. No old output mutation or compile retry; five completed engine witnesses preserved.
+- Lite B root and private Stage2 readiness unchanged; owner backup/disposable SD response pending.

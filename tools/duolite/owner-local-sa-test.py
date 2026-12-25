@@ -20,7 +20,7 @@ GPU_BYTES=b"duolite-gpu-sa-development-no-runtime-v1\n"
 TEST_FORMAT="duolite-owner-local-sa-test-review-v2"
 TEST_SCOPE="owner-local expendable SD physical test only; no runtime qualification, OTA or redistribution"
 ENGINES=("bananads","easyrpg","kyuhachi")
-COMPONENT_FORMAT="duolite-private-sa-component-delta-v2"
+COMPONENT_FORMAT="duolite-private-sa-component-delta-v2.1"
 COMPONENTS={
     "usr/bin/banana-ui":"elf",
     "usr/bin/retroarch":"elf",
@@ -30,6 +30,7 @@ COMPONENTS={
     "usr/libexec/banana/run-rpg":"script",
     "usr/libexec/banana/run-rpg-duolite":"script",
     "usr/libexec/banana/ra-settings.py":"script",
+    "usr/libexec/banana/kairo98-lite-storage.py":"script",
     "usr/libexec/banana/run-kyuhachi":"script",
     "usr/libexec/banana/standalone_storage.py":"script",
 }

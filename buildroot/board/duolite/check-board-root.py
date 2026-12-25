@@ -19,10 +19,13 @@ if (root / "etc/banana/update-family").read_text().strip() != "duolite-rgds-v1":
     raise SystemExit("unexpected update family")
 if os.path.lexists(root / "etc/banana/update-enabled"):
     raise SystemExit("development image must not enable OTA")
+if any(os.path.lexists(root / "etc/banana" / name) for name in ("private-ota-enabled", "private-ota-identity.json", "private-ota-public.pem")):
+    raise SystemExit("ordinary development root must not contain private OTA identity or enable marker")
 required_exec = (
     "etc/init.d/rcS", "usr/libexec/banana/update", "usr/libexec/banana/update-duolite-boot",
     "usr/libexec/banana/update-duolite-rgds", "usr/libexec/banana/duolite-ota-preflight",
     "usr/libexec/banana/duo-ota-feed-policy",
+    "usr/libexec/banana/duolite-private-ota-policy",
     "usr/libexec/banana/duolite-launch-hardware", "usr/libexec/banana/duolite-audio",
     "usr/libexec/banana/volume-duolite",
     "usr/libexec/banana/duolite-sd-profile", "usr/libexec/banana/duolite-service",

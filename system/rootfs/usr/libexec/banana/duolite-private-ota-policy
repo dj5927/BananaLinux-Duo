@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Strict signed owner-only update verification; no block devices or mounts.
+
+The host/fixture API is independent of the actual runtime guard. The shell
+updater must first admit the exact external SD layout before runtime extraction.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+
+
+_spec = spec_from_loader("duolite_preflight", SourceFileLoader("duolite_preflight", str(Path(__file__).with_name("duolite-ota-preflight"))))
+ota = module_from_spec(_spec); _spec.loader.exec_module(ota)
+BOARD = "duolite"
+FAMILY = "duolite-rgds-v1"
+COMPATIBLE = b"retroidpocket,duolite\0qcom,sm6125\0"
+LAYOUT = "duolite-gpt-fat16-256m-ab1g-exfat-v1"
+IDENTITY_SCHEMA = "banana-duolite-private-owner-identity-v1"
+UPDATE_SCHEMA = "banana-duolite-private-local-update-v1"
+MODE = "private-owner-only-test"
+MARKER = b"duolite-private-local-ota-test-v1\n"
+OWNER_MARKER = b"duolite-owner-local-sd-test-not-ota-v1.0\n"
+IDENTITY_PATH = Path("/etc/banana/private-ota-identity.json")
+PUBLIC_KEY_PATH = Path("/etc/banana/private-ota-public.pem")
+ENABLE_PATH = Path("/etc/banana/private-ota-enabled")
+UPDATES = Path("/data/banana/updates")
+RUN = Path("/run")
+SHA = re.compile("[0-9a-f]{64}")
+SPKI = bytes.fromhex("302a300506032b6570032100")
+OPENSSL = "/usr/bin/openssl"
+
+
+def need(ok, message):
+    if not ok: raise ValueError(message)
+
+
+def sha(data): return hashlib.sha256(data).hexdigest()
+
+
+def canonical(obj):
+    return (json.dumps(obj, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+
+
+def parse(data):
+    need(0 < len(data) <= 16384, "oversized or empty signed metadata")
+    def pairs(rows):
+        d = {}
+        for k, v in rows:
+            need(k not in d, "duplicate signed metadata field")
+            d[k] = v
+        return d
+    obj = json.loads(data.decode("ascii"), object_pairs_hook=pairs)
+    need(type(obj) is dict and canonical(obj) == data, "noncanonical signed metadata")
+    return obj
+
+
+def immutable_identity(data):
+    v = parse(data)
+    need(set(v) == {"schema", "mode", "board", "family", "layout", "owner_id", "release", "key_sha256",
+                   "source_receipt_sha256", "owner_firmware_receipt_sha256"} and
+         (v["schema"], v["mode"], v["board"], v["family"], v["layout"]) == (IDENTITY_SCHEMA, MODE, BOARD, FAMILY, LAYOUT),
+         "wrong private identity/profile")
+    need(isinstance(v["owner_id"], str) and re.fullmatch("[0-9a-f]{32}", v["owner_id"]) is not None and
+         all(isinstance(v[k], str) and SHA.fullmatch(v[k]) for k in ("key_sha256", "source_receipt_sha256", "owner_firmware_receipt_sha256")), "invalid owner/key/source identity")
+    need(isinstance(v["release"], str) and len(v["release"]) <= 64, "bad release identity")
+    ota.version_key(v["release"])
+    return v
+
+
+def regular_bytes(path, limit, immutable=False, mode=0o444):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        need(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit and path.resolve() == path.absolute(), "unsafe ordinary file")
+        if immutable:
+            need(st.st_uid == st.st_gid == 0 and stat.S_IMODE(st.st_mode) == mode, "wrong immutable private identity file")
+        with os.fdopen(os.dup(fd), "rb") as f: data = f.read(limit + 1)
+        need(len(data) == st.st_size, "file changed while reading")
+        return data
+    finally: os.close(fd)
+
+
+def ssl(args, *, out=False):
+    result = subprocess.run([OPENSSL, *args], check=True, timeout=30, capture_output=True,
+                            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    return result.stdout if out else result
+
+
+def key_fingerprint(key, work):
+    f = work / "key.pem"
+    with f.open("xb") as w: w.write(key)
+    der = ssl(["pkey", "-pubin", "-in", str(f), "-outform", "DER"], out=True)
+    need(len(der) == len(SPKI) + 32 and der.startswith(SPKI), "not an Ed25519 public key")
+    return sha(der)
+
+
+def verify_signature(identity, key, data, signature, work_parent=None):
+    need(len(signature) == 64, "wrong Ed25519 signature length")
+    with tempfile.TemporaryDirectory(prefix="duo-private-signature-", dir=work_parent) as tmp:
+        p = Path(tmp)
+        need(key_fingerprint(key, p) == identity["key_sha256"], "wrong pinned owner key")
+        (p / "manifest").write_bytes(data); (p / "signature").write_bytes(signature)
+        try:
+            ssl(["pkeyutl", "-verify", "-pubin", "-inkey", str(p / "key.pem"), "-rawin",
+                 "-in", str(p / "manifest"), "-sigfile", str(p / "signature")])
+        except subprocess.CalledProcessError as e: raise ValueError("owner signature verification failed") from e
+
+
+def verify_manifest(identity_data, data):
+    source = immutable_identity(identity_data)
+    m = parse(data)
+    need(set(m) == {"schema", "mode", "from_identity_sha256", "target_identity", "archive", "members"} and
+         (m["schema"], m["mode"], m["from_identity_sha256"]) == (UPDATE_SCHEMA, MODE, sha(identity_data)), "update does not bind this exact installed owner identity")
+    target = immutable_identity(canonical(m["target_identity"]))
+    need(all(target[k] == source[k] for k in ("owner_id", "key_sha256", "board", "family", "layout", "mode")) and
+         ota.version_key(target["release"]) > ota.version_key(source["release"]), "foreign owner/model/key or non-newer release")
+    name = "banana-duolite-rgds-" + target["release"] + ".update.tar"
+    row = m["archive"]
+    need(type(row) is dict and set(row) == {"name", "bytes", "sha256"} and row["name"] == name and
+         type(row["bytes"]) is int and 0 < row["bytes"] <= ota.MAX_ROOT + 128*1024**2 and isinstance(row["sha256"], str) and SHA.fullmatch(row["sha256"]), "wrong signed archive identity")
+    members = m["members"]
+    need(type(members) is dict and set(members) == ota.REQUIRED, "wrong signed member roster")
+    for key, v in members.items():
+        maxsize = 100*1024**2 if key == "Image" else 4*1024**2 if key == ota.DTB else ota.MAX_ROOT if key == "rootfs.squashfs" else 4096
+        need(type(v) is dict and set(v) == {"bytes", "sha256"} and type(v["bytes"]) is int and
+             0 < v["bytes"] <= maxsize and isinstance(v["sha256"], str) and SHA.fullmatch(v["sha256"]), "bad signed member size/hash")
+    return source, target, m
+
+
+def stream_hash(f):
+    h=hashlib.sha256()
+    for chunk in iter(lambda: f.read(1024*1024), b""): h.update(chunk)
+    return h.hexdigest()
+
+
+def dtb_compatible(data):
+    """Bounded read-only root property check, not a DT/device boot proof."""
+    need(40 <= len(data) <= 4*1024**2, "invalid DTB size")
+    magic, total, so, strings, _, ver, _, _, nstr, nstruct = struct.unpack_from(">10I", data)
+    need(magic == 0xd00dfeed and total == len(data) and ver >= 17 and
+         40 <= so <= total-nstruct and 40 <= strings <= total-nstr, "invalid DTB header")
+    pos, end, depth, found = so, so+nstruct, 0, None
+    while pos+4 <= end:
+        tok = struct.unpack_from(">I",data,pos)[0]; pos += 4
+        if tok == 1:
+            finish = data.find(b"\0",pos,end)
+            need(finish >= pos, "invalid DTB node")
+            if depth == 0: need(finish == pos, "DTB root node not empty")
+            pos = (finish+4)&~3; depth += 1
+        elif tok == 2:
+            need(depth > 0, "invalid DTB depth"); depth -= 1
+            if depth==0: break
+        elif tok == 3:
+            need(depth > 0 and pos+8 <= end, "invalid DTB property")
+            count, at = struct.unpack_from(">II",data,pos); pos += 8
+            need(at < nstr and pos+count <= end, "invalid DTB property range")
+            last = data.find(b"\0",strings+at,strings+nstr)
+            need(last >= strings+at, "invalid DTB property name")
+            if depth == 1 and data[strings+at:last] == b"compatible":
+                need(found is None, "duplicate DTB root compatible")
+                found = data[pos:pos+count]
+            pos = (pos+count+3)&~3
+        elif tok == 4: continue
+        else: raise ValueError("invalid DTB structure token")
+    need(depth == 0 and found == COMPATIBLE, "wrong exact Duo Lite DTB compatible tuple")
+
+
+def verify_archive(path, target, m, extract=None):
+    need(path.name == m["archive"]["name"] and path.resolve() == path.absolute(), "wrong archive path")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    created = False
+    try:
+        st = os.fstat(fd)
+        need(stat.S_ISREG(st.st_mode) and st.st_size == m["archive"]["bytes"], "wrong signed archive size")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            need(stream_hash(stream) == m["archive"]["sha256"], "wrong signed outer archive hash")
+            stream.seek(0)
+            with tarfile.open(fileobj=stream, mode="r:") as t:
+                prefix = path.name[:-4] + "/"
+                entries = {}
+                for entry in t:
+                    need(entry.isreg() and entry.name.startswith(prefix), "unsafe archive member")
+                    n = entry.name[len(prefix):]
+                    need(n in ota.REQUIRED | {"sha256sums"} and n not in entries, "unexpected/duplicate archive member")
+                    need(entry.size == m["members"][n]["bytes"] if n != "sha256sums" else 0 < entry.size <= 4096, "signed member size mismatch")
+                    entries[n] = entry
+                need(set(entries) == ota.REQUIRED | {"sha256sums"}, "incomplete signed archive")
+                declared = "".join(m["members"][k]["sha256"]+"  "+k+"\n" for k in sorted(ota.REQUIRED)).encode("ascii")
+                need(t.extractfile(entries["sha256sums"]).read() == declared, "inner checksum roster differs from signed metadata")
+                for k, expected in (("board", ota.FAMILY), ("family", ota.FAMILY), ("VERSION", (target["release"]+"\n").encode("ascii"))):
+                    need(t.extractfile(entries[k]).read() == expected, "wrong signed archive identity member")
+                dtb_compatible(t.extractfile(entries[ota.DTB]).read())
+                image_header = t.extractfile(entries["Image"]).read(64)
+                need(len(image_header)==64 and image_header[56:60]==b"ARM\x64", "signed kernel not ARM64 Image")
+                need(t.extractfile(entries["rootfs.squashfs"]).read(4)==b"hsqs", "signed root not little-endian SquashFS")
+                if extract is not None:
+                    extract.mkdir(mode=0o700); created = True
+                for k in ota.REQUIRED:
+                    h = hashlib.sha256()
+                    with t.extractfile(entries[k]) as f:
+                        if extract is None:
+                            for chunk in iter(lambda: f.read(1024*1024), b""): h.update(chunk)
+                        else:
+                            with (extract/k).open("xb") as out:
+                                for chunk in iter(lambda: f.read(1024*1024), b""):
+                                    h.update(chunk); out.write(chunk)
+                    need(h.hexdigest() == m["members"][k]["sha256"], "wrong signed member hash: "+k)
+            stream.seek(0)
+            need(stream_hash(stream) == m["archive"]["sha256"], "archive changed during verification")
+        if extract is not None:
+            (extract/"sha256sums").write_bytes(declared)
+    except BaseException:
+        if created: shutil.rmtree(extract, ignore_errors=True)
+        raise
+    finally: os.close(fd)
+
+
+def verify(identity_data, key, manifest_data, signature, archive, extract=None, work_parent=None):
+    source, target, m = verify_manifest(identity_data, manifest_data)
+    verify_signature(source, key, manifest_data, signature, work_parent)
+    verify_archive(archive, target, m, extract)
+    return m
+
+
+def mount_record(path):
+    lines = Path("/proc/self/mountinfo").read_text().splitlines()
+    records = [l.split(" - ",1) for l in lines if len(l.split()) >= 7 and l.split()[4] == path]
+    need(len(records)==1 and len(records[0])==2, "missing/ambiguous trusted mount")
+    left, right = records[0][0].split(), records[0][1].split()
+    return left[2], set(left[5].split(",")), right[0]
+
+
+def card_witness(require_boot_ro=False, *, sysblock=Path("/sys/class/block"), sysdev=Path("/sys/dev/block"), read_mount=mount_record):
+    # Optional arguments are only used by non-device unit fixtures. The
+    # actual updater always invokes this with fixed live paths.
+    parent=(sysblock/"mmcblk0").resolve(strict=True)
+    need((parent/"device/type").read_text().strip()=="SD" and (parent/"removable").read_text().strip()=="1", "not removable SD parent")
+    seq=(parent/"diskseq").read_text().strip()
+    need(seq.isdecimal() and 0<int(seq)<=0xffffffffffffffff, "missing external SD generation")
+    devices={}
+    for n, start, sectors, label in ((1,32768,524288,"boot"),(2,557056,2097152,"banana-root-a"),
+                                     (3,2654208,2097152,"banana-root-b"),(4,4751360,None,"banana-data")):
+        p=(sysblock/f"mmcblk0p{n}").resolve(strict=True)
+        need(p.parent==parent and (p/"partition").read_text().strip()==str(n) and (p/"start").read_text().strip()==str(start), "wrong external partition parent/offset")
+        if sectors is None: need(int((p/"size").read_text())>0, "missing writable data extent")
+        else: need((p/"size").read_text().strip()==str(sectors), "wrong fixed slot geometry")
+        need("PARTNAME="+label in (p/"uevent").read_text().splitlines(), "wrong external partition label")
+        dev=(p/"dev").read_text().strip()
+        need(re.fullmatch(r"[0-9]+:[0-9]+",dev) and (sysdev/dev).resolve(strict=True)==p, "wrong block device identity")
+        devices[n]=dev
+    rootdev, rootflags, rootfs=read_mount("/")
+    bootdev, bootflags, bootfs=read_mount("/boot")
+    datadev, dataflags, datafs=read_mount("/data")
+    need(rootdev in (devices[2],devices[3]) and rootfs=="squashfs" and "ro" in rootflags and "rw" not in rootflags and
+         bootdev==devices[1] and bootfs=="vfat" and (not require_boot_ro or "ro" in bootflags) and
+         datadev==devices[4] and datafs=="exfat" and "rw" in dataflags, "root/boot/data not exact same SD profile")
+    need((parent/"diskseq").read_text().strip()==seq, "external SD replaced during witness")
+    return {"DISKSEQ":seq,"SLOT":"a" if rootdev==devices[2] else "b", "INACTIVE_DEV":devices[3] if rootdev==devices[2] else devices[2]}
+
+
+def runtime_files(receipt, archive, extract):
+    need(os.geteuid() == 0 and not any(os.path.lexists("/etc/banana/"+m) for m in ("owner-root-incomplete", "update-enabled")), "incomplete/public OTA root refused")
+    _, flags, fs = mount_record("/")
+    need(fs == "squashfs" and "ro" in flags and "rw" not in flags, "owner identity not immutable rootfs")
+    need(Path("/sys/firmware/devicetree/base/compatible").read_bytes() == COMPATIBLE, "wrong exact live Duo Lite DT")
+    # Preserve the exact existing SA owner-test identity. That marker by
+    # itself NEVER enables an update; only a distinct reviewed private key
+    # profile is accepted here. Public updater guards remain unchanged.
+    need(regular_bytes(Path("/etc/banana/owner-local-test-only"), 256, True, 0o644) == OWNER_MARKER, "not exact existing owner test identity")
+    need(regular_bytes(ENABLE_PATH, 256, True) == MARKER, "private supervised owner-local OTA test not enabled")
+    identity = regular_bytes(IDENTITY_PATH, 16384, True)
+    key = regular_bytes(PUBLIC_KEY_PATH, 4096, True)
+    v = immutable_identity(identity)
+    for name, expected in (("board", BOARD), ("update-family", FAMILY), ("release", v["release"])):
+        need(Path("/etc/banana/"+name).read_text() == expected+"\n", "wrong installed owner runtime identity")
+    d = receipt.stat(); _, _, runfs = mount_record("/run")
+    need(runfs == "tmpfs" and receipt.parent == RUN and receipt.name.startswith("banana-private-ota.") and receipt.resolve()==receipt.absolute() and
+         stat.S_ISDIR(d.st_mode) and d.st_uid == d.st_gid == 0 and stat.S_IMODE(d.st_mode) == 0o700 and d.st_dev == RUN.stat().st_dev, "untrusted private manifest receipt workspace")
+    if archive is not None:
+        need(archive.parent == UPDATES and UPDATES.resolve()==UPDATES.absolute() and (extract is None or extract == UPDATES/".unpack"), "private OTA requires verified external SD update directory")
+    data_dev, _, datafs = mount_record("/data")
+    need(datafs == "exfat" and data_dev == f"{os.major(UPDATES.stat().st_dev)}:{os.minor(UPDATES.stat().st_dev)}", "private package directory not same SD data mount")
+    return identity, key, card_witness(require_boot_ro=archive is not None)
+
+
+def record(receipt, m, manifest_data, card):
+    target = m["target_identity"]
+    values = {"sha256sums": "".join(m["members"][k]["sha256"]+"  "+k+"\n" for k in sorted(ota.REQUIRED)).encode("ascii"),
+              "VERSION": (target["release"]+"\n").encode("ascii"), "FAMILY": ota.FAMILY,
+              "ROOT_SIZE": (str(m["members"]["rootfs.squashfs"]["bytes"])+"\n").encode("ascii"),
+              "MANIFEST_SHA256": (sha(manifest_data)+"\n").encode("ascii")}
+    values.update({k:(v+"\n").encode("ascii") for k,v in card.items()})
+    for n, expected in values.items():
+        path = receipt/n
+        if os.path.lexists(path):
+            need(regular_bytes(path, 4096) == expected, "signed update changed after first admission")
+        else:
+            with path.open("xb") as f: f.write(expected)
+            path.chmod(0o600)
+
+
+def recheck(receipt, card, fd=None):
+    for k,v in card.items():
+        need(regular_bytes(receipt/k,256)==(v+"\n").encode("ascii"),"external SD generation/slot changed")
+    if fd is not None:
+        info=os.fstat(fd)
+        major,minor=(int(x) for x in card["INACTIVE_DEV"].split(":"))
+        need(stat.S_ISBLK(info.st_mode) and info.st_rdev==os.makedev(major,minor), "opened descriptor is not the exact inactive SD slot")
+
+
+if __name__ == "__main__":
+    try:
+        p=argparse.ArgumentParser(description=__doc__)
+        p.add_argument("--runtime", action="store_true", required=True)
+        p.add_argument("--archive", type=Path)
+        p.add_argument("--receipt", type=Path, required=True)
+        p.add_argument("--extract", type=Path)
+        p.add_argument("--recheck",action="store_true")
+        p.add_argument("--fd",type=int)
+        a=p.parse_args()
+        need((a.recheck and a.archive is None and a.extract is None) or (not a.recheck and a.archive is not None and a.fd is None), "wrong private OTA verification mode")
+        identity, key, card = runtime_files(a.receipt, a.archive, a.extract)
+        if a.recheck:
+            recheck(a.receipt,card,a.fd)
+            print("PASS");sys.exit(0)
+        md = regular_bytes(Path(str(a.archive)+".owner-manifest.json"),16384)
+        sig = regular_bytes(Path(str(a.archive)+".owner-manifest.sig"),64)
+        # Revalidate before extracting; the trusted receipt must not change.
+        _, target, m = verify_manifest(identity, md)
+        verify_signature(immutable_identity(identity), key, md, sig, a.receipt)
+        record(a.receipt, m, md, card)
+        verify_archive(a.archive, target, m, a.extract)
+        print(target["release"])
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError, tarfile.TarError, subprocess.SubprocessError) as e:
+        print("private OTA refused: "+str(e), file=sys.stderr); sys.exit(1)

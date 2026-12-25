@@ -32,12 +32,12 @@ def package(images,out,unsquashfs,qualification_only=False):
     for name,value in (("board",b"duolite\n"),("update-family",preflight.FAMILY),("release",(ver+"\n").encode())):
         observed=subprocess.run([str(unsquashfs),"-cat",str(root),"etc/banana/"+name],check=True,capture_output=True,timeout=30).stdout
         if observed!=value:raise ValueError("wrong root marker "+name)
-    for marker in ("owner-root-incomplete","owner-local-test-only"):
+    for marker in ("owner-root-incomplete","owner-local-test-only","private-ota-enabled","private-ota-identity.json","private-ota-public.pem"):
         path="etc/banana/"+marker
         contents=subprocess.run([str(unsquashfs),"-cat",str(root),path],check=False,capture_output=True,timeout=30)
         listing=subprocess.run([str(unsquashfs),"-ls",str(root),path],check=False,capture_output=True,timeout=30)
         if contents.returncode==0 or ("squashfs-root/"+path).encode() in listing.stdout.splitlines():
-            raise ValueError("owner-clean incomplete root cannot be sealed as OTA" if marker=="owner-root-incomplete" else "owner-local test root cannot be sealed as OTA")
+            raise ValueError("owner-clean incomplete root cannot be sealed as OTA" if marker=="owner-root-incomplete" else "owner-local test root/private identity cannot be sealed as public OTA")
     enabled=subprocess.run([str(unsquashfs),"-cat",str(root),"etc/banana/update-enabled"],check=False,capture_output=True,timeout=30)
     if enabled.returncode == 0:
         raise ValueError("unexpected OTA activation marker on private qualification root")

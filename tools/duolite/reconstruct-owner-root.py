@@ -178,7 +178,8 @@ def check_root(pseudo,version):
     require(pseudo.entries["/"][3:5]==(0,0),"root ownership not root:root")
     for name,value in (("board","duolite"),("update-family",FAMILY),("release",version)):
         require(pseudo.read("etc/banana/"+name)==(value+"\n").encode(),"wrong board/family/version")
-    require("etc/banana/update-enabled" not in pseudo.entries,"OTA enabled marker forbidden")
+    require(not any("etc/banana/"+name in pseudo.entries for name in ("update-enabled","private-ota-enabled","private-ota-identity.json","private-ota-public.pem")),
+            "OTA enable/identity marker forbidden in normal owner reconstruction")
 
 def image_info(path):
     with path.open("rb") as f: hdr=f.read(96)

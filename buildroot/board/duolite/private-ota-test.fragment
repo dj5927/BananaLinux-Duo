@@ -1,0 +1,6 @@
+# Supervised owner-private local OTA candidate feature only.
+# Never appended to normal owner-clean or public image defaults.
+# The existing target library is present, but its Ed25519 CLI is not.
+BR2_PACKAGE_OPENSSL=y
+BR2_PACKAGE_LIBOPENSSL=y
+BR2_PACKAGE_LIBOPENSSL_BIN=y

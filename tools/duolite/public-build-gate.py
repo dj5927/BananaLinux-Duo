@@ -304,7 +304,7 @@ def rootfs(work):
     for row in listing.splitlines():
         if 'squashfs-root/' not in row:continue
         name=row.split('squashfs-root/',1)[1].split(' -> ',1)[0]
-        need(name!='etc/banana/update-enabled','unexpected OTA marker')
+        need(name not in ('etc/banana/update-enabled','etc/banana/private-ota-enabled','etc/banana/private-ota-identity.json','etc/banana/private-ota-public.pem'),'unexpected OTA marker or owner key profile')
         need(name!='usr/libexec/banana/duolite-ota-feed','private OTA feed in compressed public root')
         need(name!='etc/banana/duolite-ra-vulkan-qualified','unexpected Vulkan runtime admission marker')
         if name in ('lib/firmware','usr/lib/firmware') or name.startswith(('lib/firmware/','usr/lib/firmware/')):

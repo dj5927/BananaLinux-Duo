@@ -10,17 +10,23 @@ python3 -B "$here/check-readback.py" "$root"
 mkdir "$dest"
 cd "$dest"
 python3 -B "$here/slim.py" "$root/lib/modules" stripped "${prefix}strip" "${prefix}objdump"
+python3 -B "$here/preload-pins.py" "$root" pinned.json
 cp -al "$root" compact
 python3 - <<'PY'
 from pathlib import Path
 import os
+import json
+pinned=set(json.loads(Path("pinned.json").read_text()))
 for module in Path('stripped').rglob('*.ko'):
+    if str(module.relative_to("stripped")) in pinned:
+        continue
     target = Path('compact/lib/modules')/module.relative_to('stripped')
     a, b = module.stat(), target.lstat()
     if (a.st_mode, a.st_uid, a.st_gid) != (b.st_mode, b.st_uid, b.st_gid):
         raise ValueError('unexpected module metadata')
     os.replace(module, target)
 PY
+python3 -B "$here/preload-pins.py" compact
 mkdir indices
 depmod -b "$PWD/compact" -o "$PWD/indices" 7.2.6
 for name in modules.dep modules.alias modules.softdep modules.symbols; do
@@ -29,6 +35,7 @@ done
 mksquashfs compact compact.sqfs -noappend -no-progress -processors 4 -all-time 0 -mkfs-time 0 -comp gzip -no-exports
 unsquashfs -processors 3 -no-progress -d readback compact.sqfs
 python3 -B "$here/check-readback.py" readback
+python3 -B "$here/preload-pins.py" readback
 python3 - <<'PY'
 from pathlib import Path
 import filecmp

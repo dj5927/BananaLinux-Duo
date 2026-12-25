@@ -72,3 +72,28 @@ digest, verifies the original region, retries the full copy and reads
 selected files from each region by offset. It does not simulate a power
 cut, mount a filesystem, choose a boot slot or establish recovery. There is
 no boot entry, PID1 change, updater, firmware or model admission in this test.
+
+## Correction for the SM7750 early module checks
+
+The earlier 278,687,744-byte compact study is unsuitable for early boot.
+Its stripped objects matched the runtime sections, BTF and relocation checks
+but failed the actual module receipt check for both profiles. Do not use it
+as a boot root. The compact recipe now keeps the union of modules named by
+both original preload receipts unchanged and checks their hashes plus the
+module indexes before packaging and after extraction. The original receipt
+files are unchanged. Run python3 -B preload-pins.py ROOT to check a trusted
+offline input. These local receipts are not an independent trust anchor.
+
+The corrected root measured 279,654,400 bytes. In a private mount namespace
+the original board, preload and firmware selection code ran as namespace
+PID1 over the read-only SquashFS. The installed preload helper inspected
+the two ESP DTBs with simulated sysfs data and modprobe --show-depends.
+The old root failed with a module closure mismatch. The corrected copy
+passed for Duo and Duo Lite Plus, with the Plus-specific touch module.
+No kernel module was inserted and no device input was tested.
+
+The owner-local Lab28 SD experiment uses this copy in A and the original
+prototype root in B. It retains the shared diagnostic session, volatile
+data and muted audio. The added core files and loader fixtures do not
+enable new systems in the session. No automatic update feed, successful
+hardware boot, rights clearance or public firmware release is implied.

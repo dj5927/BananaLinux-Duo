@@ -133,6 +133,56 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual({p:p.read_bytes() for p in originals},originals)
         self.assertFalse((self.data/'ra-settings').exists())
 
+    def test_lite_ps1_selected_native_profile_passes_actual_storage_guard(self):
+        # Both pin-qualified core names must be exact. The generic fixture DSO
+        # reports TestCore, so substitute only that metadata field.
+        (self.root/'etc/banana/board').write_text('duolite\n')
+        shutil.copyfile(self.lib,self.cores/'pcsx_rearmed_libretro.so')
+        data=self.root/'data';rom=data/'roms/psx/My game.cue'
+        rom.parent.mkdir(parents=True);rom.write_bytes(b'fixture')
+        config=self.ra/'config'
+        for name in ('PCSX-ReARMed','SwanStation'):
+            d=config/name;d.mkdir(parents=True)
+            (d/(name+'.cfg')).write_text('video_scale_integer = "true"\n')
+            (d/'psx.cfg').write_text('input_player1_analog_dpad_mode = "1"\n')
+            r=config/'remaps'/name;r.mkdir(parents=True)
+            (r/'My game.rmp').write_text('input_player1_btn_a = "1"\n')
+        unrelated=self.root/'unrelated';unrelated.mkdir()
+        (unrelated/'unused.cfg').write_text('savefile_directory = "/wrong"\n')
+        (config/'Unrelated').symlink_to(unrelated,target_is_directory=True)
+        spec=importlib.util.spec_from_file_location('ps1_guard',HERE.parent/'rootfs/usr/libexec/banana/ps1-lite-storage.py')
+        guard=importlib.util.module_from_spec(spec);spec.loader.exec_module(guard)
+        for core,name,other in [('pcsx_rearmed','PCSX-ReARMed','SwanStation'),('swanstation','SwanStation','PCSX-ReARMed')]:
+            with self.subTest(core=core):
+                s=self.settings(str(rom),system='psx',core=core);s.name=name
+                s.edit('ra.audio_latency','128')
+                originals={p:p.read_bytes() for p in (config/name).iterdir()}
+                stage=Path(s.prepare(self.root/'run/banana','retroarch')['stage'])
+                result=guard.guards(data,core,rom,(stage/'config',stage/'frontend.cfg'))
+                self.assertFalse((stage/'config'/other).exists())
+                self.assertFalse((stage/'config/Unrelated').is_symlink())
+                self.assertFalse((stage/'config/remaps'/other).exists())
+                self.assertTrue(all(not p.is_symlink() for p in (stage/'config').rglob('*')))
+                self.assertEqual(M.read_cfg(stage/'config'/name/'My game.cfg')['video_scale_integer'],'true')
+                self.assertEqual(M.read_cfg(stage/'config/remaps'/name/'My game.rmp')['input_player1_btn_a'],'1')
+                self.assertEqual(M.read_cfg(stage/'frontend.cfg')['config_save_on_exit'],'false')
+                self.assertEqual(M.read_cfg(stage/'frontend.cfg')['audio_latency'],'128')
+                self.assertEqual(result['savefile_directory'],str(data/'saves/psx'))
+                self.assertEqual(result['savestate_directory'],str(data/'states/psx'/core))
+                self.assertEqual({p:p.read_bytes() for p in originals},originals)
+                bad=config/name/'external.cfg';bad.symlink_to(unrelated/'unused.cfg')
+                with self.assertRaisesRegex(ValueError,'Unsafe PS1 override file'): s.prepare(self.root/'run/banana','retroarch')
+                bad.unlink()
+                bad.write_text('savefile_directory = "/wrong"\n')
+                stage=Path(s.prepare(self.root/'run/banana','retroarch')['stage'])
+                with self.assertRaisesRegex(ValueError,'conflicting PS1 save/state setting'):
+                    guard.guards(data,core,rom,(stage/'config',stage/'frontend.cfg'))
+                self.assertEqual(bad.read_text(),'savefile_directory = "/wrong"\n')
+                bad.unlink()
+                s.name='../escape'
+                with self.assertRaisesRegex(ValueError,'Unexpected Duo Lite PS1 core override identity'):
+                    s.prepare(self.root/'run/banana','retroarch')
+
     def test_lite_kairo_native_override_disables_state_without_editing_card(self):
         shutil.copyfile(self.lib,self.cores/'kairo98_libretro.so')
         rom='/data/roms/pc98/fixture.hdm'

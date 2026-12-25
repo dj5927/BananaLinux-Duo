@@ -1,0 +1,38 @@
+--- a/update-duolite-boot
++++ b/update-duolite-boot
+@@ -91,18 +91,28 @@
+ duolite_prepare() {
+     boot_rw
+     mkdir -p "/boot/$SLOT" || fail "cannot create running slot boot directory"
++    running_default=$(default_slot) || fail "invalid default slot"
+     for name in Image "$DTB_NAME"; do
+         dest=/boot/$SLOT/$name
++        if [ "$running_default" != "$SLOT" ]; then
++            [ -s "$dest" ] || fail "running slot has no saved kernel"
++            continue
++        fi
++        case $name in Image) key=linux ;; *) key=devicetree ;; esac
++        from=$(sed -n "s/^$key //p" "$ENTRY")
++        case "$name:$from" in
++            "Image:/Image"|"$DTB_NAME:/dtbs/qcom/$DTB_NAME") ;;
++            "Image:/$SLOT/Image"|"$DTB_NAME:/$SLOT/$DTB_NAME")
++                [ -s "$dest" ] || fail "missing running $key"
++                continue ;;
++            *) fail "invalid running $key path" ;;
++        esac
++        [ -s "/boot$from" ] || fail "empty factory $key"
+         if [ ! -s "$dest" ]; then
+-            [ "$(default_slot)" = "$SLOT" ] || fail "running slot has no saved kernel"
+-            case $name in Image) key=linux ;; *) key=devicetree ;; esac
+-            from=$(sed -n "s/^$key //p" "$ENTRY")
+-            case "$name:$from" in
+-                "Image:/Image"|"Image:/$SLOT/Image"|"$DTB_NAME:/dtbs/qcom/$DTB_NAME"|"$DTB_NAME:/$SLOT/$DTB_NAME") ;;
+-                *) fail "invalid running $key path" ;;
+-            esac
+             cp "/boot$from" "$dest.new" && cmp "/boot$from" "$dest.new" && sync && mv -f "$dest.new" "$dest" || fail "can't preserve running $key"
+         fi
++        # A nonempty file can be left by a different factory image.
++        cmp "/boot$from" "$dest" || fail "recovery $key differs from factory"
+     done
+     recovery=${1:-$SLOT}
+     duolite_entry "$recovery" > /boot/loader/entries/banana-recovery.conf.new ||

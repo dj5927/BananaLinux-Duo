@@ -190,3 +190,8 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Main `7343c6f9dc88de9c15a904127b3c3ba245c36f00` verified remote; [51695280911](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51695280911) in progress at same exact head, intent `seven-sa-integrated-rootfs-only` and matching legal_source_head.
 - New local source/rights gate remains passed; target Python completed and util-linux compiling, 119 built stamp directories, not a percentage. No new terminal error. Both exact historical launcher modes are 100755 on main, and staged Linux board tests passed before dispatch. Strict post-pack seal and private composition remain required.
 - Plus common build remains validated, 26 model-specific owner-only firmware inputs and actual model/storage qualification outstanding. OTA source support present, signed update and physical rollback still unverified. Final verified SD images 0/2.
+
+## 2026-12-25 11:00 KST — new Lite kernel linking
+- Main `7343c6f9dc88de9c15a904127b3c3ba245c36f00` remote verified; hosted [51695280911](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51695280911) still in progress with matching source head and exact integrated intent/legal_source_head.
+- New local FFmpeg completed, Linux ARM64 kernel and modules now linking (vmlinux kallsyms and .ko output); 168 built stamp directories, no new terminal failure. Latest boot files, full packed root and strict seal have not yet completed. Previous rejected roots preserved.
+- Plus common compile validated, 26 owner firmware inputs and actual model storage/runtime evidence outstanding. OTA activation proof still pending; final verified SD images 0/2.

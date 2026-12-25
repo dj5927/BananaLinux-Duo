@@ -1,0 +1,18 @@
+#!/bin/sh
+# SM7750 external SD private test only. Preserve the UI's inherited lease.
+set -eu
+deny() { echo 'SM7750 Saturn session unavailable' >&2; exit 69; }
+[ "$#" = 1 ] || deny
+case "$1" in /data/roms/saturn/*) ;; *) deny;; esac
+case "$1" in */../*|*/./*|*//*) deny;; esac
+unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH PYTHONHOME PYTHONPATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST
+dir=/usr/libexec/banana/sm7750
+board=$(/usr/bin/python3 -I -B -S "$dir/shared-owner-runtime.py") || deny
+case "$board" in retroid-duo|retroid-duo-lite-plus) ;; *) deny;; esac
+[ "${BANANA_BOARD:-}" = "$board" ] &&
+[ "${BANANA_SM7750_SA_TOP_LEASE:-}" = "$board" ] &&
+[ "${BANANA_SATURN_OWNER_TEST_SESSION:-}" = sm7750-pirry-owner-test-v1 ] &&
+[ "${BANANA_SYSTEM:-}" = saturn ] &&
+[ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+[ -p /run/banana/retroarch.cmd ] || deny
+exec /usr/bin/python3 -E -s -B "$dir/pirry/supervisor.py" "$1"

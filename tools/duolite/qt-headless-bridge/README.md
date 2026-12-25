@@ -235,7 +235,8 @@ Run as the unprivileged native build owner, isolated two-CPU affinity,
 minimum 5 GiB RAM/40 GiB disk, a **new** ordinary output directory, and the
 actual parent network namespace identity. The controller extracts its own
 scratch root from the exact candidate, refuses special nodes, stages only
-its fixed local x86_64 QEMU executable/loader/five dependent libraries in
+its fixed local x86_64 QEMU executable/loader/five initial dependent libraries
+plus exact pinned native libgcc_s.so.1 (lazy host pthread_exit unwind) in
 the scratch (never in the candidate/distributable root), then starts the
 inner probe in a distinct user/network/mount namespace with only the build
 owner mapped to the fixture root. It mounts no real device or host path.

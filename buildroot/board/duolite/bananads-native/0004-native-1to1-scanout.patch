@@ -1,0 +1,425 @@
+--- a/bananads/src/frontend_kms.cpp
++++ b/bananads/src/frontend_kms.cpp
+@@ -185,8 +185,21 @@
+     static const int NB = 7;  // writing, up to 3 queued, drawn ahead through the shader, committed, on screen
+     int fd = -1;
+     Panel p[2];               // [0] = top, [1] = bottom
+-    std::map<uint32_t,Buf> rotated;
+-    bool atomic_failed = false;
++    Buf native_out[2][2]; // dedicated full native scanout; never a logical slot
++    bd_lite::Rect native_view[2][2]{};
++    int native_front[2]={-1,-1};
++    unsigned native_staged=0;
++    uintptr_t native_serial=0;
++    bd_lite::FlipPair native_ack;
++    bool atomic_failed = false, native_fault=false;
++    void native_fail(const char* what) {
++        if(!native_fault)Log(LogLevel::Error,"[kms] Lite native display refused: %s (%s)\n",what,strerror(errno));
++        native_fault=true;g_quit=true;
++    }
++    int native_back(int role) const { return native_front[role]==0?1:0; }
++    void native_promote(unsigned mask) {
++        for(int i=0;i<2;++i)if(mask&(1u<<i))native_front[i]=native_back(i);
++    }
+     // F + SELECT: the DS's top screen on the bottom panel and its bottom screen on the top one (the frames' buffers go to
+     // the other planes at the commit; touch follows the DS's bottom screen, see the input loop)
+     std::atomic<bool> swapped{false};
+@@ -386,11 +399,9 @@
+         return true;
+     }
+     void freebuf(Buf& b) {
+-        auto it=rotated.find(b.fb);
+-        if(it!=rotated.end()) { Buf t=it->second; rotated.erase(it); freebuf(t); }
+         if (b.map) munmap(b.map, b.size);
+-        if (b.fb) drmModeRmFB(fd, b.fb);
+-        if (b.handle) {
++        if (fd>=0 && b.fb) drmModeRmFB(fd, b.fb);
++        if (fd>=0 && b.handle) {
+             drm_mode_destroy_dumb d{};
+             d.handle = b.handle;
+             drmIoctl(fd, DRM_IOCTL_MODE_DESTROY_DUMB, &d);
+@@ -406,6 +417,7 @@
+             for (auto& b : pb) freebuf(b);
+         for (auto& b : cbuf) freebuf(b);
+         for (auto& b : ibuf) freebuf(b);
++        for (auto& panel : native_out)for(auto& b:panel)freebuf(b);
+     }
+ 
+     // ---- the companion overlay (compoverlay.h): banana-ui's picture on the panel the DS's bottom screen is on while
+@@ -681,154 +693,124 @@
+         return true;
+     }
+ 
+-    int commit_checked(drmModeAtomicReq* r, uint32_t flags, void* data) {
+-        if (atomic_failed || !r) { atomic_failed=false; errno=EINVAL; return -1; }
+-        return drmModeAtomicCommit(fd,r,flags,data);
++    int commit_checked(drmModeAtomicReq* r, uint32_t flags, void*) {
++        const unsigned mask=native_staged;native_staged=0;
++        if (atomic_failed || native_fault || !r || !mask || native_ack.mask) {
++            atomic_failed=false;errno=EINVAL;return -1;
++        }
++        const bool event=flags&DRM_MODE_PAGE_FLIP_EVENT;
++        const bool test=flags&DRM_MODE_ATOMIC_TEST_ONLY;
++        if((flags&DRM_MODE_ATOMIC_ALLOW_MODESET)||(event&&(test||mask!=3))) {
++            errno=EINVAL;native_fail("unexpected atomic flags");return -1;
++        }
++        uintptr_t token=0;
++        if(event && !(token=++native_serial)) {errno=EOVERFLOW;native_fail("flip serial exhausted");return -1;}
++        const int ret=drmModeAtomicCommit(fd,r,flags,reinterpret_cast<void*>(token));
++        if(ret) {
++            if(test)Log(LogLevel::Error,"[kms] 1:1 atomic TEST_ONLY failed: %s\n",strerror(errno));
++            else native_fail("native atomic commit");
++            return ret;
++        }
++        if(test)return 0;
++        if(event) {
++            if(!native_ack.begin(token,mask)) {errno=EINVAL;native_fail("pair reservation");return -1;}
++        } else native_promote(mask); // blocking successful ioctl completed both requested scanouts
++        return 0;
+     }
+     void add_plane(drmModeAtomicReq* r, Panel& q, const Buf& source) {
+-        const Buf* scan=&source;
+-        if (!r || !source.fb || !source.map || !source.w || !source.h) { atomic_failed=true; return; }
+-        if (q.conn==p[0].conn) {
+-            Buf& b=rotated[source.fb];
+-            if (!b.map && !mkbuf(b,source.h,source.w)) {
+-                Log(LogLevel::Error,"[kms] Lite rotated scanout allocation failed\n");
+-                atomic_failed=true; g_quit=true; return;
+-            }
+-            static thread_local std::vector<uint32_t> pixels; pixels.resize(size_t(source.w)*source.h);
+-            for(uint32_t y=0;y<source.h;++y) row_to32(source,y,pixels.data()+size_t(y)*source.w,source.w);
+-            if (!bd_lite::rotate270(b.map,b.pitch,b.size,pixels.data(),source.w,source.h)) {
+-                atomic_failed=true; g_quit=true; return;
+-            }
+-            scan=&b;
+-        }
+-        const Buf& b=*scan;
+-        auto view=bd_lite::fit(q.mode.hdisplay,q.mode.vdisplay,b.w,b.h);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_fb, b.fb);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_crtc, q.crtc);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_sx, 0);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_sy, 0);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_sw, (uint64_t)b.w << 16);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_sh, (uint64_t)b.h << 16);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_cx, view.x);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_cy, view.y);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_cw, view.w);
+-        drmModeAtomicAddProperty(r, q.plane, q.p_ch, view.h);
+-    }
+-
+-    // each panel lit in its mode on its CRTC (with ALLOW_MODESET: the menu may have switched them off on letting go)
+-    void add_modeset(drmModeAtomicReq* r) {
+-        for (auto& q : p) {
+-            drmModeAtomicAddProperty(r, q.conn, prop(q.conn, DRM_MODE_OBJECT_CONNECTOR, "CRTC_ID"), q.crtc);
+-            drmModeAtomicAddProperty(r, q.crtc, prop(q.crtc, DRM_MODE_OBJECT_CRTC, "MODE_ID"), q.mode_blob);
+-            drmModeAtomicAddProperty(r, q.crtc, prop(q.crtc, DRM_MODE_OBJECT_CRTC, "ACTIVE"), 1);
++        const int role=&q==&p[0]?0:1;
++        const unsigned bit=1u<<role;
++        if (native_fault||!r||!source.fb||!source.map||!source.w||!source.h||
++            source.pitch<size_t(source.w)*(source.r565?2:4)||source.size/source.pitch<source.h||
++            source.w>2048||source.h>2048||native_ack.mask||(native_staged&bit)) {
++            atomic_failed=true;errno=EINVAL;native_fail("source/scanout ownership");return;
++        }
++        int back=native_back(role);
++        Buf& b=native_out[role][back];
++        if(!b.map||!b.fb){atomic_failed=true;errno=EINVAL;native_fail("native buffer unavailable");return;}
++        static thread_local std::vector<uint32_t> pixels;pixels.resize(size_t(source.w)*source.h);
++        for(uint32_t y=0;y<source.h;++y)row_to32(source,y,pixels.data()+size_t(y)*source.w,source.w);
++        if(!bd_lite::nativeBlit(b.map,b.pitch,b.size,b.w,b.h,pixels.data(),source.w,source.h,role==0,native_view[role][back])) {
++            atomic_failed=true;errno=EINVAL;native_fail("native conversion");return;
++        }
++        const uint32_t ids[]={q.p_fb,q.p_crtc,q.p_sx,q.p_sy,q.p_sw,q.p_sh,q.p_cx,q.p_cy,q.p_cw,q.p_ch};
++        const uint64_t vals[]={b.fb,q.crtc,0,0,uint64_t(b.w)<<16,uint64_t(b.h)<<16,0,0,b.w,b.h};
++        for(unsigned k=0;k<10;++k)if(!ids[k]||drmModeAtomicAddProperty(r,q.plane,ids[k],vals[k])<0) {
++            atomic_failed=true;errno=EINVAL;native_fail("native plane property");return;
+         }
++        native_staged|=bit;
+     }
+-
+-    // the device, the panels, the planes, the first (black) frame
++    // The parent has already lit both current modes and passed its exact
++    // six-object lease. No modeset and no hardware scale are required.
+     bool open(const std::string& top, int scale) {
+-        // This build is for Lite only, not a fallback DRM-master path.
+         const char* supplied=getenv("BANANA_DRM_LEASE_FD");
+         const char* gate=getenv("BANANA_NDS_NATIVE_LEASE");
+-        char* end=nullptr; errno=0;
++        char* end=nullptr;errno=0;
+         long value=supplied?strtol(supplied,&end,10):-1;
+-        if (!gate||strcmp(gate,"1")||!supplied||*supplied<'1'||*supplied>'9'||errno||!end||*end||value<3||value>INT_MAX||top!="DSI-1") return false;
++        if(!gate||strcmp(gate,"1")||!supplied||*supplied<'1'||*supplied>'9'||errno||!end||*end||value<3||value>INT_MAX||top!="DSI-1") {
++            errno=EINVAL;native_fail("missing exact parent lease/top identity");return false;
++        }
+         fd=fcntl(int(value),F_DUPFD_CLOEXEC,3);
+-        if(fd<0) return false;
+-        ::close(int(value));
+-        unsetenv("BANANA_DRM_LEASE_FD");
++        if(fd<0){native_fail("inherited descriptor");return false;}
++        ::close(int(value));unsetenv("BANANA_DRM_LEASE_FD");
+         drmVersionPtr version=drmGetVersion(fd);
+-        bool msm=version && version->name && !strcmp(version->name,"msm");
+-        if(version) drmFreeVersion(version);
+-        if(!msm || drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) ||
+-            drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) || !find_panels(top,"DSI")) {
+-            Log(LogLevel::Error,"[kms] Lite needs exact inherited MSM dual-panel lease\n");
+-            return false;
+-        }
+-        drmModePlaneRes* pres = drmModeGetPlaneResources(fd);
+-        if (!pres) return false;
+-        for (int i = 0; i < 2; i++)
+-            for (uint32_t j = 0; j < pres->count_planes && !p[i].plane; j++) {
+-                drmModePlane* pl = drmModeGetPlane(fd, pres->planes[j]);
+-                if (pl && (pl->possible_crtcs & (1u << p[i].crtc_idx)) &&
+-                    propval(pl->plane_id, DRM_MODE_OBJECT_PLANE, "type") == DRM_PLANE_TYPE_PRIMARY &&
+-                    (i == 0 || pl->plane_id != p[0].plane))
+-                    p[i].plane = pl->plane_id;
+-                drmModeFreePlane(pl);
+-            }
+-        if (!p[0].plane || !p[1].plane) {
+-            Log(LogLevel::Error, "[kms] no primary plane for both panels\n");
+-            drmModeFreePlaneResources(pres);
+-            return false;
++        bool msm=version&&version->name&&!strcmp(version->name,"msm");
++        if(version)drmFreeVersion(version);
++        if(!msm){errno=EINVAL;native_fail("inherited descriptor is not MSM");return false;}
++        if(drmSetClientCap(fd,DRM_CLIENT_CAP_UNIVERSAL_PLANES,1)||drmSetClientCap(fd,DRM_CLIENT_CAP_ATOMIC,1)) {
++            native_fail("atomic client capabilities");return false;
++        }
++        if(!find_panels(top,"DSI")){errno=EINVAL;native_fail("exact active DSI-1/DP-1 modes");return false;}
++        drmModePlaneRes* pres=drmModeGetPlaneResources(fd);
++        if(!pres){native_fail("lease plane resources");return false;}
++        bool good=pres->count_planes==2;
++        for(int i=0;i<2;++i)for(uint32_t j=0;good&&j<pres->count_planes;++j) {
++            drmModePlane* pl=drmModeGetPlane(fd,pres->planes[j]);
++            if(!pl){good=false;break;}
++            if(pl->crtc_id==p[i].crtc&&propval(pl->plane_id,DRM_MODE_OBJECT_PLANE,"type")==DRM_PLANE_TYPE_PRIMARY) {
++                bool xrgb=false;
++                for(uint32_t k=0;k<pl->count_formats;++k)xrgb|=pl->formats[k]==DRM_FORMAT_XRGB8888;
++                if(p[i].plane||!xrgb)good=false;else p[i].plane=pl->plane_id;
++            }
++            drmModeFreePlane(pl);
+         }
++        drmModeFreePlaneResources(pres);
+         drmModeObjectListPtr lease=drmModeGetLease(fd);
+-        const bool exact=lease && bd_lite::roster(lease->objects,lease->count,
++        const bool exact=lease&&bd_lite::roster(lease->objects,lease->count,
+             {p[0].conn,p[0].crtc,p[0].plane,p[1].conn,p[1].crtc,p[1].plane});
+-        if(lease) drmFree(lease);
+-        if(!exact || pres->count_planes!=2) {
+-            Log(LogLevel::Error,"[kms] Lite lease has unrelated or missing objects\n");
+-            drmModeFreePlaneResources(pres); return false;
+-        }
+-        for (auto& q : p) {
+-            const uint32_t o = DRM_MODE_OBJECT_PLANE;
+-            q.p_fb = prop(q.plane, o, "FB_ID");
+-            q.p_crtc = prop(q.plane, o, "CRTC_ID");
+-            q.p_sx = prop(q.plane, o, "SRC_X");
+-            q.p_sy = prop(q.plane, o, "SRC_Y");
+-            q.p_sw = prop(q.plane, o, "SRC_W");
+-            q.p_sh = prop(q.plane, o, "SRC_H");
+-            q.p_cx = prop(q.plane, o, "CRTC_X");
+-            q.p_cy = prop(q.plane, o, "CRTC_Y");
+-            q.p_cw = prop(q.plane, o, "CRTC_W");
+-            q.p_ch = prop(q.plane, o, "CRTC_H");
+-            drmModeCreatePropertyBlob(fd, &q.mode, sizeof q.mode, &q.mode_blob);
+-        }
+-        W = 1280; // native lower logical canvas, original menu layout
+-        H = 960;
+-        const drmModeModeInfo& md = p[0].mode;
+-        if (md.htotal && md.vtotal) period_us = 1e9 / ((double)md.clock * 1000.0 / (md.htotal * md.vtotal)) / 1000.0;
+-        fw = 256 * scale;
+-        fh = 192 * scale;
+-
+-        // can the plane scale a DS-sized buffer to the panel? (VOP2 can; QEMU's virtio GPU can't)
+-        hw = mkbuf(buf[0][0], fw, fh) && mkbuf(buf[1][0], fw, fh);
+-        if (hw) {
+-            drmModeAtomicReq* r = drmModeAtomicAlloc();
+-            add_modeset(r);
+-            for (int i = 0; i < 2; i++) add_plane(r, p[i], buf[i][0]);
+-            hw = commit_checked(r, DRM_MODE_ATOMIC_TEST_ONLY | DRM_MODE_ATOMIC_ALLOW_MODESET, nullptr) == 0;
+-            drmModeAtomicFree(r);
+-        }
+-        freebufs();
+-        // No unqualified software/scaler fallback on this lease.
+-        if (!hw) { drmModeFreePlaneResources(pres); return false; }
+-        int bw = fw, bh = fh;
+-        if (!hw) {
+-            k = std::max(1, std::min(W / fw, H / fh));
+-            ox = (W - fw * k) / 2;
+-            oy = (H - fh * k) / 2;
+-            bw = W;
+-            bh = H;
+-        }
+-        for (int s = 0; s < NB; s++)
+-            if (!mkbuf(buf[0][s], bw, bh) || !mkbuf(buf[1][s], bw, bh)) {
+-                Log(LogLevel::Error, "[kms] can't make scanout buffers\n");
+-                drmModeFreePlaneResources(pres);
+-                return false;
+-            }
+-
+-        // Exactly the two primary planes belong to this lease. Never disable another plane.
+-        drmModeAtomicReq* r = drmModeAtomicAlloc();
+-        drmModeFreePlaneResources(pres);
+-        add_modeset(r);
+-        for (int i = 0; i < 2; i++) add_plane(r, p[i], buf[i][0]);
+-        int ret = commit_checked(r, DRM_MODE_ATOMIC_ALLOW_MODESET, nullptr);
++        if(lease)drmFree(lease);
++        if(!good||!exact){errno=EINVAL;native_fail("lease roster or active primary mismatch");return false;}
++        for(auto& q:p) {
++            const uint32_t o=DRM_MODE_OBJECT_PLANE;
++            q.p_fb=prop(q.plane,o,"FB_ID");q.p_crtc=prop(q.plane,o,"CRTC_ID");
++            q.p_sx=prop(q.plane,o,"SRC_X");q.p_sy=prop(q.plane,o,"SRC_Y");
++            q.p_sw=prop(q.plane,o,"SRC_W");q.p_sh=prop(q.plane,o,"SRC_H");
++            q.p_cx=prop(q.plane,o,"CRTC_X");q.p_cy=prop(q.plane,o,"CRTC_Y");
++            q.p_cw=prop(q.plane,o,"CRTC_W");q.p_ch=prop(q.plane,o,"CRTC_H");
++        }
++        W=1280;H=960;
++        const drmModeModeInfo& md=p[0].mode;
++        if(md.htotal&&md.vtotal)period_us=1e9/((double)md.clock*1000.0/(md.htotal*md.vtotal))/1000.0;
++        fw=256*scale;fh=192*scale;hw=true; // logical source-size slots, not hardware scaling
++        for(int i=0;i<2;++i)for(int k=0;k<2;++k)
++            if(!mkbuf(native_out[i][k],p[i].mode.hdisplay,p[i].mode.vdisplay)){
++                native_fail("full native XRGB8888 allocation");return false;
++            }
++        for(int k=0;k<NB;++k)if(!mkbuf(buf[0][k],fw,fh)||!mkbuf(buf[1][k],fw,fh)){
++            native_fail("logical source allocation");return false;
++        }
++        drmModeAtomicReq* r=drmModeAtomicAlloc();
++        for(int i=0;i<2;++i)add_plane(r,p[i],buf[i][0]);
++        int ret=commit_checked(r,DRM_MODE_ATOMIC_TEST_ONLY,nullptr);
+         drmModeAtomicFree(r);
+-        if (ret) {
+-            Log(LogLevel::Error, "[kms] the first frame failed: %s\n", strerror(errno));
+-            return false;
+-        }
+-        scanout = 0;
+-        state[0] = SCANOUT;
++        if(ret){native_fail("full native 1:1 test");return false;}
++        r=drmModeAtomicAlloc();
++        for(int i=0;i<2;++i)add_plane(r,p[i],buf[i][0]);
++        ret=commit_checked(r,0,nullptr);
++        drmModeAtomicFree(r);
++        if(ret){native_fail("initial black paired scanout");return false;}
++        scanout=0;state[0]=SCANOUT;
++        Log(LogLevel::Info,"[kms] Lite exact native 1:1 TEST_ONLY and initial paired scanout passed; no hardware scaler or modeset\n");
+         return true;
+     }
+ 
+@@ -865,15 +847,11 @@
+     }
+ 
+     void close() {
+-        cthread_stop();
+-        gpu_floor(false);
+-        if (fd < 0) return;
+-        freebufs();
+-        for (auto& q : p)
+-            if (q.mode_blob) drmModeDestroyPropertyBlob(fd, q.mode_blob);
+-        // Closing the inherited lease returns ownership to BananaUI; never drop master.
+-        ::close(fd);
+-        fd = -1;
++        cthread_stop();gpu_floor(false);
++        if(fd<0)return;
++        // Do not disable or rewrite scanout after a refused/timed-out flip.
++        // Closing the inherited lease relinquishes ownership to its lessor.
++        ::close(fd);fd=-1;freebufs();
+     }
+ 
+     // ---- the emulator's side: a slot to write the next frame into, then queue it ----
+@@ -1315,8 +1293,13 @@
+         take_us[s] = 0;
+         if (Trace* x = tr(s)) x->ready = now;
+     }
+-    void flipped(long long t, long long kt = 0, unsigned crtc = 0) {
++    void flipped(long long t,long long kt,unsigned crtc,uintptr_t token) {
+         Lock l(mu);
++        const unsigned bit=crtc==p[0].crtc?1u:crtc==p[1].crtc?2u:0u;
++        const int accepted=native_ack.accept(token,bit);
++        if(accepted<0||pending<=0||committed<0) {errno=EINVAL;native_fail("unexpected/stale/duplicate page-flip ACK");return;}
++        if(accepted==1)native_promote(3);
++
+         if (kt && crtc == p[0].crtc) pl_vbl.store(kt, std::memory_order_relaxed);   // (kms.pace_phase)
+         if (lowlat && kt) {              // the panels' vblanks, for kms.lowlat's deadlines
+             if (crtc == p[0].crtc) {
+@@ -1378,8 +1361,9 @@
+     }
+ };
+ 
+-static void on_flip(int, unsigned, unsigned sec, unsigned usec, unsigned crtc, void* ud) {
+-    ((Display*)ud)->flipped(now_us(), sec * 1000000LL + usec, crtc);
++static Display* active_display=nullptr;
++static void on_flip(int,unsigned,unsigned sec,unsigned usec,unsigned crtc,void* ud) {
++    if(active_display)active_display->flipped(now_us(),sec*1000000LL+usec,crtc,reinterpret_cast<uintptr_t>(ud));
+ }
+ 
+ // ---- input ----------------------------------------------------------------------------------------------------
+@@ -1999,6 +1983,7 @@
+         dp.close();
+         return 1;
+     }
++    active_display=&dp;
+     if (lowlat) {
+         dp.lowlat = true;
+         if (long m = cfg.num("kms.lowlat_margin_us", 0); m > 0) dp.margin_us = dp.margin_base = (double)m;
+@@ -2024,11 +2009,9 @@
+     }
+     // kms.commit_thread (Display::committer): blocking commits on a real-time thread of their own. auto (the default):
+     // at render.scale 3 and 4, where every core is busy (2x as before: nonblocking commits from this thread)
+-    const std::string ct = cfg.str("kms.commit_thread", "auto");
+-    if (ct == "on" || ct == "1" || (ct == "auto" && emu.scale() >= 3)) {
+-        dp.cthread_start();
+-        Log(LogLevel::Info, "[kms] commits on a thread of their own (blocking, SCHED_FIFO 6)\n");
+-    }
++    // Lite owns one presenter: the exact paired flip token belongs to it.
++    if(cfg.str("kms.commit_thread","auto")=="on")
++        Log(LogLevel::Info,"[kms] Lite native presenter uses one paired-ACK commit thread\n");
+     dp.touched = [&emu](const void* p) { emu.output_touched(p); };
+     dp.touched_rows = [&emu](const void* p, int a, int b) { emu.output_touched_rows(p, a, b); };
+     dp.direct = dp.packed() && emu.draw_into(dp.map(0, 1), dp.map(1, 1));  // (each frame is given its own slot)
+@@ -2060,7 +2043,7 @@
+     Log(LogLevel::Info, "[kms] %s top, %s bottom, %dx%d at %.3f Hz; %dx%d frames %s, scaled by %s\n",
+         dp.p[0].name.c_str(), dp.p[1].name.c_str(), dp.W, dp.H, 1e6 / dp.period_us, dp.fw, dp.fh,
+         dp.direct ? "drawn straight into the scanout buffers" : "copied into the scanout buffers",
+-        dp.hw ? "the display plane" : "the CPU");
++        "native cached-row CPU conversion (1:1 planes)");
+     start_mark("display open");
+     std::vector<InputDev> devs = open_inputs(touch);
+     start_mark("inputs");
+@@ -2567,8 +2550,9 @@
+         }
+         for (int i = 0; i < 10 && dp.pending; i++) {
+             pollfd p{dp.fd, POLLIN, 0};
+-            if (poll(&p, 1, 50) > 0) drmHandleEvent(dp.fd, &ev);
++            if (poll(&p, 1, 50) > 0 && drmHandleEvent(dp.fd,&ev)!=0) {dp.native_fail("menu pending ACK");break;}
+         }
++        if(dp.pending){errno=ETIMEDOUT;dp.native_fail("menu paired ACK timeout");return;}
+         mh.quit = false;
+         mh.nosave = false;
+         mh.q.clear();
+@@ -2655,7 +2639,10 @@
+             ssize_t r = read(g_wake, &v, sizeof v);
+             (void)r;
+         }
+-        if (pfd[0].revents & POLLIN) drmHandleEvent(dp.fd, &ev);
++        if(pfd[0].revents&(POLLERR|POLLHUP|POLLNVAL)) {errno=EIO;dp.native_fail("lease poll failure");break;}
++        if((pfd[0].revents&POLLIN)&&drmHandleEvent(dp.fd,&ev)!=0) {dp.native_fail("lease event read");break;}
++        if(dp.pending&&dp.commit_us&&now_us()-dp.commit_us>500000) {errno=ETIMEDOUT;dp.native_fail("paired page-flip ACK timeout");break;}
++
+         if (dp.comp.on()) {
+             dp.comp_service();
+             if (!comp_taps.empty() && access(comp_taps.c_str(), F_OK) == 0) {   // (companion.taps: test taps)
+@@ -2932,12 +2919,13 @@
+     }
+     emu.draw_into(nullptr, nullptr);  // (the buffers go with the device)
+     start_mark("quit: draw_into");
++    active_display=nullptr;
+     dp.close();
+     ::close(g_wake);
+     start_mark("quit: display closed");
+     g_wake = -1;
+     companion_stop();
+-    return 0;
++    return dp.native_fault?1:0;
+ }
+ 
+ }  // namespace bananads

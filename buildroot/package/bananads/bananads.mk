@@ -57,6 +57,7 @@ define BANANADS_LITE_DUAL_LEASE_PATCH
 	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native 0001-native-dual-lease.patch
 	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native 0002-native-raw-save-read-admission.patch
 	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native 0003-native-raw-save-transaction.patch
+	$(APPLY_PATCHES) $(@D) $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native 0004-native-1to1-scanout.patch
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native/duolite-save-transaction.h $(@D)/bananads/src/duolite-save-transaction.h
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native/duolite-raw-save.h $(@D)/bananads/src/duolite-raw-save.h
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/bananads-native/duolite-native.h $(@D)/bananads/src/duolite-native.h

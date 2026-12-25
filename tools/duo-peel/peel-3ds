@@ -1,0 +1,75 @@
+#!/usr/bin/python3 -IB
+"""Direct BananaFront entry point for the source-built Lite Alpha 04 package."""
+from pathlib import Path
+import os
+import runpy
+import subprocess
+import sys
+
+APP = Path('/usr/lib/banana/peel-duolite')
+DATA = Path('/data/peel-duolite')
+PROFILE = Path('/usr/libexec/banana/sa-settings-lizahar.py')
+EXT = frozenset('3ds 3dsx z3dsx elf axf cci zcci cxi zcxi app bcci bcxi'.split())
+
+
+def plan(argv, board, compatible, lease):
+    if board != 'duolite\n' or compatible != b'retroidpocket,duolite\0qcom,sm6125\0':
+        raise ValueError('Duo Lite SM6125 only')
+    if lease:
+        raise ValueError('Peel requires both displays')
+    if argv == ['library']:
+        return None
+    if len(argv) != 2 or argv[0] != 'direct':
+        raise ValueError('Select a 3DS title in BananaFront')
+    rom = Path(argv[1])
+    if (not rom.is_absolute() or rom.suffix[1:].lower() not in EXT or
+            not rom.is_file() or rom.is_symlink() or not str(rom).isprintable()):
+        raise ValueError('Invalid 3DS game path')
+    return rom
+
+
+def launch(rom):
+    if ((APP/'runtime/duolite').read_bytes() != b'duolite\n' or
+            (APP/'VERSION').read_text() != '0.3.1-duolite.4\n'):
+        raise ValueError('Peel Lite runtime mismatch')
+    for name in ('library', 'play.sh', 'run-peel', 'runtime/peel', 'runtime/azahar_libretro.so',
+                 'runtime/azahar_vulkan_libretro.so', 'runtime/core-options.cfg'):
+        path = APP/name
+        if path.resolve(strict=True) != path or not path.is_file():
+            raise ValueError('Incomplete Peel Lite runtime')
+    env = {k: os.environ[k] for k in ('ALSA_CONFIG_PATH', 'XDG_RUNTIME_DIR', 'LANG',
+           'LC_CTYPE', 'TZ') if k in os.environ}
+    env.update(PATH='/usr/bin:/bin:/usr/sbin:/sbin', BANANA_TOP='DSI-1', BANANA_BOTTOM='DP-1',
+               BANANA_TOP_ROTATION='270', BANANA_TOUCH='4c80000.i2c', BANANA_TOUCH_TOP='4a88000.i2c',
+               BANANA_SERIAL_MODESET='1', BANANA_DATA=str(DATA.parent/'banana'),
+               HOME=str(DATA), XDG_CACHE_HOME=str(DATA/'cache'),
+               PEEL_SUPERVISED='1')
+    DATA.mkdir(exist_ok=True)
+    with (DATA/'banana-integration.log').open('wb') as log:
+        if rom is None:
+            env.pop('PEEL_SUPERVISED')
+            return subprocess.run(['./library'], cwd=APP, env=env, stdout=log,
+                                  stderr=subprocess.STDOUT).returncode
+        profile = runpy.run_path(str(PROFILE))['peel_profile'](DATA.parent/'banana', rom)
+        if profile.parent != DATA/'games':
+            raise ValueError('Wrong Peel profile root')
+        env['PEEL_GAME_SETTINGS'] = str(profile)
+        while True:
+            status = subprocess.run(['/bin/sh', './run-peel', str(rom)], cwd=APP, env=env,
+                                    stdout=log, stderr=subprocess.STDOUT).returncode
+            if status != 87:  # explicitly confirmed restart in Peel's F menu
+                return status
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    try:
+        game = plan(sys.argv[1:], Path('/etc/banana/board').read_text(),
+                    Path('/proc/device-tree/compatible').read_bytes(),
+                    os.getenv('BANANA_DRM_LEASE_FD'))
+        rc = launch(game)
+        if rc:
+            raise ValueError('Peel 종료 코드 %d · peel-duolite/last.log' % rc)
+    except (OSError, ValueError) as error:
+        Path('/run/banana/peel-3ds.error').write_text(str(error)+'\n')
+        sys.exit(1)

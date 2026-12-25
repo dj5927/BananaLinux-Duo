@@ -119,6 +119,30 @@ LIZ = (
 )
 LIZ_GLOBAL={"video.show_fps","video.driver"}
 
+# Only images that ship the developer's Duo Lite Alpha 04 runtime use this schema.
+def lite_peel():
+    try:
+        return (Path("/etc/banana/board").read_bytes() == b"duolite\n" and
+                Path("/usr/lib/banana/peel-duolite/VERSION").read_bytes() == b"0.3.1-duolite.4\n")
+    except OSError:
+        return False
+
+
+def peel_root(data):
+    return Path(data).parent / ("peel-duolite" if lite_peel() else "peel")
+
+
+LITE_GRAPHICS = (
+    ("peel_renderer","그래픽 API","quick","opengl",(("opengl","OpenGL ES"),("vulkan","Vulkan (실험)"))),
+    ("peel_screen_filter","화면 필터","screen","off",(("off","끄기"),("soft","LCD Soft"),("classic","LCD Classic"),("rgb","LCD RGB"))),
+    ("peel_filter_strength","필터 강도","screen","50",choices("25","50","75","100")),
+    ("peel_filter_screen","필터 적용 화면","screen","both",(("both","양쪽"),("top","상단"),("bottom","하단"))),
+    ("peel_color_correction","색감 보정","screen","off",ON),
+    ("peel_vert_plus","4:3 시야 확장 (실험)","screen","off",(("off","끄기"),("auto","자동"),("on","켜기"))),
+    ("peel_shader_lookahead","셰이더 선행 컴파일","advanced","off",ON),
+)
+
+
 def peel_profile(data, rom, sd2_file=Path("/run/banana/sd2/roms")):
     """Match Peel's FNV-1a on 'SD n  /  relative/path.ext' (not ROM basename)."""
     data, rom = Path(data), Path(rom)
@@ -141,7 +165,7 @@ def peel_profile(data, rom, sd2_file=Path("/run/banana/sd2/roms")):
     result=14695981039346656037
     for c in os.fsencode(source):
         result=((result ^ c)*1099511628211)&0xffffffffffffffff
-    return data.parent/"peel/games"/(str(result)+".conf")
+    return peel_root(data)/"games"/(str(result)+".conf")
 
 def peel_font_profile(data, rom):
     # The stock Peel menu may rewrite its own .conf; keep this add-on separate.
@@ -227,7 +251,7 @@ def patch(original, edits, ini):
 
 def run(a, cover_liz=True):
     data=Path(a.data)
-    root=data/"emulators/lizahar3dsen" if cover_liz else data.parent/"peel"
+    root=data/"emulators/lizahar3dsen" if cover_liz else peel_root(data)
     glob=root/("a3ds.ini" if cover_liz else "settings.conf")
     rom=Path(a.game) if a.game else None
     if rom and not rom.is_absolute():
@@ -238,6 +262,9 @@ def run(a, cover_liz=True):
         template=HERE.parents[1]/"lib/banana/lizahar3dsen/a3ds.ini"
     fallback=template if cover_liz else None
     schema=LIZ if cover_liz else PEEL+PEEL_GLES+PEEL_MAP
+    if not cover_liz and lite_peel():
+        # The direct launch path does not provide RG DS font mounts or library resume.
+        schema=LITE_GRAPHICS+tuple(item for item in schema if item[0] not in ("peel_game_font","peel_quick_resume"))
     entries={row[0]:row for row in schema if (not rom or row[0] not in (LIZ_GLOBAL if cover_liz else PEEL_GLOBAL))
              and (cover_liz or rom or row[0] not in PEEL_GAME_ONLY)}
     defaults=dict((k,v) for _,k,v in records(get_text(glob,fallback).splitlines(),cover_liz))

@@ -42,7 +42,7 @@ def safe_relative(name):
     return p.parts
 
 
-def add(root, folders):
+def add(root, folders, category="roms"):
     # Operate relative to directory descriptors to avoid escaping through
     # an existing card symlink or a directory changed between check/open.
     ODIR=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
@@ -52,9 +52,9 @@ def add(root, folders):
     fd=os.open(root,ODIR)
     errors=[]
     try:
-        try:os.mkdir("roms",dir_fd=fd)
+        try:os.mkdir(category,dir_fd=fd)
         except FileExistsError:pass
-        romfd=os.open("roms",ODIR,dir_fd=fd)
+        romfd=os.open(category,ODIR,dir_fd=fd)
         try:
             for name in folders:
                 parts=safe_relative(name)
@@ -79,7 +79,12 @@ def layout(root, registry, merged=None):
     # card explicitly uses a custom relative folder for that same system.
     entries=list(routes(registry))
     if merged is not None:entries.extend(routes(merged))
-    return add(root,dict.fromkeys(folder for _,folder in entries))
+    errors=add(root,dict.fromkeys(folder for _,folder in entries))
+    systems={system for system,_ in entries}
+    bios=[name for name in ("ps2","saturn") if name in systems]
+    if bios:
+        errors.extend("bios/"+name for name in add(root,bios,"bios"))
+    return errors
 
 
 if __name__=="__main__":

@@ -39,3 +39,20 @@ with tempfile.TemporaryDirectory(prefix="rom-folder-upgrade-") as tmp:
     assert not list(outside.iterdir()) and (roms/"conflict").read_bytes()==b"keep this"
     assert sorted(boot())==["conflict","link/subdir"]
     print("PASS first boot and upgraded stock/custom system folders; withheld/absolute/traversal/symlink/file safe; user bytes intact")
+    bios=data/"bios"
+    assert not bios.exists()
+    img.write_text(img.read_text()+"[ps2]\nrun = run-ps2 %ROM%\n[saturn]\nrun = run-saturn %ROM%\n")
+    conflicts=["conflict","link/subdir"]
+    assert sorted(boot())==conflicts
+    for name in ("saturn","ps2"):
+        assert (roms/name).is_dir()
+        (bios/name/"한글 test.bin").write_bytes(b"user")
+    assert sorted(boot())==conflicts
+    for name in ("saturn","ps2"):
+        assert (bios/name/"한글 test.bin").read_bytes()==b"user"
+        (bios/name).rename(bios/(name+".old"))
+    (bios/"ps2").write_bytes(b"keep")
+    (bios/"saturn").symlink_to(outside)
+    assert sorted(boot())==sorted(conflicts+["bios/ps2","bios/saturn"])
+    assert not list(outside.iterdir()) and (bios/"ps2").read_bytes()==b"keep"
+    print("PASS PS2 and Saturn BIOS folders on upgrade, repeat, file and symlink conflicts")

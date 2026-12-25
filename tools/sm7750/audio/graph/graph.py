@@ -105,7 +105,7 @@ def exercise(args,t,bits):
                 time.sleep(.2)
         if args.handoff:
             import handoff
-            handoff.run(cmd,env,root,t,args.nes)
+            handoff.run(cmd,env,root,t,args.nes,args.phase_trace)
             time.sleep(.2)
         elif args.menu:
             q=sp.run(cmd(Path('menu-cold' if args.cold else 'menu').resolve(),str(root/'usr/share/banana/rnds/sounds')),env=dict(env,ALSA_CONFIG_PATH='/usr/share/banana/front-audio/client.conf' if args.cold else str(t/'client.conf')),capture_output=True,timeout=12)
@@ -173,8 +173,10 @@ if __name__=='__main__':
                         help='keep the temporary file sink processing between clients')
     parser.add_argument('--require-clean',action='store_true',
                         help='fail on logged PipeWire graph xruns even when waveform checks pass')
+    parser.add_argument('--phase-trace',action='store_true')
     args=parser.parse_args()
     if args.nes:args.handoff=True
+    if args.phase_trace and not args.handoff:parser.error('--phase-trace requires --nes or --handoff')
     if args.handoff and not args.cold:parser.error('--handoff requires --cold CLIENT_CONF')
     if args.cold:
         if args.prime or Path('/run/banana/asound.conf').exists():

@@ -27,3 +27,22 @@ The test does not use the actual game launcher, display lease, a physical
 amp or a real core workload. The null menu and missing MIDI sequencer can
 produce diagnostics independent of PCM playback. Lab54 retains the muted
 boot configuration. Do not use this result as live sound qualification.
+
+## Optional timing trace
+
+Add --phase-trace to --handoff or --nes. For each run the test prints
+the event list and writes phases.json in the temporary directory.
+Each pair contains microseconds since the trace started on the host and
+an event label. The parent marks launch, game exit and the return request.
+A worker checks the existing logs every 5 ms for core and content loading,
+audio setup, format and PCM initialization, graph xruns, cue acceptance,
+device close and game unload. The trace records event names only.
+
+Log lines can arrive late, together or out of order across files. An
+observed close after launch does not imply that the guest skipped its
+release acknowledgement. The test waits for RELEASED before starting
+RetroArch. QEMU and host scheduling affect all durations. Launch here
+starts at the RetroArch subprocess, excluding the shell launcher and
+save setup. Audio acceptance is not acoustic latency. Leave this option
+off for the normal waveform checks. Run python3 -B test-phase-trace.py
+for the enabled and disabled paths.

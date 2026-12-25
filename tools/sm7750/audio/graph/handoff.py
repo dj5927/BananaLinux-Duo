@@ -1,9 +1,10 @@
 from pathlib import Path
 import subprocess as sp
 import select
+from phase_trace import trace
 
 
-def run(cmd, env, root, t, core=None):
+def run(cmd, env, root, t, core=None, phases=False):
     client = dict(env, ALSA_CONFIG_PATH='/usr/share/banana/front-audio/client.conf')
     menu = cmd(Path('menu-handoff').resolve(), str(root/'usr/share/banana/rnds/sounds'))
     game = cmd(root/'usr/bin/retroarch', '-v', '-c', str(Path('test.cfg').resolve()),
@@ -11,17 +12,21 @@ def run(cmd, env, root, t, core=None):
     if core:
         import nes_tone
         game = nes_tone.command(cmd, root, t, core)
-    with (t/'home.log').open('wb') as log, sp.Popen(
+    with trace(t, phases) as mark, (t/'home.log').open('wb') as log, sp.Popen(
             menu, env=client, stdin=sp.PIPE, stdout=sp.PIPE, stderr=log) as ui:
         try:
             if not select.select([ui.stdout], [], [], 10)[0] or ui.stdout.readline().strip() != b'RELEASED':
                 raise RuntimeError('menu did not release PCM')
-            proc = sp.run(game, env=client, capture_output=True, timeout=18)
-            (t/'retroarch.log').write_bytes(proc.stderr)
+            mark('launch')
+            with (t/'retroarch.log').open('wb') as err:
+                proc = sp.run(game, env=client, stdout=sp.DEVNULL, stderr=err, timeout=18)
+            mark('game exited')
+            report = (t/'retroarch.log').read_bytes()
             proc.check_returncode()
             for text in (b'[ALSA] Initialized PLAYBACK device', b'[Core] Unloading game'):
-                if text not in proc.stderr:
+                if text not in report:
                     raise ValueError('RetroArch did not complete playback')
+            mark('return')
             ui.communicate(b'R', timeout=10)
             if ui.returncode:
                 raise RuntimeError('menu failed after game exit')

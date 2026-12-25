@@ -192,6 +192,7 @@ namespace banana
 		bool psp20Settings() const;
         bool psp20ForGame(const std::string& rom);
 		void portHotkeyOnly(bool on) { gPortBlind=on; }
+        void gameOwnerExitOnly(bool on) { gOwnerExitOnly=on; }
 		// Only the dual PSP route can lose both Banana scanout surfaces.
 		void pspUseNativeMenuFallback() {
 			closeRunningGameSettings();
@@ -1174,6 +1175,7 @@ namespace banana
 		int gRpgRow = 0;
 		std::string gRpgPhase, gRpgRuntime;
 		bool gPortBlind=false;
+        bool gOwnerExitOnly=false;
 		double gPortStart=-1;
 		int gPortSeconds=0, gPortBattery=-1, gPortBatteryTick=-1;
 		rnds::TexPtr gPortCover;

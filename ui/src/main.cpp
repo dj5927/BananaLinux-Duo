@@ -8,6 +8,7 @@
 #include "duo-fbneo-owner.h"
 #include "duo-gbads-owner.h"
 #include "duo-duck-owner-test.h"
+#include "duo-owner-gpu-test.h"
 #include "original_game_menu.h"
 #include "psp_icon.h"
 // banana-ui: Banana's frontend. ROCKNIXDS Pixel's engine (ui/rnds, imported unchanged) drawn in software straight
@@ -4023,7 +4024,7 @@ int main(int argc, char** argv)
 	bool mouseOn = false;
 	bool keysOn = false;
 	int mkxpTextWrite = -1;
-	auto gamePanel = [&](pid_t pid, int& status, bool& reaped, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi, bool nativeEasy, bool duoMenuBridge, DuoFbneoOwner& dualFbneo, bool kairoNoStates)
+	auto gamePanel = [&](pid_t pid, int& status, bool& reaped, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi, bool nativeEasy, bool duoMenuBridge, DuoFbneoOwner& dualFbneo, bool kairoNoStates, bool ownerExitOnly)
 	{
 		auto markMkxpQuit = [&]() {
 			if (duoUiPacing && duoQuitRequestedAt < 0) {
@@ -4091,10 +4092,11 @@ int main(int argc, char** argv)
 		double nextStatus=0, nextOverlayRefresh=0;
 		bool pauseApplied=false, overlayShown=false, volumeShown=false, volumeBottom=false;
 		std::unique_ptr<RpgVolume> volume;
-		if(nativeControl && paint && !liteEasyRpg) volume=std::make_unique<RpgVolume>();
+		if(nativeControl && paint && !liteEasyRpg && !ownerExitOnly) volume=std::make_unique<RpgVolume>();
 		bool topVolumeFailed=false;
 		double nextVolumeFrame=0;
 		auto syncRpgPause=[&]() {
+            if(ownerExitOnly)return;
             if(nativeKyuhachi) {
                 const bool pause=settingsView.swanMenuActive() || settingsView.runningGameSettingsOpen() || settingsView.gameQuitPending();
                 if(pause!=pauseApplied && swanSend(pause?"BANANA_PAUSE\n":"BANANA_RESUME\n")) pauseApplied=pause;
@@ -4132,6 +4134,7 @@ int main(int argc, char** argv)
 		auto handleNativeKey = [&](const InputEvent& ev) {
 			Settings::GameAction a;
 			if (!settingsView.rpgKeyEvent(ev,a)) return false;
+            if(ownerExitOnly && a!=Settings::G_QUIT)return true;
 			syncRpgPause();
 			if (a==Settings::G_QUIT) markMkxpQuit();
 			char stateCmd[32];
@@ -4169,7 +4172,8 @@ int main(int argc, char** argv)
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
 			settingsView.gameMkxpKeyboard(gameSysId=="mkxp" ? mkxpTextWrite : -1);
 			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
-			settingsView.gameOpen(title, sysName, panelScreen, !pspDuoLease && input.hasTouch(panelScreen));
+			settingsView.gameOwnerExitOnly(ownerExitOnly);
+            settingsView.gameOpen(title, sysName, panelScreen, !pspDuoLease && input.hasTouch(panelScreen));
 			settingsView.gameNativeMenu(duoMenu.enabled());
 			if(easyVmu) settingsView.easyVmu(vmuPath);
 			if (gameSysId=="pc98" && keysOn && mouseOn) settingsView.gameComputerPanel("pc98");
@@ -4180,8 +4184,8 @@ int main(int argc, char** argv)
                 settingsView.gameComputerPanel(view);
             }
 			if(nativeKyuhachi) settingsView.rpgSetTopMenu(false);
-			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && !liteEasyRpg && paint && disp.rpgMenuAvailable());
-			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
+			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && !liteEasyRpg && !ownerExitOnly && paint && disp.rpgMenuAvailable());
+			if (!ownerExitOnly && (nativePort || nativeEasy)) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
 		}
 		gameNoticeScreen = panelScreen;	// (the notifications on the panel meanwhile)
@@ -4490,6 +4494,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 					// (the tap's command goes to the emulator as a finger's would: a slot loaded from the States view...)
 					Settings::GameAction a = settingsView.gameTouch(tx * k, ty * k, false);
                     if(kairoNoStates && (a==Settings::G_SAVE || a==Settings::G_LOAD || a==Settings::G_LOADSLOT)) a=Settings::G_NONE;
+                    if(ownerExitOnly && a!=Settings::G_QUIT)a=Settings::G_NONE;
 					syncRpgPause();
 					if (a == Settings::G_QUIT) markMkxpQuit();
 					char slotCmd[32];
@@ -4712,6 +4717,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 						}
 						want = true;
                         if(kairoNoStates && (a==Settings::G_SAVE || a==Settings::G_LOAD || a==Settings::G_LOADSLOT)) a=Settings::G_NONE;
+                    if(ownerExitOnly && a!=Settings::G_QUIT)a=Settings::G_NONE;
 						char slotCmd[32];
 						snprintf(slotCmd, sizeof slotCmd, "LOAD_STATE_SLOT %d\n", settingsView.gameSlot());
 						if(nativeEasy && (a==Settings::G_SAVE || a==Settings::G_LOAD))
@@ -4838,6 +4844,16 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
         const std::string run = nativeKyuhachi ? "/usr/libexec/banana/run-kyuhachi %ROM%" :
             peelGame ? "/usr/libexec/banana/peel-3ds direct %ROM%" :
             sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
+                const auto ownerGpuKind=duo_owner_gpu_test::classify(sd.id,run);
+        const bool liteOwnerGpu=ownerGpuKind!=duo_owner_gpu_test::Kind::None && banana::detectBoard()=="duolite";
+        if(duo_owner_gpu_test::reserved(run) &&
+           (!liteOwnerGpu || pspTool || !duo_owner_gpu_test::ready(ownerGpuKind) ||
+            !disp.duoEasyRpgReady() || !input.hasTouch(1))) {
+            std::lock_guard<std::mutex> l(worker.uiLock);
+            ui->setLibrary(lib.currentShelf(),game);
+            settingsView.popup("Native SA TEST","Exact owner-test marker and native upper display/lower touch ownership required.");
+            dirty=true;drawn=false;return false;
+        }
         const bool nativeGbads=banana::detectBoard()=="duolite" && sd.id=="gba" && DuoGbadsOwner::exactRoute(run);
         const bool liteStockGbads=banana::detectBoard()=="duolite" &&
             (DuoGbadsOwner::stockRoute(run)||(sd.id=="storeapps" &&
@@ -4991,7 +5007,9 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
         const bool nativeDuck=liteDuckTest||(sd.id=="psx" && effectivePSCore=="duckstation_sa" &&
             access("/usr/lib/banana/duckstation/duckstation-nogui",X_OK)==0);
 		const bool duoBoard = banana::detectBoard() == "duolite";
-		const bool nativeEasy = ((!duoBoard || !ra) && (sd.id == "psp" || sd.id == "dreamcast" || sd.id == "saturn")) || nativeDuck;
+		const bool nativeEasy = ((!duoBoard || !ra) && (sd.id == "psp" || sd.id == "dreamcast" || sd.id == "saturn")) || nativeDuck || liteOwnerGpu;
+        const bool ownerExitOnly=liteOwnerGpu || liteDuckTest;
+        if(liteOwnerGpu) ra=false;
 		if(nativeDuck) { gameSysId="duckstation"; ra=false; }
 		const bool wantsSwan=sd.id=="psx" &&
 			effectivePSCore=="swanstation" &&
@@ -5063,7 +5081,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
 			fbneoLayout=="2";
 		bool panel = !fbneoDual && (dualFbneoRequested || (ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || wantsSwanPanel || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || ((nativeScumm || nativeKyuhachi) && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle && (!nativeDcDuo || dcBananaVmu))) && disp.isOpen();
-        if(liteKyuhachiTest) panel=disp.isOpen(); // exact source-built top owner, no donor SDL
+        if(liteOwnerGpu || liteDuckTest || liteKyuhachiTest) panel=disp.isOpen(); // exact source-built top owner, no donor SDL
         if(nativeNds || nativeGbads) panel=false;
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
         if(nativeGbads) {
@@ -5101,30 +5119,30 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             // EasyRPG must never release the display on a missing FIFO:
             // establish the parent control channel before obtaining its lease.
             unlink(FIFO);
-            if(liteEasyRpg || liteKyuhachiTest || liteDuckTest) {
+            if(liteEasyRpg || liteKyuhachiTest || ownerExitOnly) {
                 if(mkfifo(FIFO,0600)==0) cmdFd=::open(FIFO,O_RDWR|O_NONBLOCK|O_CLOEXEC);
                 if(cmdFd>=0) leaseFd=disp.leaseEasyRpg(); // validates the live upper lease before fork
             } else leaseFd = pspDuoPack ? disp.leaseEasyPspDuo() : disp.lease(gameScreen);
 			unlink("/run/banana/retroarch.log");	// (the last game's: the panel must not read it as this one's)
 			if (!nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !nativeKyuhachi && !compLink.create()) logf("companion: no shared memory: %s", strerror(errno));
-			if (!liteEasyRpg && !liteKyuhachiTest && !liteDuckTest && leaseFd >= 0 && mkfifo(FIFO, 0600) == 0) cmdFd = ::open(FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);	// (read too: RetroArch never sees an end)
+			if (!liteEasyRpg && !liteKyuhachiTest && !ownerExitOnly && leaseFd >= 0 && mkfifo(FIFO, 0600) == 0) cmdFd = ::open(FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);	// (read too: RetroArch never sees an end)
 			if (leaseFd < 0 || cmdFd < 0)
 			{
 				logf("game panel: no lease (%d) or command pipe (%d)%s",leaseFd,cmdFd,
-                    (liteEasyRpg||liteKyuhachiTest)?": refusing native test without dedicated ownership":": the game takes both panels");
+                    (liteEasyRpg||liteKyuhachiTest||ownerExitOnly)?": refusing native test without dedicated ownership":": the game takes both panels");
 				if (leaseFd >= 0) ::close(leaseFd);
 				if (cmdFd >= 0) ::close(cmdFd);
 				leaseFd = cmdFd = -1;
 				panel = false;
 			}
-			if (panel && !pspDuoPack && !liteEasyRpg && !liteKyuhachiTest && !liteDuckTest && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
+			if (panel && !pspDuoPack && !liteEasyRpg && !liteKyuhachiTest && !ownerExitOnly && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
 				logf("RPG menu: no suitable leased overlay plane; bottom menu fallback");
 		}
-        if(liteDuckTest&&!panel) {
+        if(ownerExitOnly&&!panel) {
             unlink(FIFO);
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
-            settingsView.popup("DuckStation SA (TEST)","Unable to hand off exact upper lease and lower command pipe.");
+            settingsView.popup("Native SA TEST","Unable to hand off exact upper lease and lower command pipe.");
             sound.prime();dirty=true;drawn=false;return false;
         }
         if ((liteEasyRpg || liteKyuhachiTest) && !panel) {
@@ -5407,7 +5425,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			else unsetenv("BANANA_PSP_DISC_ID");
 			if(swanNative && wantsSwan) setenv("BANANA_SWAN_MENU","1",1);
 			else unsetenv("BANANA_SWAN_MENU");
-			if ((nativeRpg && panel) || nativePort || nativeEasy) {
+			if (!ownerExitOnly && ((nativeRpg && panel) || nativePort || nativeEasy)) {
 				const std::string pausePath="/run/banana/rpg-pause-"+std::to_string(getpid());
 				unlink(pausePath.c_str());
                 if(liteEasyRpg) {unlink((pausePath+".ack").c_str());unlink((pausePath+".ack.new").c_str());}
@@ -5474,6 +5492,13 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             if(nativeGbads) {
                 execl(DuoGbadsOwner::launcher,DuoGbadsOwner::launcher,rom.c_str(),(char*)nullptr);
                 _exit(126); // never execute a fallback stock or DRM-master route
+            }
+            if(liteOwnerGpu) {
+                const char* launch=duo_owner_gpu_test::launcher(ownerGpuKind);
+                if(ownerGpuKind==duo_owner_gpu_test::Kind::Pirry)
+                    setenv("BANANA_SATURN_OWNER_TEST_SESSION","duolite-pirry-owner-test-v1",1);
+                if(launch && panel && leaseFd>=3 && cmdFd>=0)execl(launch,launch,rom.c_str(),(char*)nullptr);
+                _exit(126);
             }
             if(liteDuckTest) {
                 execl("/usr/libexec/banana/run-duckstation-lite-test","run-duckstation-lite-test",rom.c_str(),(char*)nullptr);
@@ -5559,7 +5584,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			else if (panel || nativePort || nativeEasy)
 			{
 				gamePanel(pid, status, reaped, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi, nativeEasy, duoMenuBridge, dualFbneo,
-                    sd.id=="pc98" && banana::detectBoard()=="duolite" && run=="/usr/libexec/banana/run-retroarch kairo98 %ROM%");
+                    sd.id=="pc98" && banana::detectBoard()=="duolite" && run=="/usr/libexec/banana/run-retroarch kairo98 %ROM%", ownerExitOnly);
                 dualFbneo.revoke();
 			}
 			else if (ndsPage)

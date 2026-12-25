@@ -424,6 +424,12 @@ namespace banana
 			for(const auto& b:std::vector<std::pair<const char*,int>>{{"l2",BTN_TL2},{"r2",BTN_TR2},{"l3",BTN_THUMBL},{"r3",BTN_THUMBR}})
 				if(getConfValue(data+"/settings.conf",std::string("ra_btn_")+b.first+"."+gSysId,"game")=="menu") gSwanMenuButtons.insert(b.second);
 		}
+        if(gOwnerExitOnly) {
+            raw.reset(); gRpgMenu=gRpgPaused=gRpgTopMenu=false;
+            gRpgConfirm=0; gRpgFHeld=false; gRpgHeld.clear();
+            gRpgPhase="starting";gRpgRuntime.clear();gPortBlind=false;
+            return;
+        }
 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) {
 			raw.reset(); gRpgPage = gRpgConfirm = 0; gRpgDirty = false;
 			gRpgMenu = gRpgPaused = gRpgTopMenu = false; gRpgRow = 0;
@@ -674,7 +680,7 @@ namespace banana
 
 	void Settings::gameClose()
 	{
-        gameNativeMenu(false); gNoStates=false;
+        gameNativeMenu(false); gNoStates=false; gOwnerExitOnly=false;
 		clearPc98Touch();
 		gSwanNative=gSwanMenu=gSwanOptions=false;
 		kyuhachiAction=kyuhachiAfterSave=G_NONE; kyuhachiConfirm=0;
@@ -857,6 +863,7 @@ namespace banana
 	bool Settings::gameUpdate(double t)
 	{
 		now = t;
+        if(gOwnerExitOnly)return false;
 		if(pc98::tracksContacts(gSysId) && vmouse) {
             if(gQuitConfirm || !gCombinedOpen || runningGameSettingsOpen()) clearPc98Touch();
             else gPc98Pointer.sync(now,[&](int b,bool down){vmouse->button(b,down);});
@@ -939,6 +946,12 @@ namespace banana
 	Settings::GameAction Settings::gameTouch(float x, float y, bool down)
 	{
 		float lx = x / s, ly = y / s;
+        if(gOwnerExitOnly) {
+            const bool hit=lx>=120 && lx<520 && ly>=340 && ly<424;
+            if(down){gDown=hit?1:-1;return G_NONE;}
+            const bool quit=hit&&gDown==1;gDown=-1;
+            return quit?G_QUIT:G_NONE;
+        }
         if (gRpgMenu && saKeepDashboard()) {
             // The dashboard stays visible, but only its Menu tile can dismiss the top menu.
             const bool menuTile=!gQuitConfirm && !gRpgConfirm && lx>=262 && lx<376 && ly>=300 && ly<420;
@@ -2025,6 +2038,14 @@ namespace banana
 	// Independent SA panel. No RetroAchievements or Libretro state slots.
 	bool Settings::rpgKeyEvent(const InputEvent& ev, GameAction& action)
 	{
+        if(gOwnerExitOnly) {
+            action=G_NONE;
+            if(ev.type==InputEvent::RELEASE){gRpgHeld.erase(ev.key);if(ev.key==Key::MENU)gRpgFHeld=false;return false;}
+            if(ev.type!=InputEvent::PRESS || !gRpgHeld.insert(ev.key).second)return false;
+            if(ev.key==Key::MENU){gRpgFHeld=true;return true;}
+            if(gRpgFHeld && ev.key==Key::START){action=G_QUIT;gRpgFHeld=false;return true;}
+            return false;
+        }
 		const bool easy = saQuickPanel();
 		const bool isRpg = rpg::isSystem(gSysId);
 		const bool f = ev.key == Key::MENU;
@@ -2302,6 +2323,19 @@ namespace banana
 
 	void Settings::gameFrame()
 	{
+        if(gOwnerExitOnly) {
+            const auto p=pal(light);
+            gamePanelBegin(gScreen);box("screen",false,0,0,640,480);
+            text(fit(gTitle,true,25,600),true,25,20,16,p.ink);
+            text("OWNER TEST - not a qualified release",true,20,20,64,p.muted);
+            text(fit(gSystem,false,20,600),false,20,20,110,p.ink);
+            text("Controller gameplay; no quick states or settings.",false,18,20,172,p.ink);
+            text("Quit: F + START or touch below",false,20,20,215,p.ink);
+            if(gRpgPhase=="failed")text("Launch failed - see test log",true,20,20,260,p.ink);
+            box("slot",false,120,340,400,84);
+            text("Quit TEST",true,26,245,367,p.ink);
+            gamePanelEnd();return;
+        }
 		if(swanMenuActive() && !(kyuhachiMenu && gRpgTopMenu)) { swanMenuFrame(gScreen); return; }
 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) { rpgPanelFrame(); return; }
 		SPal p = pal(light);

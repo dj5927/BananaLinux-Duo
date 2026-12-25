@@ -4987,8 +4987,31 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
         // Begin the existing bounded nonblocking audio handoff before safe
         // launcher/profile reads and UI memory preparation. No lease,
         // guest process, or second audio client exists until the gate below.
-        if(duoMenuAudio)sound.release(false);
-        else sound.release();
+        if(duoMenuAudio) {
+            // Only known RA/BananaFront launchers using the shared ALSA
+            // default route may keep the separately qualified private
+            // anchor. Native standalone and foreign/direct device routes
+            // must finish exclusive hardware close before guest start.
+            auto exactCoreRunner=[&](const std::string& prefix) {
+                static const std::string tail=" %ROM%";
+                if(run.rfind(prefix,0)!=0 || run.size()<=prefix.size()+tail.size() ||
+                   run.compare(run.size()-tail.size(),tail.size(),tail)!=0)return false;
+                const std::string core=run.substr(prefix.size(),run.size()-prefix.size()-tail.size());
+                return core.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos;
+            };
+            const auto driver=getConfValue("/data/retroarch/retroarch.cfg","audio_driver","alsa");
+            const auto device=getConfValue("/data/retroarch/retroarch.cfg","audio_device","default");
+            const auto psChoice=gameCore.empty()?getConfValue(o.data+"/settings.conf","core.psx",
+                getConfValue("/etc/banana/settings.conf","core.psx","")):gameCore;
+            const bool nativePs=sd.id=="psx" && (psChoice=="duckstation_sa" || psChoice=="duckstation_test");
+            const bool allowShared=!pspTool && !nativePs && !nativeKyuhachi && !nativeGbads && !nativeNds && !liteOwnerGpu &&
+                (driver.empty()||driver=="alsa") && (device.empty()||device=="default") &&
+                (exactCoreRunner("/usr/libexec/banana/run-retroarch ") ||
+                 exactCoreRunner("/usr/libexec/banana/run-bananafront ") ||
+                 run=="/usr/libexec/banana/run-ps1 %ROM%");
+            logf("menu-audio guest route=%s",allowShared?"shared-eligible":"exclusive");
+            sound.releaseForGuest(false,allowShared);
+        } else sound.release();
 		boost.release();
 		forgetDecoded();
 		{

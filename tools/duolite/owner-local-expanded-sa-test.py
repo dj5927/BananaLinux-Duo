@@ -10,11 +10,29 @@ from pathlib import Path,PurePosixPath
 HERE=Path(__file__).resolve().parent
 SA=runpy.run_path(str(HERE/"owner-local-sa-test.py"))
 B=SA["B"];R=SA["R"];need=R.require
-FORMAT="duolite-private-expanded-test-component-delta-v1"
-REVIEW="duolite-private-expanded-test-review-v1"
+FORMAT="duolite-private-expanded-test-component-delta-v2"
+REVIEW="duolite-private-expanded-test-review-v2"
 SCOPE="owner-local expendable SD expanded physical test only; no runtime qualification, public OTA activation or redistribution"
-GROUPS={"gbads","duckstation","ppsspp","armsx2","saturn","superdrastic","fbneo","flycast","qt6","frontend-latency","private-ota-runtime","bananads-native","pce-native","pc98-profile"}
+GROUPS={"gbads","duckstation","ppsspp","armsx2","saturn","superdrastic","fbneo","flycast","qt6","weston-headless","qt-widget-bridge","frontend-latency","private-ota-runtime","bananads-native","pce-native","pc98-profile"}
+QT_WIDGET_MARKER="etc/banana/duolite-private-qt-widget-test"
+QT_WIDGET_BYTES=b"duolite-private-qt-widget-test-v1\n"
+QT_QPA="usr/lib/qt6/plugins/platforms/libqwayland.so"
+QT_ALIASES={"usr/lib/libQt6"+m+".so.6":"libQt6"+m+".so.6.12.1" for m in
+ ("Concurrent","Core","DBus","Gui","Multimedia","MultimediaWidgets","Network","OpenGL","OpenGLWidgets","ShaderTools","WaylandClient","Widgets","WlShellIntegration")}
+QT_SHARED_ALIASES={"usr/lib/libwayland-client.so.0":"libwayland-client.so.0.25.0",
+ "usr/lib/libwayland-server.so.0":"libwayland-server.so.0.25.0","usr/lib/libxkbcommon.so.0":"libxkbcommon.so.0.9.2"}
+WESTON_ALIASES={"usr/lib/libcairo.so.2":"libcairo.so.2.11804.4","usr/lib/libevdev.so.2":"libevdev.so.2.3.0",
+ "usr/lib/libinput.so.10":"libinput.so.10.13.0","usr/lib/libweston-14.so.0":"libweston-14.so.0.0.2",
+ "usr/lib/weston/libexec_weston.so.0":"libexec_weston.so.0.0.0"}
+def alias_leaves(rows):
+    return {str(PurePosixPath(path).parent/target) for path,target in rows.items()}
+WESTON_ELFS=alias_leaves(WESTON_ALIASES)|{"usr/bin/weston","usr/lib/libweston-14/headless-backend.so","usr/lib/weston/kiosk-shell.so"}
+WESTON_EXACT=set(WESTON_ALIASES)|WESTON_ELFS
+BRIDGE_ELFS={"usr/lib/weston/banana-parent-capture.so","usr/libexec/banana/qt-weston-capture-peer","usr/libexec/banana/qt-widget-diagnostic"}
+WESTON_RPATH={"usr/bin/weston":[("RPATH","/usr/lib/weston")],"usr/lib/weston/kiosk-shell.so":[("RPATH","$ORIGIN")]}
+QT_REQUIRED=set(QT_ALIASES)|set(QT_SHARED_ALIASES)|alias_leaves(QT_ALIASES)|alias_leaves(QT_SHARED_ALIASES)|{QT_QPA}
 MARKERS={
+ QT_WIDGET_MARKER:("qt-widget-bridge",QT_WIDGET_BYTES),
  "etc/banana/duolite-gbads-owner-test":("gbads",b"duolite-gbads-owner-test-v1\n"),
  "etc/banana/duolite-duck-owner-test":("duckstation",b"duolite-duck-owner-test-v1\n"),
  "etc/banana/owner-gpu-test":("ppsspp",b"duolite-owner-gpu-test-v1\n"),
@@ -33,6 +51,8 @@ EXACT={
  "superdrastic":{"usr/libexec/banana/run-superdrastic-lite-test"},
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
  "flycast":{"usr/libexec/banana/run-owner-flycast","usr/libexec/banana/flycast-owner-storage.py","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
+ "weston-headless":WESTON_EXACT,
+ "qt-widget-bridge":BRIDGE_ELFS,
  "private-ota-runtime":{"usr/bin/openssl","usr/libexec/banana/update-duolite-rgds","usr/libexec/banana/duolite-private-ota-policy"},
  "bananads-native":{"usr/bin/bananads"},
  "pce-native":{"usr/lib/libretro/mednafen_pce_fast_libretro.so"},
@@ -75,7 +95,8 @@ def authorized(group,path):
     if path in MARKERS:return MARKERS[path][0]==group
     if path=="etc/banana/update-enabled" or path in SA["COMPONENTS"] or path in (SA["REGISTRY"],SA["WITHHELD"],SA["GPU_MARK"],SA["MARK"],SA["KYU_MARK"],B["OLD"],B["NEW"]):return False
     if group=="qt6":
-        if path.startswith(QT_EXCLUDED_PREFIX):return False
+        if path.startswith(QT_EXCLUDED_PREFIX) or path in WESTON_EXACT or path in BRIDGE_ELFS:return False
+        if path.startswith(("usr/lib/qt6/plugins/platforms/","usr/lib/qt/plugins/platforms/","usr/plugins/platforms/")):return path==QT_QPA
         if path in EXACT["gbads"] or re.fullmatch(r"usr/lib/(?:ld-linux[^/]*|libc\.so[^/]*|libstdc\+\+\.so[^/]*|libgcc_s\.so[^/]*)",path):return False
         lib=path.startswith(("usr/lib/qt6/","usr/lib/qt/","usr/lib/dri/","usr/lib/egl/","usr/lib/gbm/","usr/lib/vulkan/")) or re.fullmatch(r"usr/lib/lib[A-Za-z0-9_+.-]+\.so(?:\.[A-Za-z0-9_+.-]+)?",path)
         return path.startswith(QT_DATA_PREFIX) or path in QT_TOOLS or bool(lib)
@@ -106,19 +127,21 @@ def row_info(pf,path):
 def valid_info(path,v):
     need(type(v)is dict,"invalid component record "+path)
     if v.get("kind")=="file":
-        need(set(v)=={"kind","mode","bytes","sha256"} and type(v["mode"])is int and v["mode"] in (0o644,0o755) and
+        need(set(v)=={"kind","mode","bytes","sha256"} and type(v["mode"])is int and v["mode"] in ((0o444,) if path==QT_WIDGET_MARKER else (0o644,0o755)) and
              R.integer(v["bytes"],0,256<<20) and R.hexhash(v["sha256"]),"invalid regular record "+path)
     else:
         need(set(v)=={"kind","mode","target"} and v["kind"]=="symlink" and type(v["mode"])is int and v["mode"]==0o777,"invalid symlink record "+path)
         safe_link(path,v["target"])
-def verify_elf(path,group):
+def verify_elf(path,group,logical_path=None):
     with path.open("rb") as f:magic=f.read(4)
     if magic!=b"\x7fELF":return False
     txt=subprocess.check_output(["/usr/bin/readelf","-hW","-lW","-dW",str(path)],text=True,timeout=60)
     need(re.search(r"Class:\s+ELF64",txt) and re.search(r"Machine:\s+AArch64",txt) and re.search(r"Type:\s+(?:EXEC|DYN)",txt),"foreign/invalid target ELF")
     interp=re.findall(r"Requesting program interpreter:\s*([^\]]+)\]",txt)
     need(not interp or interp==["/lib/ld-linux-aarch64.so.1"],"foreign target interpreter")
-    need(not re.search(r"\((?:RPATH|RUNPATH)\).*?\[[^\]]+\]",txt),"nonempty runtime search path requires independent source fix")
+    rpaths=re.findall(r"\((RPATH|RUNPATH)\).*?\[([^\]]*)\]",txt)
+    expected=WESTON_RPATH.get(logical_path,[]) if group=="weston-headless" else []
+    need(rpaths==expected,"unexpected runtime search path; only exact reviewed stock Weston paths are allowed")
     return True
 REQUIRED={
  "gbads":{"usr/lib/banana/gbads/lite/gba-ds","usr/libexec/banana/run-gbads-lite","usr/libexec/banana/gbads-native-owner-test.py","usr/lib/libSDL2-2.0.so.0.3200.10"},
@@ -129,7 +152,9 @@ REQUIRED={
  "superdrastic":{"usr/libexec/banana/run-superdrastic-lite-test"},
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
  "flycast":{"usr/libexec/banana/run-owner-flycast","usr/libexec/banana/flycast-owner-storage.py","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
- "qt6":{"usr/lib/libQt6Core.so.6"},
+ "qt6":QT_REQUIRED,
+ "weston-headless":WESTON_EXACT,
+ "qt-widget-bridge":BRIDGE_ELFS,
  "private-ota-runtime":set(EXACT["private-ota-runtime"]),
  "bananads-native":set(EXACT["bananads-native"]),
  "pce-native":set(EXACT["pce-native"]),
@@ -139,7 +164,8 @@ REQUIRED={
 REQUIRED["duckstation"]|=DUCK_RESOURCES
 REQUIRED["superdrastic"]|=SUPER_PAYLOAD
 REQUIRED["flycast"]|=FLYCAST_NOTICES
-for path,(group,_) in MARKERS.items():REQUIRED[group].add(path)
+for path,(group,_) in MARKERS.items():
+    if path!=QT_WIDGET_MARKER:REQUIRED[group].add(path)
 ELF_REQUIRED={
  "usr/lib/banana/gbads/lite/gba-ds","usr/lib/libSDL2-2.0.so.0.3200.10",
  "usr/lib/banana/duckstation/owner-test/duckstation-nogui",
@@ -151,13 +177,22 @@ ELF_REQUIRED={
  "usr/bin/bananads","usr/lib/libretro/mednafen_pce_fast_libretro.so",
  "usr/lib/banana/superdrastic/owner-test/drastic","usr/lib/banana/superdrastic/owner-test/libsuperdrastic-owner-test.so"
 }
-SCRIPT_REQUIRED={p for group in REQUIRED.values() for p in group if p.startswith("usr/libexec/banana/")}
+ELF_REQUIRED|=WESTON_ELFS|BRIDGE_ELFS
+SCRIPT_REQUIRED={p for group in REQUIRED.values() for p in group if p.startswith("usr/libexec/banana/") and p not in ELF_REQUIRED}
+def widget_state(state):
+    need(type(state)is dict and set(state)=={"enabled","probe_sha256","candidate_sha256"} and type(state["enabled"])is bool,
+         "missing explicit Qt Widget activation state")
+    if state["enabled"]:
+        need(R.hexhash(state["probe_sha256"]) and R.hexhash(state["candidate_sha256"]),"Qt Widget requires exact positive nondevice proof and its packed candidate")
+    else:need(state["probe_sha256"] is None and state["candidate_sha256"] is None,"inert Qt Widget must not claim a positive proof")
+    return state
 def load(w,base_components_sha,manifest,payload):
-    need(type(manifest)is dict and set(manifest)=={"format","scope","base_source","base_clean","base_components_sha256","groups","components","directories"} and
+    need(type(manifest)is dict and set(manifest)=={"format","scope","base_source","base_clean","base_components_sha256","groups","components","directories","qt_widget"} and
          manifest["format"]==FORMAT and manifest["scope"]==SCOPE and manifest["base_source"]==w["source"] and manifest["base_clean"]==w["clean"] and
          manifest["base_components_sha256"]==base_components_sha and R.hexhash(base_components_sha),"expanded manifest not exact base")
-    groups=manifest["groups"];rows=manifest["components"];dirs=manifest["directories"]
+    groups=manifest["groups"];rows=manifest["components"];dirs=manifest["directories"];state=widget_state(manifest["qt_widget"])
     need(type(groups)is dict and set(groups)==GROUPS and type(rows)is dict and 1<=len(rows)<=8192 and type(dirs)is list and len(dirs)==len(set(dirs)),"incomplete expanded source groups/inventory")
+    need((QT_WIDGET_MARKER in rows)==state["enabled"],"Qt Widget marker/probe activation disagreement")
     for group,rec in groups.items():
         need(type(rec)is dict and set(rec)=={"source_commits","receipt_sha256"} and R.hexhash(rec["receipt_sha256"]) and
              type(rec["source_commits"])is list and rec["source_commits"] and len(rec["source_commits"])==len(set(rec["source_commits"])) and
@@ -171,6 +206,11 @@ def load(w,base_components_sha,manifest,payload):
         need(type(row)is dict and set(row)=={"group","before","after"} and row["group"] in GROUPS and authorized(row["group"],path),"path outside expanded private group "+path)
         before,after=row["before"],row["after"]
         valid_info(path,after)
+        exact_alias=(QT_ALIASES|QT_SHARED_ALIASES|WESTON_ALIASES).get(path)
+        if exact_alias is not None:
+            need(after["kind"]=="symlink" and after["target"]==exact_alias,"unexpected pinned Qt/Weston SONAME alias "+path)
+        if path==QT_WIDGET_MARKER:
+            need(before is None and after["kind"]=="file" and after["mode"]==0o444,"immutable Qt Widget marker must be a new 0444 file")
         if path=="usr/libexec/banana/flycast-owner-storage.py" or path in FLYCAST_NOTICES:
             need(after["kind"]=="file" and after["mode"]==0o644,"private Flycast helper/notice must be a non-executable exact file")
         if before is not None:
@@ -181,7 +221,7 @@ def load(w,base_components_sha,manifest,payload):
         if after["kind"]=="file":
             f=R.regular(f)
             need(f.stat().st_nlink==1 and file_info(f)==after,"expanded regular bytes/mode mismatch "+path)
-            is_elf=verify_elf(f,row["group"])
+            is_elf=verify_elf(f,row["group"],path)
             if path in ELF_REQUIRED or row["group"]=="qt6" and re.search(r"\.so(?:\.|$)",path):
                 need(is_elf,"missing actual native ELF "+path)
             if path in SCRIPT_REQUIRED:
@@ -189,8 +229,8 @@ def load(w,base_components_sha,manifest,payload):
             total+=after["bytes"]
             if path in MARKERS:need(before is None and f.read_bytes()==MARKERS[path][1],"private exact marker mismatch")
         else:
-            need(row["group"]=="qt6" and f.is_symlink() and stat.S_IMODE(f.lstat().st_mode)==0o777 and os.readlink(f)==after["target"] and
-                 authorized("qt6",safe_link(path,after["target"])),"expanded local link mismatch "+path)
+            need(row["group"] in ("qt6","weston-headless") and f.is_symlink() and stat.S_IMODE(f.lstat().st_mode)==0o777 and os.readlink(f)==after["target"] and
+                 authorized(row["group"],safe_link(path,after["target"])),"expanded local link mismatch "+path)
         by_group[row["group"]].add(path);local[path]={"row":row,"file":f}
     need(1<=total<=768<<20,"expanded payload byte budget exceeded")
     for group,required in REQUIRED.items():need(required<=by_group[group],"missing exact required group files "+group)
@@ -209,6 +249,7 @@ def expected_review(w,base_components_sha,expanded_sha,manifest):
             "integrated_lock_sha256":w["integrated_lock_sha256"],"sealed_receipt_sha256":w["sealed_receipt_sha256"],
             "base_components_sha256":base_components_sha,"expanded_manifest_sha256":expanded_sha,
             "group_receipts":{g:r["receipt_sha256"] for g,r in manifest["groups"].items()},
+            "qt_widget":widget_state(manifest["qt_widget"]),
             "owner_physical_test_approved":True,"physical_runtime_qualified":False,"ota_enabled":False,"public_distribution_approved":False}
 def verify_review(w,base_sha,expanded_sha,manifest,review):
     expected=expected_review(w,base_sha,expanded_sha,manifest)

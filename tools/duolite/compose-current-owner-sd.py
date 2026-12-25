@@ -361,7 +361,8 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
             proof.update({"format":"duolite-current-expanded-unprofiled-root-v1","expanded_test_review_sha256":expanded_review_sha,
                 "expanded_manifest_sha256":expanded_sha,"expanded_source_groups":expanded_manifest["groups"],
                 "expanded_components":{k:v["row"] for k,v in expanded.items()},"expanded_directories":expanded_manifest["directories"],
-                "private_test_routes_enabled":True,"physical_runtime_qualified":False,"gpu_runtime_admitted":False,
+                "private_test_routes_enabled":True,"qt_widget":expanded_manifest["qt_widget"],
+                "physical_runtime_qualified":False,"gpu_runtime_admitted":False,
                 "ota_enabled":False,"public_distribution_approved":False})
         (stage/"receipt.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")
         (stage/"PRIVATE-OWNER-ONLY.txt").write_text("Owner-local firmware. Never upload or distribute. Expendable external SD only. No OTA or physical boot proof.\n")

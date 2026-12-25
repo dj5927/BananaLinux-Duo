@@ -37,19 +37,20 @@ class ExpandedFixture(unittest.TestCase):
         rows={}
         for group,paths in M.REQUIRED.items():
             for path in sorted(paths):
-                if path=="usr/lib/libQt6Core.so.6":continue
+                if path in (M.QT_ALIASES|M.QT_SHARED_ALIASES|M.WESTON_ALIASES):continue
                 data=M.MARKERS[path][1] if path in M.MARKERS else b"#!/bin/sh\n# fixture only\n" if path in M.SCRIPT_REQUIRED else b"synthetic data only"
                 mode=0o755 if path in M.SCRIPT_REQUIRED or path=="usr/bin/bananafront" else 0o644
                 if path=="usr/libexec/banana/flycast-owner-storage.py":mode=0o644
                 self.add(rows,group,path,data,mode)
-        self.add(rows,"qt6","usr/lib/libQt6Core.so.6.12.1",b"synthetic Qt target fixture",0o644)
-        link="usr/lib/libQt6Core.so.6"
-        (self.payload/link).symlink_to("libQt6Core.so.6.12.1")
-        rows[link]={"group":"qt6","before":None,"after":{"kind":"symlink","mode":0o777,"target":"libQt6Core.so.6.12.1"}}
+        for group,aliases in (("qt6",M.QT_ALIASES|M.QT_SHARED_ALIASES),("weston-headless",M.WESTON_ALIASES)):
+            for link,target in aliases.items():
+                q=self.payload/link;q.parent.mkdir(parents=True,exist_ok=True);q.symlink_to(target)
+                rows[link]={"group":group,"before":None,"after":{"kind":"symlink","mode":0o777,"target":target}}
         self.add(rows,"saturn","usr/share/banana/pirry/notices/A B.txt",b"notice test",0o644)
         self.manifest={"format":M.FORMAT,"scope":M.SCOPE,"base_source":"b"*40,"base_clean":{"sha256":H,"bytes":100},
                        "base_components_sha256":H,"groups":{g:{"receipt_sha256":H,"source_commits":["c"*40]} for g in M.GROUPS},
-                       "components":rows,"directories":sorted({d for p in rows for d in R.parent_paths(p) if d!="/" and d not in self.old.entries})}
+                       "components":rows,"directories":sorted({d for p in rows for d in R.parent_paths(p) if d!="/" and d not in self.old.entries}),
+                       "qt_widget":{"enabled":False,"probe_sha256":None,"candidate_sha256":None}}
         self.w={"source":self.manifest["base_source"],"clean":self.manifest["base_clean"],"integrated_lock_sha256":H,"sealed_receipt_sha256":H}
     def add(self,rows,group,path,data,mode):
         p=self.payload/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data);p.chmod(mode)
@@ -95,6 +96,41 @@ class ExpandedFixture(unittest.TestCase):
         p=self.payload/rel;p.chmod(0o755)
         m=copy.deepcopy(self.manifest);m["components"][rel]["after"]["mode"]=0o755
         with self.assertRaises(ValueError):self.load(m)
+    def test_qt_widget_activation_marker(self):
+        self.assertNotIn(M.QT_WIDGET_MARKER,self.manifest["components"])
+        m=copy.deepcopy(self.manifest);m["qt_widget"]={"enabled":True,"probe_sha256":H,"candidate_sha256":H}
+        with self.assertRaises(ValueError):self.load(m)
+        self.add(m["components"],"qt-widget-bridge",M.QT_WIDGET_MARKER,M.QT_WIDGET_BYTES,0o444)
+        self.load(m)
+        # Exact mock pseudo A/B semantic comparison; no real candidate.
+        import runpy
+        inactive=copy.deepcopy(self.manifest)
+        mark=self.payload/M.QT_WIDGET_MARKER
+        mark.unlink()
+        pa=self.root/"qt-inert.pf";M.transform(self.old,pa,VER,inactive,self.load(inactive))
+        mark.write_bytes(M.QT_WIDGET_BYTES);mark.chmod(0o444)
+        pb=self.root/"qt-active.pf";M.transform(self.old,pb,VER,m,self.load(m))
+        checker=runpy.run_path(str(P.parent/"verify-qt-widget-activation.py"))
+        aa,bb=checker["verify_semantics"](R.Pseudo(pa),R.Pseudo(pb))
+        self.assertEqual(bb,aa+1)
+        with self.assertRaises(ValueError):checker["verify_semantics"](R.Pseudo(pb),R.Pseudo(pa))
+        bad=copy.deepcopy(m);bad["qt_widget"]={"enabled":False,"probe_sha256":None,"candidate_sha256":None}
+        with self.assertRaises(ValueError):self.load(bad)
+        p=self.payload/M.QT_WIDGET_MARKER;p.chmod(0o644);m["components"][M.QT_WIDGET_MARKER]["after"]["mode"]=0o644
+        with self.assertRaises(ValueError):self.load(m)
+    def test_qt_weston_path_scope(self):
+        self.assertTrue(M.authorized("qt6",M.QT_QPA))
+        self.assertFalse(M.authorized("qt6","usr/lib/qt6/plugins/platforms/libqvnc.so"))
+        self.assertFalse(M.authorized("qt6","usr/lib/libweston-14.so.0.0.2"))
+        self.assertFalse(M.authorized("weston-headless","usr/lib/weston/drm-backend.so"))
+        self.assertFalse(M.authorized("qt-widget-bridge","usr/libexec/banana/foreign"))
+        p=self.root/"fake-native";p.write_bytes(bytes((0x7f,))+b"ELF")
+        common="Class: ELF64\nMachine: AArch64\nType: DYN\n"
+        with mock.patch.object(M.subprocess,"check_output",return_value=common+" (RPATH) path [/usr/lib/weston]"):
+            self.assertTrue(M.verify_elf(p,"weston-headless","usr/bin/weston"))
+            with self.assertRaises(ValueError):M.verify_elf(p,"qt6","usr/lib/libQt6Core.so.6.12.1")
+        with mock.patch.object(M.subprocess,"check_output",return_value=common+" (RUNPATH) path [$ORIGIN]"):
+            with self.assertRaises(ValueError):M.verify_elf(p,"weston-headless","usr/lib/weston/kiosk-shell.so")
     def test_missing_group(self):
         m=copy.deepcopy(self.manifest);del m["groups"]["flycast"]
         with self.assertRaises(ValueError):self.load(m)

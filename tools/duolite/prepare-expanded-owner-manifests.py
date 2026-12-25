@@ -12,7 +12,7 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent
 C=runpy.run_path(str(HERE/"compose-current-owner-sd.py"))
 R=C["R"];B=C["B"];SA=C["SA_TEST"];X=C["EXPANDED"];need=R.require
-FORMAT="duolite-expanded-manifest-preparation-plan-v1"
+FORMAT="duolite-expanded-manifest-preparation-plan-v2"
 SCOPE="prepare exact private component manifests only; independent review required; no root/image/key/runtime approval"
 def canonical_file(path,sha,n=None):
     p=R.regular(Path(path))
@@ -43,6 +43,58 @@ def stage_file(out,rel,p,row):
     else:
         need(p.is_symlink() and p.parent.resolve(strict=True)==p.parent and os.readlink(p)==row["target"] and stat.S_IMODE(p.lstat().st_mode)==0o777,"planned target link differs")
         X["safe_link"](rel,row["target"]);q.symlink_to(row["target"])
+def widget_probe(plan,base,expanded,group_meta,dirs):
+    """Activation is only the independently reviewed marker delta after the
+    real fixed three-child QEMU probe on the previous packed inert Stage1."""
+    probe=plan["qt_widget_probe"];marker=X["QT_WIDGET_MARKER"]
+    if probe is None:
+        need(marker not in expanded,"inert first candidate may not contain Qt Widget marker")
+        return {"enabled":False,"probe_sha256":None,"candidate_sha256":None}
+    need(type(probe)is dict and set(probe)=={"probe_path","probe_sha256","candidate_path","candidate_sha256",
+         "candidate_bytes","stage1_receipt_path","stage1_receipt_sha256"},"invalid exact Qt activation input")
+    need(marker in expanded,"positive Qt proof requires the exact marker delta")
+    q=canonical_file(probe["probe_path"],probe["probe_sha256"])
+    candidate=canonical_file(probe["candidate_path"],probe["candidate_sha256"],probe["candidate_bytes"])
+    oldreceipt=canonical_file(probe["stage1_receipt_path"],probe["stage1_receipt_sha256"])
+    previous=C["checked"](oldreceipt,probe["stage1_receipt_sha256"],8*1024**2)
+    actual=C["checked"](q,probe["probe_sha256"],2*1024**2)
+    candidate_id=C["identity"](candidate)
+    need(previous.get("format")=="duolite-current-expanded-unprofiled-root-v1" and previous.get("candidate_root")==candidate_id and
+         previous.get("qt_widget")=={"enabled":False,"probe_sha256":None,"candidate_sha256":None} and
+         all(previous.get(k) is True for k in ("root_only","no_sd_image")) and
+         all(previous.get(k) is False for k in ("private_ota_profile_present","ota_enabled","public_distribution_approved","physical_runtime_qualified")),
+         "previous packed Qt candidate is not the exact inert Stage1")
+    need(previous.get("private_component_deltas")==base and
+         previous.get("expanded_components")=={k:v for k,v in expanded.items() if k!=marker} and
+         previous.get("expanded_directories")==dirs,"positive Qt marker must be the sole packed component delta")
+    prior_groups=previous.get("expanded_source_groups")
+    need(type(prior_groups)is dict and set(prior_groups)==set(group_meta) and
+         all(prior_groups[g]==group_meta[g] for g in group_meta if g!="qt-widget-bridge") and
+         prior_groups["qt-widget-bridge"]["source_commits"]==group_meta["qt-widget-bridge"]["source_commits"],
+         "unrelated reviewed runtime group changed during Qt activation")
+    need(type(actual)is dict and actual.get("scope")=="actual fixed target QEMU software compositor/Widget capture only" and
+         actual.get("model")=="lite" and actual.get("candidate")==candidate_id and actual.get("geometry")==[1707,960] and
+         R.hexhash(actual.get("review_sha256")) and isinstance(actual.get("generation"),str) and
+         re.fullmatch(r"[0-9a-f]{32}",actual["generation"]) and actual["generation"]!="0"*32 and
+         actual.get("actual_three_exit_codes")==[0,0,0] and all(type(x)is int for x in actual["actual_three_exit_codes"]) and
+         actual.get("actual_qpa_trace") is True and all(actual.get(k) is False for k in
+            ("actual_device_open_attempts","physical_scanout_qualified","physical_input_qualified","distribution_approved")),
+         "Qt Widget proof must be the actual positive fixed Lite nondevice probe")
+    fixed={"usr/bin/weston","usr/lib/libweston-14/headless-backend.so","usr/lib/weston/kiosk-shell.so",
+           *X["BRIDGE_ELFS"],X["QT_QPA"]}
+    need(type(actual.get("artifacts"))is dict and set(actual["artifacts"])==fixed,
+         "positive proof must bind exact fixed runtime and Wayland QPA")
+    for rel,ident in actual["artifacts"].items():
+        row=expanded.get(rel,{}).get("after",{})
+        need(row.get("kind")=="file" and ident=={"bytes":row.get("bytes"),"sha256":row.get("sha256")},
+             "probe fixed ELF differs from final manifest "+rel)
+    observations=actual.get("observations")
+    need(type(observations)is list and len(observations)==3,"missing actual capture observations")
+    for obs,state,center in zip(observations,("initial","confirm","pointer"),([42,42,42],[245,220,65],[42,42,42])):
+        need(type(obs)is dict and obs.get("state")==state and R.hexhash(obs.get("actual_frame_sha256")) and
+             obs.get("actual_pixels")==[[24,56,96],[216,40,60],[35,170,90],center],"actual captured bands/input response missing")
+    return {"enabled":True,"probe_sha256":probe["probe_sha256"],"candidate_sha256":probe["candidate_sha256"]}
+
 def prepare(a):
     C["exact_version"]()
     w=C["checked"](a.witness,a.witness_sha,65536)
@@ -52,7 +104,7 @@ def prepare(a):
     m=R.load_manifest(C["record_file"](a.sealed_manifest),a.sealed_manifest_sha,C["VERSION"])
     need(m["clean_sha256"]==w["clean"]["sha256"] and m["clean_bytes"]==w["clean"]["bytes"],"original clean manifest differs")
     plan=C["checked"](a.plan,a.plan_sha,4*1024**2)
-    need(type(plan)is dict and set(plan)=={"format","scope","base_source","base_clean","source_archive","base_components","expanded_groups"} and
+    need(type(plan)is dict and set(plan)=={"format","scope","base_source","base_clean","source_archive","base_components","expanded_groups","qt_widget_probe"} and
          plan["format"]==FORMAT and plan["scope"]==SCOPE and plan["base_source"]==w["source"] and plan["base_clean"]==w["clean"],"plan not exact original base")
     ar=plan["source_archive"]
     need(type(ar)is dict and set(ar)=={"path","bytes","sha256","commit"} and
@@ -100,7 +152,7 @@ def prepare(a):
                 for rel,planned in g["files"].items():
                     X["safe_name"](rel);need(rel not in expanded and X["authorized"](group,rel) and type(planned)is dict and set(planned)<= {"after","source_rel"} and "after" in planned,"duplicate or unauthorized planned path")
                     row=planned["after"];X["valid_info"](rel,row)
-                    if rel.startswith("usr/libexec/banana/"):
+                    if rel in X["SCRIPT_REQUIRED"] or rel.startswith("usr/libexec/banana/") and rel not in X["ELF_REQUIRED"]:
                         need("source_rel" in planned and row["kind"]=="file","missing exact script Git source export")
                     if "source_rel" in planned:
                         need(row["kind"]=="file","Git source link not permitted")
@@ -112,8 +164,9 @@ def prepare(a):
         bm={"format":SA["COMPONENT_FORMAT"],"scope":SA["TEST_SCOPE"],"base_source":w["source"],"base_clean":w["clean"],"components":base}
         bsha=write_json(out/"base-component-manifest.json",bm)
         dirs=sorted({d for path in expanded for d in R.parent_paths(path) if d!="/" and d not in old.entries})
+        state=widget_probe(plan,base,expanded,group_meta,dirs)
         em={"format":X["FORMAT"],"scope":X["SCOPE"],"base_source":w["source"],"base_clean":w["clean"],
-            "base_components_sha256":bsha,"groups":group_meta,"components":expanded,"directories":dirs}
+            "base_components_sha256":bsha,"groups":group_meta,"components":expanded,"directories":dirs,"qt_widget":state}
         esha=write_json(out/"expanded-component-manifest.json",em)
         SA["load_components"](w,bm,base_out)
         _,expanded_bytes=X["load"](w,bsha,em,expanded_out)
@@ -122,7 +175,7 @@ def prepare(a):
                    "witness_sha256":a.witness_sha,"sealed_manifest_sha256":a.sealed_manifest_sha,"original_clean":w["clean"],
                    "source_archive":ar,"base_components_sha256":bsha,"expanded_components_sha256":esha,
                    "base_file_count":len(base),"expanded_file_count":len(expanded),"expanded_payload_bytes":expanded_bytes,
-                   "expanded_directory_count":len(dirs),"review_approved":False,"physical_runtime_qualified":False})
+                   "expanded_directory_count":len(dirs),"qt_widget":state,"review_approved":False,"physical_runtime_qualified":False})
     print("Exact component manifests staged and validated; independent review required before any root/image composition.")
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

@@ -41,3 +41,22 @@ PW는 원래 PipeWire Meson 빌드 디렉터리(pw), CXX는 공용판 ARM64 컴�
 전체 파형과 무경고 검사가 통과했다. 정규화 후 두 경로에서 생성한 플러그인 SHA-256은
 ac8e1b4c6cb6f4303819e2940dcf5a7503390f9b0cbae654155777c74395dc0c로 일치했다.
 시험용 파일 출력 전용이다. Lab70의 물리 오디오 정책이나 파일은 변경하지 않았다.
+
+## Lab77 압축 루트 재검사
+
+Lab70 사본의 시험용 경로만 변경한다. prime.py를 적용한 UI와 전용 ALSA 플러그인,
+PS2 전용 SDL3를 사용한다. PS2 armsx2-owner-manifest.json 안의 libSDL3.so.0
+바이트 수와 SHA256도 갱신한 뒤 bridge/check.py를 통과해야 한다.
+기존 오프라인 ABI 파일과 B 복구 슬롯은 유지한다.
+
+준비된 시험 폴더에서 실행한다. UI_BIN은 strip한 banana-ui다.
+스크립트는 압축 루트에서 세 파일을 대조한 뒤 해당 루트의 플러그인과 SDL3를
+사용한다. 메뉴 측은 같은 음향 소스로 컴파일한 시험 프로그램을 사용한다.
+
+    set -euo pipefail
+    unshare --mount --propagation private bash "$HERE/packed.sh" "$SQFS" "$UI_BIN" "$PLUGIN_SO" "$SDL_SO" "$CONF" 2>&1 | tee packed.log
+    python3 -B "$HERE/check.py" packed.log
+
+disconnect 폴더에서 같은 시험을 할 때는 마지막 check.py를 제외한다.
+중단 시험은 강제 종료로 발생하는 오류를 확인하며 정상 재생 검사의 대상이 아니다.
+실제 스피커와 OTA는 계속 차단한다.

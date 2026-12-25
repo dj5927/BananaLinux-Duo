@@ -41,6 +41,11 @@ accepted. AArch64 executable leaves must be AArch64 ELF, ordinary scripts
 must retain their script kind. A source commit and actual build/test
 receipt retained for every leaf do not themselves replace provenance review.
 
+One additional finite launcher leaf is the exactly reviewed PPSSPP private
+runner (mode 0755, pinned previous/new SHA-256 and source commit). It clears
+only the persisted generated retry-state marker and helps distinguish exit
+causes. No native PSP executable change or initial-crash fix is implied.
+
 Run the composer with `--beta3-root`, `--beta3-receipt`, `--beta4-root`,
 `--beta4-receipt`, `--beta4-source-receipt`,
 `--owner-firmware-receipt`, `--delta-manifest`,

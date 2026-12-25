@@ -105,6 +105,16 @@ class TestFunctional(unittest.TestCase):
         row=self.manifest["changes"][2];f=self.a.input_dir/"payload"/row["path"]
         f.write_bytes(b"arbitrary marker\n");row["after"]=F.record(f);self.write_manifest();self.refuse()
 
+    def test_ppsspp_runner_exact_record_only(self):
+        row={"before":{"sha256":D.PSP_BEFORE},"after":{"sha256":D.PSP_AFTER},
+             "source_commit":"5528e4982669e207fe2c31459c0b3a910e5048e2","mode":"0755"}
+        D.check_ppsspp_runner(row)
+        row["source_commit"]="66597320ba1ae63828cc9bba431899cb12553100";D.check_ppsspp_runner(row)
+        row["source_commit"]="0"*40
+        with self.assertRaises(ValueError):D.check_ppsspp_runner(row)
+        row["source_commit"]="5528e4982669e207fe2c31459c0b3a910e5048e2";row["after"]["sha256"]="0"*64
+        with self.assertRaises(ValueError):D.check_ppsspp_runner(row)
+
     def test_review_hash_ack_and_ancestry_refused(self):
         original=self.a.review_sha256;self.a.review_sha256="0"*64;self.refuse()
         self.a.review_sha256=original;self.a.ack_private_functional_test=False;self.refuse()

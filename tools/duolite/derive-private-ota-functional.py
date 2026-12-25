@@ -26,13 +26,17 @@ SOURCE="duolite-private-owner-functional-source-v1"
 RESULT="duolite-private-owner-functional-packed-root-v1"
 SCOPE="private functional audio/display/standalone launch correction; exact reviewed changed leaves only"
 AUDIO_MARKER="etc/banana/duolite-owner-shared-audio-test"
+PSP_RUNNER="usr/libexec/banana/run-owner-ppsspp"
+PSP_BEFORE="02126d7a203dd5a1db37b2c85b39e0886e779542b5afdc768cdaf1bf614cfbd0"
+PSP_AFTER="0c59d804f91f085189347b65196b7f5e001f178e1454113fe04de90a015b0cce"
+PSP_SOURCES={"5528e4982669e207fe2c31459c0b3a910e5048e2","66597320ba1ae63828cc9bba431899cb12553100"}
 RETIRED=b"duolite-shared-audio-transport-retired-v1\n"
 ACTIVE=b"duolite-shared-audio-owner-test-v1\n"
 # This roster is intentionally finite: no arbitrary marker, provider, emulator,
 # updater or firmware replacement, no added/deleted paths.
 ELFS={"usr/bin/banana-ui","usr/sbin/bananad","usr/bin/bananafront"}
 SCRIPTS={"usr/libexec/banana/run-bananafront","usr/libexec/banana/run-retroarch",
-         "usr/libexec/banana/duolite-shared-ra-audio.py"}
+         "usr/libexec/banana/duolite-shared-ra-audio.py",PSP_RUNNER}
 ALLOWED=ELFS|SCRIPTS|{AUDIO_MARKER}
 MAX_LEAF=64*1024**2
 VERSIONS={rel:(after,after.replace(M.NEW.encode(),NEW.encode())) for rel,(_,after) in M.VERSION_FILES.items()}
@@ -42,6 +46,14 @@ VERSIONS["etc/banana/build"]=(M.VERSION_FILES["etc/banana/build"][1],
 
 def packed_cat(tool,root,rel):
     return F.P.cat(tool,root,rel)
+
+
+def check_ppsspp_runner(row):
+    # Only the reviewed generated-state retry/exit diagnostics wrapper. Never
+    # admit an arbitrary PSP wrapper or native PSP executable as a fix.
+    p.need(row["before"]["sha256"]==PSP_BEFORE and row["after"]["sha256"]==PSP_AFTER and
+           row["source_commit"] in PSP_SOURCES and row["mode"]=="0755",
+           "PPSSPP runner is not the exact approved retry-state correction")
 
 
 def records(a):
@@ -117,6 +129,7 @@ def delta(a,b3,b4):
         for rec in (row["before"],row["after"]):
             p.need(type(rec) is dict and set(rec)=={"bytes","sha256"} and type(rec["bytes"]) is int and
                    0<rec["bytes"]<=MAX_LEAF and p.SHA.fullmatch(rec["sha256"]),"invalid leaf hash/size")
+        if rel==PSP_RUNNER:check_ppsspp_runner(row)
         new=p.regular_bytes(inputs/"payload"/rel,MAX_LEAF)
         p.need(M.rec_bytes(new)==row["after"],"new functional artifact changed")
         old=packed_cat(a.unsquashfs,a.beta4_root,rel)

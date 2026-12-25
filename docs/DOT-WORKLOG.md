@@ -436,3 +436,8 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ## 2026-12-25 18:20 KST — More actual SM engine links
 - Model-native named compile lane still running: BananaDS/melonDS actual AArch64 link succeeded after PPSSPP/ARMSX2; upstream compile-only adapter remains not runtime-admitted. Actual EasyRPG executable target reached 100% and lane moved to Kyuhachi PC98 compile (20/324 sources observed). No final full SA terminal/install or shared image yet.
 - Lite B actual integrated root and Qt software proof unchanged; private Stage2 preparation ready, owner backup/disposable SD confirmation pending. No key/profile/image created.
+
+## 2026-12-25 18:30 KST — SM named compile stopped on GBADS configure
+- Actual SM A53 PPSSPP, ARMSX2, BananaDS/melonDS and EasyRPG named ELF links completed. The full named lane then returned Make exit 2 at GBADS configure: target ZLIB feature detection reported missing and vendored zlib CMake minimum compatibility rejected the current host CMake. Exact failed terminal and build logs preserved; no unsuccessful artifacts admitted.
+- Narrow source-only investigation comparing actual previous Lite GBADS fix and target dependency detection is underway. Do not discard completed outputs or retry changed source until exact revised graph/legal/reuse review.
+- Lite integrated B root, Qt nondevice proof and Stage2 read-only preparation remain verified. Initial test SD backup confirmation still pending; no key/profile/SD image created. Scheduled progress delivered.

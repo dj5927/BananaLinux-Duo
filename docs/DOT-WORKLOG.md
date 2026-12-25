@@ -380,3 +380,9 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Full SM named A53 target Mesa built/installed; SDL3/SDL3_ttf, Vulkan and graphics/font dependencies progressed, host ICU78.2 compiling. No named engine terminal yet. Separate Lite Weston target OpenSSL dependency, SM Weston host dependencies compiling.
 - Final Qt projection source-only guard b6b7f44 records exact excluded non-Wayland QPA plugin hashes and rejects them in final root, retains required Wayland integration. Actual fixed Qt client/display path still requires provider exits, links and real nondevice/physical separate checks. No rebuild of current corrected graph. RAM13GiB available, disk185GiB free.
 - Next actual and regular user report 16:30.
+
+## 2026-12-25 16:30 KST — Actual Wayland client library links
+- User asked about the prior work and final scope; clarified that actual Qt6 + requested SA/performance/OTA components are being built and verified before final image assembly, Lite first. Regular progress report sent.
+- Actual corrected Lite Qt6Base target 879/1561, real libQt6WaylandClient.so.6.12.1 link and symlink creation now observed. SM target Qt6Base configured and actual91/1560. Still no final Qt provider/package or physical display success.
+- SM full A53 source/target compile actual ICU78.2 dependency, no named engine terminal. Lite Weston host/target dependency configure, SM Weston host Python install. All five exact processes running without terminal failure, RAM13GiB available/disk184GiB.
+- All 13 non-Qt Lite groups+11 base verified, parent UI candidate actual link/guard confirmed; final runtime/projection/link checks, actual root and offline OTA still pending. Next actual16:40, regular user17:00.

@@ -32,9 +32,24 @@ duo_fbneo_transport_clear() {
     unset BANANA_FBNEO_DUAL_FD BANANA_FBNEO_DUAL_GENERATION
 }
 
+duo_bf_owner_test_core() {
+    # No private test marker ever implies the existing physical dual receipt.
+    # The helper binds immutable owner root, exact core/frontend and notices.
+    case "$1:$2" in
+        fbneo:/usr/lib/libretro/fbneo_libretro.so) duo_fbneo_qualified && return 1 ;;
+        pcengine:/usr/lib/libretro/mednafen_pce_fast_libretro.so|\
+        pcenginecd:/usr/lib/libretro/mednafen_pce_fast_libretro.so) ;;
+        *) return 1 ;;
+    esac
+    [ -f /usr/libexec/banana/bf-owner-test.py ] &&
+        /usr/bin/python3 /usr/libexec/banana/bf-owner-test.py marker --system "$1" --core "$2" >/dev/null 2>&1
+}
+
 duo_bf_core() {
     case "$1:$2" in
-        fbneo:/usr/lib/libretro/fbneo_libretro.so) duo_fbneo_qualified; return $? ;;
+        fbneo:/usr/lib/libretro/fbneo_libretro.so) duo_fbneo_qualified || duo_bf_owner_test_core "$1" "$2"; return $? ;;
+        pcengine:/usr/lib/libretro/mednafen_pce_fast_libretro.so|\
+        pcenginecd:/usr/lib/libretro/mednafen_pce_fast_libretro.so) duo_bf_owner_test_core "$1" "$2"; return $? ;;
         gb:/usr/lib/libretro/gambatte_libretro.so|gbc:/usr/lib/libretro/gambatte_libretro.so|\
         gba:/usr/lib/libretro/gpsp_libretro.so|gba:/usr/lib/libretro/mgba_libretro.so|\
         nes:/usr/lib/libretro/fceumm_libretro.so|nes:/usr/lib/libretro/banananes_libretro.so|\

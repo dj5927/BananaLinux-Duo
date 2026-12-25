@@ -957,8 +957,12 @@ class Settings:
         own=self.profile(self.scope).get('values',{}) if self.game else {}
         allowed={o['key']:o for o in self.options()}
         swan=(backend=='retroarch' and self.system=='psx' and self.core_id=='swanstation')
+        owner_bf=(backend=='bananafront' and self.duo_lite() and
+                  os.environ.get('BANANA_DUO_BF_OWNER_TEST_APPROVED')=='1' and
+                  (self.system,self.core_id) in (('pcengine','mednafen_pce_fast'),('pcenginecd','mednafen_pce_fast'),('fbneo','fbneo')))
         guarded=LITE_GUARDED_PROFILE_CORES.get((self.system,self.core_id)) if self.duo_lite() else None
-        lite_guarded=(guarded is not None and (backend=='retroarch' or
+        if owner_bf and self.system=='fbneo':guarded=('FinalBurn Neo','FBNeo')
+        lite_guarded=(guarded is not None and (owner_bf or backend=='retroarch' or
                       (backend=='bananafront' and self.system in ('pcengine','pcenginecd'))))
         if lite_guarded and self.name!=guarded[0]:
             raise ValueError('Unexpected Duo Lite '+guarded[1]+' core override identity')
@@ -992,7 +996,7 @@ class Settings:
             selection=self.pc98_bios_selection(defaults,own)
             if selection!=PC98_SHARED:
                 chosen98=folders.get(aliases.get(selection,selection)) or self.pc98_auto_folder(folders)
-        if not values and chosen is None and not (is_pc98 or swan or self.parallel_gles()): return {'ok':True,'active':False}
+        if not values and chosen is None and not (owner_bf or is_pc98 or swan or self.parallel_gles()): return {'ok':True,'active':False}
         run=Path(run);run.mkdir(parents=True,exist_ok=True)
         stage=Path(tempfile.mkdtemp(prefix='ra-profile-',dir=run))
         config=stage/'config';config.mkdir()

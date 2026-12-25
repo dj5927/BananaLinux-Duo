@@ -18,7 +18,7 @@ if [ "$(cat /etc/banana/board 2>/dev/null)" = duolite ]; then
     . "$(dirname "$0")/duolite-launch-hardware"
 fi
 DUO_REQ=${BANANA_DUO_MENU_HOST:-0}
-unset BANANA_DUO_MENU_HOST BANANA_DUO_BF_APPROVED BANANA_DUOLITE_RA_FACE_LAYOUT BANANA_RA_FLYCAST_LEASE_ONLY
+unset BANANA_DUO_MENU_HOST BANANA_DUO_BF_APPROVED BANANA_DUO_BF_OWNER_TEST_APPROVED BANANA_DUOLITE_RA_FACE_LAYOUT BANANA_RA_FLYCAST_LEASE_ONLY
 if [ "$1" = --menu ]; then
     MENU=1
     unset BANANA_SYSTEM BANANA_ROM BANANA_GAME_KEY BANANA_GAME_CORE BANANA_SWAN_MENU
@@ -81,7 +81,7 @@ c64_resid_fast() {
 # RetroArch: never. N64 and PlayStation always stay on RetroArch (their cores draw with the GPU).
 BF_SYSTEMS="gb gbc gba megadrive pico-8 nes snes fbneo dos pcengine pcenginecd pc98 wonderswan wonderswancolor msx ngp ngpc"
 # Both frontends need the same FBNeo BIOS and high-score directory.
-if [ "$BANANA_SYSTEM" = fbneo ]; then
+if [ "$BANANA_SYSTEM" = fbneo ] && { [ "$DUO" != 1 ] || duo_fbneo_qualified; }; then
     mkdir -p /data/bios/fbneo
     [ -f /data/bios/fbneo/hiscore.dat ] || cp /usr/share/banana/fbneo/hiscore.dat /data/bios/fbneo/hiscore.dat
 fi
@@ -195,6 +195,11 @@ if [ "$DUO" = 1 ] && [ "$MENU" = 0 ]; then
     fi
     selected=$(setting ra_frontend)
     [ "$LITE_KAIRO" != 1 ] || selected=retroarch
+    if [ "${BANANA_SYSTEM:-}" = fbneo ] && [ "$CORE" != /usr/lib/libretro/fbneo_libretro.so ]; then
+        echo 'run-retroarch: foreign FBNeo core is not admitted' >&2; exit 69
+    fi
+    BF_OWNER_TEST=0
+    if duo_bf_owner_test_core "${BANANA_SYSTEM:-}" "$CORE"; then BF_OWNER_TEST=1; fi
     # Auto promises BananaFront on tested systems, including existing cards
     # whose settings were seeded before the Lite-specific factory default.
     # An explicit RetroArch preference and Auto's Hardcore requirement win.
@@ -204,21 +209,34 @@ if [ "$DUO" = 1 ] && [ "$MENU" = 0 ]; then
     fi
     case "$selected" in
         ''|auto|bananafront|bananafront_duo_test)
-            if ! duo_bf_core "${BANANA_SYSTEM:-}" "$CORE"; then
+            if [ "$BF_OWNER_TEST" = 1 ] && [ "${selected:-auto}" != bananafront ] && [ "${selected:-auto}" != bananafront_duo_test ]; then
+                echo 'run-retroarch: private BananaFront test requires explicit BananaFront selection; leaving ordinary route unchanged' >&2
+            elif ! duo_bf_core "${BANANA_SYSTEM:-}" "$CORE"; then
                 echo 'run-retroarch: Duo BananaFront core not qualified; using RetroArch before game start' >&2
-            elif ! duo_top_lease || [ ! -p "${BANANA_RA_OUT:-}" ]; then
+            elif ! duo_top_lease || [ ! -p "${BANANA_RA_OUT:-}" ] || { [ "$BF_OWNER_TEST" = 1 ] && [ "$DUO_REQ" != 1 ]; }; then
                 echo 'run-retroarch: Duo BananaFront needs a live top lease and reply FIFO; using RetroArch before game start' >&2
+            elif [ "$BF_OWNER_TEST" = 1 ] && ! /usr/bin/python3 /usr/libexec/banana/bf-owner-test.py probe --system "${BANANA_SYSTEM:-}" --core "$CORE" --rom "$ROM"; then
+                echo 'run-retroarch: private BananaFront test storage/content preflight refused before game start' >&2
             elif [ -x /usr/bin/bananafront ] && [ -x /usr/libexec/banana/run-bananafront ] &&
                  (duo_fbneo_transport_clear; BANANAFRONT_DUOLITE_PORTRAIT=1 /usr/bin/bananafront --duo-display-probe >&2); then
                 # Pass the already resolved core and do not retry a session
                 # Binder- or save-related alternatives must start before this.
                 export BANANA_DUO_BF_APPROVED=1 BANANAFRONT_BIN=/usr/bin/bananafront
+                if [ "$BF_OWNER_TEST" = 1 ]; then
+                    export BANANA_DUO_BF_OWNER_TEST_APPROVED=1
+                    echo 'run-retroarch: owner-local BananaFront software test, single top lease, isolated test saves/states' >&2
+                fi
                 [ "$DUO_REQ" != 1 ] || export BANANA_DUO_MENU_HOST=1
                 exec /usr/libexec/banana/run-bananafront "$CORE" "$ROM"
             else
                 echo 'run-retroarch: Duo BananaFront preflight failed; using RetroArch before game start' >&2
             fi ;;
     esac
+    # No ordinary RA or unqualified master fallback for a private arcade test.
+    if [ "${CORE##*/}" = fbneo_libretro.so ] && ! duo_fbneo_qualified; then
+        echo 'run-retroarch: FBNeo private test must enter BananaFront with a live lease; no RetroArch fallback' >&2
+        exit 69
+    fi
     duo_fbneo_transport_clear
     if [ "$DUO_REQ" = 1 ] && duo_top_lease && [ -p "${BANANA_RA_OUT:-}" ]; then
         export BANANA_DUO_MENU_HOST=1

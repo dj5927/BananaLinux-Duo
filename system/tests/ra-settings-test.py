@@ -268,6 +268,21 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(native.read_text(),'pce_fast_cdbios = "Games Express"\n')
         self.assertEqual((bios/'syscard3.pce').read_bytes(),b'untouched shared BIOS')
 
+    def test_private_bf_owner_uses_disposable_exact_core_even_without_preferences(self):
+        (self.root/'etc/banana/board').write_text('duolite\n')
+        shutil.copyfile(self.lib,self.cores/'fbneo_libretro.so')
+        for system,core,name,ext in [('pcengine','mednafen_pce_fast','Beetle PCE Fast','.pce'),('fbneo','fbneo','FinalBurn Neo','.zip')]:
+            with self.subTest(system=system):
+                cfg=self.ra/'config'/name;cfg.mkdir(parents=True,exist_ok=True)
+                native=cfg/(name+'.cfg');native.write_text('video_scale_integer = "true"\n')
+                s=self.settings('/data/roms/'+system+'/game'+ext,system,core);s.name=name
+                with patch.dict(os.environ,{'BANANA_DUO_BF_OWNER_TEST_APPROVED':'1'}):
+                    stage=Path(s.prepare(self.root/'run/banana','bananafront')['stage'])
+                self.assertEqual({p.name for p in (stage/'config').iterdir()},{name,'remaps'})
+                self.assertTrue(all(not p.is_symlink() for p in (stage/'config').rglob('*')))
+                self.assertEqual(M.read_cfg(stage/'frontend.cfg')['config_save_on_exit'],'false')
+                self.assertEqual(native.read_text(),'video_scale_integer = "true"\n')
+
     def test_pc98_font_profiles(self):
         system='pc98'
         game='/data/roms/pc98/shared.hdi'

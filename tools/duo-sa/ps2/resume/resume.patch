@@ -1,0 +1,51 @@
+--- a/menu-ui/src/armsx2-owner-menu.h
++++ b/menu-ui/src/armsx2-owner-menu.h
+@@ -17,13 +17,14 @@
+     State state_=State::Idle;
+     uint32_t counter_=0,token_=0;
+     double deadline_=0,next_=0;
++    bool resumeSent_=false;
+     bool nextToken() {
+         if(counter_>=2147483647u)return false;
+         token_=++counter_;return true;
+     }
+     bool beginResume(double now) {
+         if(!nextToken()){state_=State::Recovery;return false;}
+-        state_=State::SendResume;deadline_=now+800;next_=now;return true;
++        resumeSent_=false;state_=State::SendResume;deadline_=now+800;next_=now;return true;
+     }
+     std::string command(bool pause)const {
+         return std::string("BANANA_MENU ")+(pause?"PAUSE ":"RESUME ")+std::to_string(token_)+"\n";
+@@ -60,6 +61,7 @@
+             if(now>=next_) {
+                 next_=now+50;
+                 if(send(command(pause))) {
++                    resumeSent_=!pause;
+                     state_=pause?State::WaitPause:State::WaitResume;
+                     deadline_=now+(pause?2500:6000);
+                 }
+@@ -74,6 +76,11 @@
+         return Event::None;
+     }
+     Event consume(std::string_view detail,double now) {
++        // A queued resume can finish after the UI deadline, e.g. after a save.
++        // Never accept an unsent token, an old reply or a late PAUSE.
++        if(state_==State::Recovery && resumeSent_ && match(detail,false,"OK")) {
++            state_=State::Idle;return Event::Closed;
++        }
+         if(state_==State::WaitPause) {
+             if(match(detail,true,"OK")){state_=State::Open;return Event::OpenEditor;}
+             // BUSY or REFUSED are authoritative: wrapper did not issue a
+--- a/root/usr/libexec/banana/run-owner-armsx2
++++ b/root/usr/libexec/banana/run-owner-armsx2
+@@ -104,6 +104,10 @@
+                 # A pause or state operation can be in flight. Wait for its
+                 # reply, never overwrite its request or reopen editor.
+                 self.queued_resume=token
++            elif op=="resume" and self.pending[1]=="resume":
++                # Retry follows a slow resume. Correlate its eventual reply
++                # with the newest UI token without sending another VM command.
++                self.pending=(*self.pending[:4],token)
+             elif token:self.report("running",self.menu_detail(op,"BUSY",token))
+             else:self.report("running","State request pending")
+             return True

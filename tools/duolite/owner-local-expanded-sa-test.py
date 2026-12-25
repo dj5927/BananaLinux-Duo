@@ -62,7 +62,9 @@ PREFIX.pop("superdrastic",None)
 # Qt closure must come from separately reviewed actual target package receipts.
 # No overlay of the kernel, firmware, boot services, Banana scripts/runtime,
 # emulation cores, or generic /etc from that package group.
-QT_DATA_PREFIX=("usr/share/qt6/","usr/share/qt/","usr/share/licenses/","usr/share/doc/","usr/share/vulkan/","usr/share/wayland/","usr/share/wayland-protocols/")
+QT_DATA_PREFIX=("usr/share/qt6/","usr/share/qt/","usr/share/licenses/","usr/share/doc/","usr/share/vulkan/",
+                "usr/share/wayland/","usr/share/wayland-protocols/","usr/share/X11/xkb/",
+                "usr/share/fontconfig/","etc/fonts/","usr/share/glvnd/egl_vendor.d/")
 QT_EXCLUDED_PREFIX=("usr/lib/banana/","usr/lib/libretro/","usr/lib/firmware/","usr/lib/modules/","usr/lib/systemd/","usr/lib/udev/",
                     "usr/lib/kernel/","usr/libexec/banana/")
 QT_TOOLS={"usr/bin/qtpaths6","usr/bin/qtpaths","usr/bin/vulkaninfo","usr/bin/wayland-info","usr/bin/ffmpeg","usr/bin/ffprobe","usr/bin/ffplay"}
@@ -72,7 +74,7 @@ def authorized(group,path):
     if group=="qt6":
         if path.startswith(QT_EXCLUDED_PREFIX):return False
         if path in EXACT["gbads"] or re.fullmatch(r"usr/lib/(?:ld-linux[^/]*|libc\.so[^/]*|libstdc\+\+\.so[^/]*|libgcc_s\.so[^/]*)",path):return False
-        lib=path.startswith(("usr/lib/qt6/","usr/lib/qt/","usr/lib/dri/","usr/lib/egl/","usr/lib/vulkan/")) or re.fullmatch(r"usr/lib/lib[A-Za-z0-9_+.-]+\.so(?:\.[A-Za-z0-9_+.-]+)?",path)
+        lib=path.startswith(("usr/lib/qt6/","usr/lib/qt/","usr/lib/dri/","usr/lib/egl/","usr/lib/gbm/","usr/lib/vulkan/")) or re.fullmatch(r"usr/lib/lib[A-Za-z0-9_+.-]+\.so(?:\.[A-Za-z0-9_+.-]+)?",path)
         return path.startswith(QT_DATA_PREFIX) or path in QT_TOOLS or bool(lib)
     return path in EXACT.get(group,set()) or path.startswith(PREFIX.get(group,()))
 def safe_name(path):

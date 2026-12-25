@@ -37,6 +37,38 @@ def clean_dir(root,rel):
         if not p.exists():p.mkdir(mode=0o700)
         need(p.is_dir() and not p.is_symlink() and p.resolve(strict=True)==p,"unexpected storage link: "+str(p))
     return p
+def reset_failed_backend(home,log):
+    # PPSSPP desktop keeps this generated crash sentinel in DIRECTORY_SYSTEM,
+    # not ppsspp.ini. The owner-only command line pins this exact memstick.
+    system=clean_dir(home,"memstick/PSP/SYSTEM")
+    name="FailedGraphicsBackends.txt"
+    dirfd=os.open(system,os.O_DIRECTORY|os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW)
+    try:
+        try: st=os.stat(name,dir_fd=dirfd,follow_symlinks=False)
+        except FileNotFoundError: return
+        need(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size<=128,"unexpected backend crash marker")
+        fd=os.open(name,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=dirfd)
+        try:
+            opened=os.fstat(fd)
+            need((st.st_dev,st.st_ino)==(opened.st_dev,opened.st_ino),"changed backend crash marker")
+            data=os.read(fd,129)
+            need(len(data)==st.st_size,"changed backend crash marker size")
+        finally:os.close(fd)
+        # IGNORE is upstream's intentional debugging setting, not crash state.
+        if data==b"IGNORE":
+            log.write(b"Owner PPSSPP: intentional IGNORE backend sentinel retained.\n")
+            return
+        allowed={b"OPENGL",b"VULKAN",b"ALL"}
+        tokens=data.split(b",")
+        need(all(x in allowed for x in tokens) and len(tokens)==len(set(tokens)),"unknown backend crash marker; left unchanged")
+        current=os.stat(name,dir_fd=dirfd,follow_symlinks=False)
+        need((current.st_dev,current.st_ino,current.st_size,current.st_mtime_ns)==(opened.st_dev,opened.st_ino,opened.st_size,opened.st_mtime_ns),"changed backend crash marker")
+        log.write(b"Owner PPSSPP: previous generated backend failure marker: "+data+b"; retrying pinned GLES3.\n")
+        os.unlink(name,dir_fd=dirfd)
+    finally:os.close(dirfd)
+def validate_exit(stop,ready,child_status):
+    if not stop:need(ready and child_status==0,"PPSSPP exited before first SDL swap or failed")
+    if child_status is not None:need(child_status==0,"PPSSPP child failed during quit")
 def main():
     need(len(sys.argv)==2,"one absolute PSP ROM path required")
     need(exact(Path("/etc/banana/board"),b"duolite\n") and exact(MARKER,b"duolite-owner-gpu-test-v1\n"),"private Lite marker absent")
@@ -54,10 +86,10 @@ def main():
     verify_components()
     fifo=os.open(FIFO,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
     need(stat.S_ISFIFO(os.fstat(fifo).st_mode),"invalid menu command FIFO")
-    stop=False
-    def halt(*_):
+    stop=None
+    def halt(signum,_):
         nonlocal stop
-        stop=True
+        stop=f"signal {signum}"
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,halt)
     home=clean_dir(DATA,"banana/owner-gpu-test/psp")
     logs=clean_dir(DATA,"banana/logs")
@@ -75,31 +107,38 @@ def main():
             try:
                 cmd=[str(ENGINE),"--fullscreen","--graphics=gles3.0","--memstick="+str(home/"memstick"),str(p)]
                 log.write(b"Owner PPSSPP test: isolated PSP memstick; GLES3 inherited upper lease, logical 1920x1080 rotated 270 degrees; controller-only, no Vulkan or fallback.\n")
+                reset_failed_backend(home,log)
                 child=subprocess.Popen(cmd,env=env,cwd=work,pass_fds=(lease,),stdout=log,stderr=subprocess.STDOUT)
                 deadline=time.monotonic()+60
                 ready=False;buf=b""
                 while child.poll() is None and not stop:
                     if not ready and (work/"ready").is_file():
-                        ready=True;log.write(b"First rendered frame observed.\n")
+                        ready=True;log.write(b"First SDL swap observed (not gameplay proof).\n")
                     if not ready and time.monotonic()>deadline:raise RuntimeError("First render timeout")
                     if select.select([fifo],[],[],.05)[0]:
                         try:buf+=os.read(fifo,4096)
                         except BlockingIOError:continue
                         chunks=buf.split(b"\n");buf=chunks.pop()[-4096:]
                         for c in chunks:
-                            if c.strip()==b"QUIT":stop=True
+                            if c.strip()==b"QUIT":stop="parent FIFO QUIT"
                             elif c.strip():log.write(b"Unsupported owner test menu command; use PPSSPP controls.\n")
-                if not stop:need(ready and child.returncode==0,"PPSSPP exited before frame or failed")
+                log.write(f"Owner PPSSPP supervisor: stop={stop or 'child exit'} ready={ready} child_status={child.poll()}\n".encode())
+                validate_exit(stop,ready,child.poll())
                 return 0
             finally:
+                forced=False
                 if child and child.poll() is None:
                     (work/"quit").touch(mode=0o600)
                     try:child.wait(timeout=4)
                     except subprocess.TimeoutExpired:
+                        forced=True
                         child.terminate()
                         try:child.wait(timeout=2)
                         except subprocess.TimeoutExpired:child.kill();child.wait()
+                    log.write(f"Owner PPSSPP supervisor: cleanup child_status={child.returncode}\n".encode())
                 os.close(fifo)
+                if child and child.returncode is not None and not forced:
+                    need(child.returncode==0,"PPSSPP child failed during teardown")
 if __name__=="__main__":
     try:raise SystemExit(main())
     except (ValueError,OSError,RuntimeError,KeyError,json.JSONDecodeError) as e:

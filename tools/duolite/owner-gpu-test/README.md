@@ -12,7 +12,9 @@ test build after exact source/rights review.
   1080x1920 mode, then duplicate the inherited lease. Skip DRM master
   operations and VT takeover; refuse Vulkan WSI. Normal SDL paths unchanged.
 - PPSSPP commit facf1f401c5fe1cf56c66463352c80ec1f2f7419: apply the patch
-  **after** existing Buildroot patches. Build only the independent private
+  **after** existing Buildroot patches, followed by
+  `patches/ppsspp-owner-exit-diagnostics.patch` for the owner diagnostic
+  exit-reason logging and fatal presentation latch. Build only the independent private
   candidate with `-DBANANA_OWNER_GPU_SA_PRIVATE_TEST=1` on SDLMain.cpp and
   SDLGLGraphicsContext.cpp. The prior development-install guard remains
   inert without the macro. Private macro requires exact owner marker,
@@ -23,7 +25,7 @@ test build after exact source/rights review.
   Final textured triangle uses (u,v)=(physical GL y, 1-physical GL x),
   matching Banana's 270-degree panel scanout. Restore touched GL state.
   Refuse wrong geometry or incomplete FBO. First successful SDL swap
-  signals readiness. Physical orientation, actual rendering, performance,
+  signals SDL swap readiness, not gameplay. Physical orientation, actual rendering, performance,
   pad, audio and exit remain hardware tests.
 - Controller-only trial: no panel touch consumes or F-menu save/load support
   is advertised. The supervisor accepts menu QUIT, requests normal native

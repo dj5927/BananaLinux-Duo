@@ -1,0 +1,112 @@
+--- a/SDL/SDLGLGraphicsContext.cpp
++++ b/SDL/SDLGLGraphicsContext.cpp
+@@ -486,6 +486,8 @@
+  // Rotated scanout uses a virtual landscape default FBO and one final GPU
+  // textured triangle. The kernel still owns the actual portrait mode.
+ extern GLuint g_defaultFBO;
++static bool owner_swap_failed = false; // GL render/main thread only
++bool BananaOwnerSwapFailed() { return owner_swap_failed; }
+ namespace {
+ GLuint owner_fbo=0, owner_color=0, owner_depth=0, owner_prog=0, owner_vao=0;
+ GLuint owner_compile(GLenum kind, const char *source) {
+@@ -575,6 +577,7 @@
+ 	_assert_(success);
+ 	renderManager_->SetSwapFunction([&]() {
+ #if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        if (owner_swap_failed) return;
+         owner_present();
+ #endif
+ #ifdef USING_EGL
+@@ -585,6 +588,10 @@
+ #else
+ #if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
+         if (!SDL_GL_SwapWindow(window_)) {
++            owner_swap_failed = true;
++            fprintf(stderr, "Owner PPSSPP: SDL_GL_SwapWindow failed: %s\n", SDL_GetError());
++            fflush(stderr);
++            // Main loop observes the latch even if the event queue is full.
+             SDL_Event ev{};ev.type=SDL_EVENT_QUIT;SDL_PushEvent(&ev);
+         } else {
+             static bool ready=false;
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -105,6 +105,9 @@
+ static constexpr double CURSOR_HIDE_DELAY = 0.5;
+ static double g_lastCursorMoveTime = 0.0;
+ 
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++extern bool BananaOwnerSwapFailed();
++#endif
+ static bool g_QuitRequested = false;
+ static bool g_RestartRequested = false;
+ 
+@@ -830,10 +833,16 @@
+ bool System_MakeRequest(SystemRequestType type, int requestId, const std::string &param1, const std::string &param2, int64_t param3, int64_t param4) {
+ 	switch (type) {
+ 	case SystemRequestType::RESTART_APP:
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        fprintf(stderr,"Owner PPSSPP: native RESTART_APP requested\n");
++#endif
+ 		g_RestartRequested = true;
+ 		// TODO: Also save param1 and then split it into an argv.
+ 		return true;
+ 	case SystemRequestType::EXIT_APP:
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        fprintf(stderr,"Owner PPSSPP: native EXIT_APP requested\n");
++#endif
+ 		// Do a clean exit
+ 		g_QuitRequested = true;
+ 		return true;
+@@ -1592,12 +1601,18 @@
+ 	}
+ 	switch (event.type) {
+ 	case SDL_EVENT_QUIT:
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++        fprintf(stderr,"Owner PPSSPP: SDL_EVENT_QUIT (%s)\n", BananaOwnerSwapFailed() ? "swap failure" : "external/native SDL event");
++#endif
+ 		g_QuitRequested = 1;
+ 		break;
+ 
+ 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+ 		// SDL only sends a quit when the last window closes, and --game-window's may still be open.
+ 		if (SDL_GetWindowFromEvent(&event) == window) {
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++            fprintf(stderr,"Owner PPSSPP: SDL_WINDOW_CLOSE requested\n");
++#endif
+ 			g_QuitRequested = 1;
+ 		}
+ 		break;
+@@ -2744,7 +2759,13 @@
+ 			// OpenGL mode uses this.
+ #if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
+             std::string work(getenv("BANANA_OWNER_GPU_WORKDIR"));
++            if (BananaOwnerSwapFailed()) {
++                fprintf(stderr,"Owner PPSSPP: stopping after failed presentation\n");
++                g_QuitRequested = true;
++                break;
++            }
+             if (access((work + "/quit").c_str(), F_OK) == 0) {
++                fprintf(stderr,"Owner PPSSPP: supervisor quit marker received\n");
+                 g_QuitRequested = true;
+                 break;
+             }
+@@ -2769,6 +2790,9 @@
+ 			bool renderThreadPaused = Native_IsWindowHidden() && g_Config.bPauseWhenMinimized;
+ 			if (graphicsContext->NeedsSeparateEmuThread() && !renderThreadPaused) {
+ 				if (!graphicsContext->ThreadFrame()) {
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++                    fprintf(stderr,"Owner PPSSPP: render thread ended\n");
++#endif
+ 					// The render thread was instructed to exit by the emu thread,
+ 					// and has now reached the end of the submitted frames.
+ 					// EmuThread will be in the process of exiting, so below
+@@ -2824,6 +2848,9 @@
+ 	socketExit();
+ #endif
+ 
++#if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)
++    if (BananaOwnerSwapFailed()) return 70;
++#endif
+ 	// If a restart was requested (and supported on this platform), respawn the executable.
+ 	if (g_RestartRequested) {
+ #if defined(BANANA_OWNER_GPU_SA_PRIVATE_TEST)

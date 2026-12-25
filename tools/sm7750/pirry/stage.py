@@ -64,6 +64,13 @@ section('        probe_env["BANANAFRONT_', '        # Immutable files', '''     
 s=s.replace('            env.pop("BANANA_SM7750_HALF",None)','''            for k in ("BANANA_SM7750_HALF","BANANA_SATURN_LITE_NATIVE","SDL_GAMECONTROLLERCONFIG_FILE"):
                 env.pop(k,None)''')
 s=s.replace('("banana","owner-sa-test","pirry")','("banana","sm7750-sa-test","pirry")')
+# ALSA null drains without waiting. Only the private muted session needs
+# SDL's timed sink. Keep the physical and PipeWire clients on ALSA.
+old='SDL_AUDIODRIVER="alsa",BANANA_SATURN_OWNER_TEST='
+if s.count(old)!=1:
+    raise SystemExit("unexpected SM7750 audio selection")
+driver='("dummy" if env.get("ALSA_CONFIG_PATH")=="/usr/share/banana/sm7750/muted-alsa.conf" else "alsa")'
+s=s.replace(old,'SDL_AUDIODRIVER='+driver+',BANANA_SATURN_OWNER_TEST=')
 compile(s,'supervisor.py','exec')
 (dest/'supervisor.py').write_text(s)
 # Keep the opt-in marker outside the overlay. Staging alone must not enable launch.

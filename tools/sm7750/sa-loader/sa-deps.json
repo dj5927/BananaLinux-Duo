@@ -1,0 +1,33 @@
+{
+  "armsx2-sdl": [
+    "libSDL3.so.0",
+    "liblz4.so.1",
+    "libpcap.so.1",
+    "libsharpyuv.so.0",
+    "libwebp.so.7",
+    "libzstd.so.1"
+  ],
+  "PPSSPPSDL": [
+    "libSDL3.so.0",
+    "libSDL3_ttf.so.0",
+    "libavcodec.so.60",
+    "libavformat.so.60",
+    "libavutil.so.58",
+    "libfontconfig.so.1",
+    "libopus.so.0",
+    "libswresample.so.4",
+    "libswscale.so.7",
+    "libzip.so.5",
+    "libzstd.so.1"
+  ],
+  "bananads": [],
+  "duckstation-nogui": [],
+  "flycast_libretro.so": [],
+  "gba-ds": [],
+  "kyuhachi-x": [
+    "libSDL3.so.0",
+    "libfluidsynth.so.3",
+    "libopus.so.0"
+  ],
+  "yabasanshiro": []
+}

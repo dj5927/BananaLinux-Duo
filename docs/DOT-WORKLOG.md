@@ -405,3 +405,7 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ## 2026-12-25 17:10 KST — Build health check
 - Lite Qt6Base/ShaderTools/Multimedia and the named audio dependencies installed; final named FFmpeg target compiling. SM7750 Qt6Base installed, target ShaderTools 28/72; separate A53 SA dependency lane compiling FFmpeg. All three live processes running, no terminal failure.
 - Own-model Weston module/peer exact AArch64 links completed for both. Source-only explicit per-file Qt projection finalizer prepared and host-tested; no actual target transformation or stage yet. Exact selected runtime inventory and actual complete root required before a final image is claimed.
+
+## 2026-12-25 17:20 KST — Both actual Qt6 runtime compile/install lanes complete
+- Lite and SM7750 corrected Qt6.12.1 named runtime compile/install lanes both returned exit 0 (132/121 planned packages entered). Actual final installs observed; separate Weston and model-native fixed module/peer links also complete. Exact selected runtime/ABI inventory and separate fixed-widget link are in progress, Lite first.
+- Separate model-specific A53 full SA lane remains live, compiling FFmpeg H.264 decoder objects. No final integrated root, physical performance, or OTA/offline update claim.

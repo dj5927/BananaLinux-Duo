@@ -1,0 +1,35 @@
+--- a/Main.cpp
++++ b/Main.cpp
+@@ -940,5 +940,5 @@
+        Achievements::IsHardcoreModeActive()){answer("blocked");return;}
+     if(req.op==Op::Fast) {
+-        if(state!=VMState::Running){answer("blocked");return;}
++        if(state!=VMState::Running && !(ownerPaused && state==VMState::Paused)){answer("blocked");return;}
+         const auto mode=VMManager::GetLimiterMode()==LimiterModeType::Turbo?
+             LimiterModeType::Nominal:LimiterModeType::Turbo;
+--- a/run-owner-armsx2-menu-token
++++ b/run-owner-armsx2-menu-token
+@@ -98,7 +98,7 @@
+         elif op=="fast" and len(parts)!=1:return True
+         if self.pending is not None:
+-            if op=="resume" and self.pending[1]=="pause":
+-                # A cancelled pause may be in flight. Resume after the actual
+-                # pause reply, never overwrite its request or reopen editor.
++            if op=="resume" and self.pending[1] in ("pause","save","load","fast"):
++                # A pause or state operation can be in flight. Wait for its
++                # reply, never overwrite its request or reopen editor.
+                 self.queued_resume=token
+             elif token:self.report("running",self.menu_detail(op,"BUSY",token))
+@@ -169,5 +169,12 @@
+     clean_dir(home,"ARMSX2")
+     state_dir=clean_dir(home,"ARMSX2/sstates")
++    from lite_profile import choices
++    from armsx2_owner_profile import ROWS
+     profile=launch_env(DATA/"banana",rom)
++    opts=choices(DATA/"banana",os.environ.get("BANANA_GAME_KEY",""),"ps2")
++    for row in ROWS:
++        key="ps2_resolution" if row[0]=="resolution" else row[0]
++        if key in opts:
++            profile[row[4]]=opts[key]
+     logs=clean_dir(DATA,"banana/logs")
+     stop=False

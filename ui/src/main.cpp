@@ -5081,7 +5081,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		const bool portManager = nativePort && rom.substr(rom.rfind('/')+1)=="PortMaster.sh";
 		const bool portPanel = nativePort && !forcePortSingle && !portManager && getConfValue(o.data+"/settings.conf","ports_panel","panel")!="off" &&
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
-		const bool psp20 = sd.id=="psp" && (pspTool || settingsView.psp20ForGame(rom));
+		const bool psp20 = !liteOwnerGpu && sd.id=="psp" && (pspTool || settingsView.psp20ForGame(rom));
 		const bool pspDuoPack=psp20 &&
 			access("/usr/share/banana/easypsp-2.0/.banana-easypsp-005-menu",R_OK)==0;
 		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",
@@ -5094,8 +5094,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             const auto root=o.data+"/easycast-duo/runtime-"+version;
             return access((root+"/.ready").c_str(),R_OK)==0 && access((root+"/flycast").c_str(),X_OK)==0;
         };
-        const bool dcBananaVmu=sd.id=="dreamcast" && !forcePortSingle && dcReady("0.3.2-banana-r3");
-        const bool nativeDcDuo=sd.id=="dreamcast" && !forcePortSingle &&
+        const bool dcBananaVmu=!liteOwnerGpu && sd.id=="dreamcast" && !forcePortSingle && dcReady("0.3.2-banana-r3");
+        const bool nativeDcDuo=!liteOwnerGpu && sd.id=="dreamcast" && !forcePortSingle &&
             (dcBananaVmu || dcReady("0.3.2-banana-r2") || dcReady("0.3.2-banana-r1"));
         if(liteDuckTest) easyPanel="on";
         else if(nativeDuck) {
@@ -5597,6 +5597,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                 const char* launch=duo_owner_gpu_test::launcher(ownerGpuKind);
                 if(ownerGpuKind==duo_owner_gpu_test::Kind::Pirry)
                     setenv("BANANA_SATURN_OWNER_TEST_SESSION","duolite-pirry-owner-test-v1",1);
+                if(ownerGpuKind==duo_owner_gpu_test::Kind::Flycast)
+                    setenv("BANANA_FLYCAST_OWNER_TEST_SESSION","duolite-easycast-sa-top-owner-test-v1",1);
                 if(launch && panel && leaseFd>=3 && cmdFd>=0)execl(launch,launch,rom.c_str(),(char*)nullptr);
                 _exit(126);
             }

@@ -19,6 +19,7 @@ MARKERS={
  "etc/banana/duolite-duck-owner-test":("duckstation",b"duolite-duck-owner-test-v1\n"),
  "etc/banana/owner-gpu-test":("ppsspp",b"duolite-owner-gpu-test-v1\n"),
  "etc/banana/duolite-pirry-owner-test":("saturn",b"duolite-pirry-owner-test-v1\n"),
+ "etc/banana/duolite-flycast-sa-owner-test":("flycast",b"duolite-easycast-sa-top-owner-test-v1\n"),
  "etc/banana/duolite-superdrastic-owner-test":("superdrastic",b"duolite-superdrastic-owner-test-v1\n"),
  "etc/banana/duolite-owner-shared-audio-test":("frontend-latency",b"duolite-shared-audio-owner-test-v1\n"),
 }
@@ -31,7 +32,7 @@ EXACT={
  "saturn":{"usr/libexec/banana/run-pirry-owner-test","usr/libexec/banana/pirry-owner-test-supervisor.py"},
  "superdrastic":{"usr/libexec/banana/run-superdrastic-lite-test"},
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
- "flycast":{"usr/libexec/banana/run-easycast-owner-test"},
+ "flycast":{"usr/libexec/banana/run-owner-flycast","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
  "private-ota-runtime":{"usr/bin/openssl","usr/libexec/banana/update-duolite-rgds","usr/libexec/banana/duolite-private-ota-policy"},
  "bananads-native":{"usr/bin/bananads"},
  "pce-native":{"usr/lib/libretro/mednafen_pce_fast_libretro.so"},
@@ -125,7 +126,7 @@ REQUIRED={
  "saturn":{"usr/lib/banana/owner-saturn-test/yabasanshiro","usr/lib/banana/owner-saturn-test/libSDL2-2.0.so.0","usr/libexec/banana/run-pirry-owner-test","usr/libexec/banana/pirry-owner-test-supervisor.py","usr/share/banana/pirry/fonts/Roboto-Regular.ttf","usr/share/banana/pirry/fonts/Roboto-Bold.ttf","usr/share/banana/pirry/fonts/entypo.ttf"},
  "superdrastic":{"usr/libexec/banana/run-superdrastic-lite-test"},
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
- "flycast":{"usr/libexec/banana/run-easycast-owner-test"},
+ "flycast":{"usr/libexec/banana/run-owner-flycast","usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0"},
  "qt6":{"usr/lib/libQt6Core.so.6"},
  "private-ota-runtime":set(EXACT["private-ota-runtime"]),
  "bananads-native":set(EXACT["bananads-native"]),
@@ -142,6 +143,7 @@ ELF_REQUIRED={
  "usr/lib/banana/owner-gpu-test/ppsspp/PPSSPPSDL","usr/lib/banana/owner-gpu-test/libSDL3.so.0",
  "usr/lib/banana/owner-gpu-test/armsx2/armsx2-sdl","usr/lib/banana/owner-gpu-test/armsx2/armsx2-presenter",
  "usr/lib/banana/owner-saturn-test/yabasanshiro","usr/lib/banana/owner-saturn-test/libSDL2-2.0.so.0",
+ "usr/lib/banana/owner-easycast-test/flycast","usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0",
  "usr/lib/libretro/fbneo_libretro.so","usr/bin/bananafront","usr/sbin/bananad","usr/bin/openssl",
  "usr/bin/bananads","usr/lib/libretro/mednafen_pce_fast_libretro.so",
  "usr/lib/banana/superdrastic/owner-test/drastic","usr/lib/banana/superdrastic/owner-test/libsuperdrastic-owner-test.so"
@@ -210,7 +212,7 @@ REGISTRY_ROWS=(
     "[psp]\nname = PlayStation Portable\nmaker = Sony\next = iso cso chd pbp\nrun = /usr/libexec/banana/run-owner-ppsspp %ROM%\nperf = performance\nalways = yes\n\n"
     "[ps2]\nname = PlayStation 2\nmaker = Sony\next = iso chd cso elf\nrun = /usr/libexec/banana/run-owner-armsx2 %ROM%\nperf = performance\nalways = yes\n\n"
     "[saturn]\nname = Sega Saturn\nmaker = Sega\next = chd cue iso m3u\nrun = /usr/libexec/banana/run-pirry-owner-test %ROM%\nperf = steady\nflat = yes\nalways = yes\n\n"
-    "[dreamcast]\nname = Dreamcast\nmaker = Sega\next = chd gdi cdi cue\nrun = /usr/libexec/banana/run-easycast-owner-test %ROM%\nperf = performance\nalways = yes\n\n"
+    "[dreamcast]\nname = Dreamcast\nmaker = Sega\next = chd gdi cdi cue\nrun = /usr/libexec/banana/run-owner-flycast %ROM%\nperf = performance\nalways = yes\n\n"
     "[fbneo]\nname = FinalBurn Neo\nmaker = Team FB Neo\next = zip 7z\nrun = /usr/libexec/banana/run-retroarch fbneo %ROM%\nperf = performance\naliases = fbneo, fbn, finalburn neo, finalburn, fba, arcade, neogeo, cps1, cps2, cps3\nalways = yes\n"
 ).encode()
 def replace_registry(registry,hidden):

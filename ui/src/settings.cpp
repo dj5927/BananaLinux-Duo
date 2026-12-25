@@ -23,6 +23,7 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 #include "duo-gbads-owner.h"
 #include "duo-duck-owner-test.h"
 #include "duo-superdrastic-owner-test.h"
+#include "duo-owner-gpu-test.h"
 #include "sm7750-game-caps.h"
 #include "sm7750-owner-brightness.h"
 #include "settings_storage.h"
@@ -197,6 +198,15 @@ namespace banana
 	}
 
     static bool liteEmulatorQualification() { return board_()=="duolite"; }
+    static const char* liteOwnerGpuName(const std::string& system) {
+        using namespace duo_owner_gpu_test;
+        if(!liteEmulatorQualification())return nullptr;
+        if(system=="psp" && ready(Kind::Psp))return "PPSSPP";
+        if(system=="ps2" && ready(Kind::Ps2))return "ARMSX2";
+        if(system=="saturn" && ready(Kind::Pirry))return "Yaba Sanshiro (Pirry)";
+        if(system=="dreamcast" && ready(Kind::Flycast))return "EasyCast (Flycast)";
+        return nullptr;
+    }
 
     static std::string diskType(const std::string& disk)
     {
@@ -614,7 +624,7 @@ namespace banana
 	// All shipped emulated systems have a page, even with one installed engine.
 	static std::string emulatorDefaultsKey(const std::string& id) { return "emu_defaults." + id; }
 	bool Settings::raSettingsAvailable(const std::string& system) const {
-        if(!boardEmulatorSystem(system)) return false;
+        if(!boardEmulatorSystem(system) || liteOwnerGpuName(system)) return false;
 		if(system=="pico-8" && access("/data/roms/pico-8/pico8_64",F_OK)==0 &&
 			getConfValue(data+"/emulator-defaults.conf","pico-8.pico_engine","auto")!="fake08") return false;
 		for(const auto& sys:RA_SYSTEMS) if(system==sys.id) {
@@ -623,7 +633,7 @@ namespace banana
 		return false;
 	}
 	std::string Settings::standaloneSettings(const std::string& system) const {
-        if(!boardEmulatorSystem(system)) return {};
+        if(!boardEmulatorSystem(system) || liteOwnerGpuName(system)) return {};
 		if(system=="n3ds") return "3ds";
 		if(system=="psp" || system=="dreamcast" || system=="scummvm" || system=="saturn") return system;
 		if(system=="psx") {
@@ -1155,6 +1165,11 @@ namespace banana
                 if(!boardEmulatorSystem(p.first)) continue;
 				const auto sec=emulatorDefaultsSection(p.second);
 				page(p.first,p.second);
+                if(const char* native=liteOwnerGpuName(p.first)) {
+                    add(sec.c_str(),"gamepad","Emulator","Controller gameplay and Quit are available. Other engine settings are not exposed for this route.",
+                        "",(p.first+".owner_engine").c_str(),{native},{""},Item::INFO);
+                    continue;
+                }
 				if (p.first == "psp") {
 					const auto legacy = getConfValue(data + "/easypsp-trial.conf", "mode", "off");
 					add(sec.c_str(),"gamepad","Emulator","Choose the version that opens PSP games directly.",
@@ -1175,7 +1190,18 @@ namespace banana
 					add(sec.c_str(),"gamepad",c.label,c.help,df,((p.first == "psp" && psp20Settings() ? "psp20" : p.first)+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
 				}
 			}
-			if(boardEmulatorSystem("saturn") && (access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0 || yabadabadooAvailable())) {
+            if(boardEmulatorSystem("ps2") && liteOwnerGpuName("ps2")) {
+                page("ps2","PlayStation 2");
+                const auto sec=emulatorDefaultsSection("PlayStation 2");
+                add(sec.c_str(),"gamepad","Emulator","Controller gameplay and Quit are available. Other engine settings are not exposed for this route.",
+                    "","ps2.owner_engine",{liteOwnerGpuName("ps2")},{""},Item::INFO);
+            }
+            if(boardEmulatorSystem("saturn") && liteOwnerGpuName("saturn")) {
+                page("saturn","Sega Saturn");
+                const auto sec=emulatorDefaultsSection("Sega Saturn");
+                add(sec.c_str(),"gamepad","Emulator","Controller gameplay and Quit are available. Other engine settings are not exposed for this route.",
+                    "","saturn.owner_engine",{liteOwnerGpuName("saturn")},{""},Item::INFO);
+            } else if(boardEmulatorSystem("saturn") && (access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0 || yabadabadooAvailable())) {
 				page("saturn","Sega Saturn");
 				auto sec=emulatorDefaultsSection("Sega Saturn");
 				if (yabadabadooAvailable()) {
@@ -1478,11 +1504,11 @@ namespace banana
 			add(RB,"gamepad","Nintendo 3DS",remapHelp,"","sa_buttons.n3ds",{},{},Item::PAGE);
 			engine("Nintendo 3DS buttons","n3ds","azahar_sa","Azahar");
             }
-            if(boardEmulatorSystem("psp")) {
+            if(boardEmulatorSystem("psp") && !liteOwnerGpuName("psp")) {
 			add(RB,"gamepad","PlayStation Portable",remapHelp,"","sa_buttons.psp",{},{},Item::PAGE);
 			engine("PlayStation Portable buttons","psp","ppsspp","EasyPSP (PPSSPP)");
             }
-            if(boardEmulatorSystem("dreamcast")) {
+            if(boardEmulatorSystem("dreamcast") && !liteOwnerGpuName("dreamcast")) {
 			add(RB,"gamepad","Dreamcast",remapHelp,"","sa_buttons.dreamcast",{},{},Item::PAGE);
 			engine("Dreamcast buttons","dreamcast","flycast","EasyCast (Flycast)");
             }
@@ -8492,6 +8518,7 @@ namespace banana
 	std::vector<Settings::RpgChoice> Settings::rpgChoices(const std::string& system)
 	{
 		std::vector<RpgChoice> result;
+        if(liteOwnerGpuName(system))return result;
 		if(system=="ports") {
 			result.push_back({PG_RPG_RENDER,"gpu_driver","Graphics driver","Choose Panfrost or Mali for this 64-bit port. Changes apply next launch. The system restores Panfrost after the game ends.",{"Default (Panfrost)","Panfrost","Mali"},{"","panfrost","mali"}});
 			return result;

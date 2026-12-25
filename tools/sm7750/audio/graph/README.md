@@ -45,3 +45,24 @@ reported an underrun at client frame 2880. The subsequent waveform check
 detected a mismatch at frame 72 of the second signal. Earlier cold and
 tail-only trials also saw truncation and write failures. The guard is
 deliberately strict. Do not enable hardware based on these results.
+
+## Muted startup and software gain
+
+In the same scratch directory with the compiled probe, run
+
+    python3 -B test-level.py
+    python3 -B graph.py ROOT STAGE aligned --prime --gain
+
+This mode sets mute and both channel volumes at node creation. It checks
+the sole private sink before playing a muted cue, 50%, mute, 75%, mute.
+It reads back each change before unmuting. A failed transition requests
+mute and invalidates the session. Discard the graph even if that last
+request fails. The exact wpctl response format is specific to this build.
+
+Two repeat trials on mounted Lab41 A under QEMU captured all 9,600
+expected active stereo frames per format per trial. The test checks the
+cubic volume curve, both edges, channel polarity and silence within five
+S16 units. PipeWire logs still contained 0 and 3 xrun lines for S16 and
+S32 in the first trial, 1 and 1 in the second. This measures synthetic
+samples only. The subprocess calls are for verification, outside the UI
+key path. No speaker, amplifier, hardware route or boot service is enabled.

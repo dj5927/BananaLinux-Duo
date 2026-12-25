@@ -31,6 +31,9 @@ def exercise(args,t,bits):
     fmt='S%dLE'%bits
     config=(args.config/'front.conf').read_text()
     if config.count('audio.format = S16LE')!=1:raise ValueError('unexpected base config')
+    if args.gain:
+        from level import muted_config
+        config=muted_config(config)
     (t/'sink.conf').write_text(config.replace('audio.format = S16LE','audio.format = '+fmt))
     pcm=t/'output.raw'
     (t/'server.conf').write_text('pcm.!default { type file slave.pcm { type null } file "'+str(pcm)+'" format "raw" }\n')
@@ -73,9 +76,13 @@ def exercise(args,t,bits):
         wait(lambda:(rt/'banana-front').is_socket())
         start('wireplumber','--profile=main-embedded')
         wait(ready)
-        for ident,n in enumerate(frames,1):
-            sp.run(cmd(Path('probe').resolve(),str(ident),str(n)),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),check=True,timeout=15)
-            time.sleep(.2)
+        if args.gain:
+            from gain import exercise_gain
+            exercise_gain(cmd,env,t/'client.conf')
+        else:
+            for ident,n in enumerate(frames,1):
+                sp.run(cmd(Path('probe').resolve(),str(ident),str(n)),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),check=True,timeout=15)
+                time.sleep(.2)
         if args.menu:
             q=sp.run(cmd(Path('menu').resolve(),str(root/'usr/share/banana/rnds/sounds')),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),capture_output=True,timeout=12)
             (t/'menu.log').write_bytes(q.stderr)
@@ -92,6 +99,10 @@ def exercise(args,t,bits):
     buf=array('i' if bits==32 else 'h',raw)
     if bits==32:buf=array('h',(v>>16 for v in buf))
     print(fmt,len(buf)//2,'frames captured')
+    if args.gain:
+        from gain import verify_gain
+        verify_gain(buf)
+        return
     if args.menu:
         # ALSA's file plugin may not flush the final period until shutdown.
         active=[i for i in range(0,len(buf),2) if abs(buf[i])>200]
@@ -115,7 +126,9 @@ def exercise(args,t,bits):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     for key in ['root','stage','config']:parser.add_argument(key,type=Path)
-    parser.add_argument('--menu',action='store_true')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--menu',action='store_true')
+    mode.add_argument('--gain',action='store_true')
     parser.add_argument("--prime",action="store_true")
     args=parser.parse_args()
     for bits in (16,32):

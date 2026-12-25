@@ -2656,7 +2656,9 @@ namespace banana
 
 		resetSettings(data, emulator ? ResetScope::Emulator : ResetScope::System);
 		if (emulator) { unlink((data+"/emulator-defaults.conf").c_str()); unlink((data+"/swanstation.conf").c_str()); unlink((data+"/duckstation.conf").c_str()); }
-		if (!emulator) speakereq::applySaved(data, eqShare());	// (its keys are back to theirs)
+		// SM7750 has separate panel controls and no legacy mixer.
+		const bool legacyOutputs = !emulator && !sm7750caps::board(board_());
+		if (legacyOutputs) speakereq::applySaved(data, eqShare());	// (its keys are back to theirs)
 
 		if (!emulator)
 		{
@@ -2667,19 +2669,22 @@ namespace banana
 				{ "poweroff_after_sleep_minutes", "0" }, { "fast_resume", "yes" }, { "led_brightness", "128" } };
 			for (const auto& b : BANANAD)
 				setConfValue(data + "/bananad.conf", b.key, getConfValue("/etc/banana/bananad.conf", b.key, b.def));
-			if (DIR* d = opendir("/sys/class/backlight"))
+			if (legacyOutputs)
 			{
-				while (dirent* e = readdir(d))
+				if (DIR* d = opendir("/sys/class/backlight"))
 				{
-					if (e->d_name[0] == '.') continue;
-					std::string b = backlightDir + "/" + e->d_name;
-					int max = atoi(readLine(b + "/max_brightness").c_str());
-					if (max > 0) std::ofstream(b + "/brightness") << max << "\n";
+					while (dirent* e = readdir(d))
+					{
+						if (e->d_name[0] == '.') continue;
+						std::string b = backlightDir + "/" + e->d_name;
+						int max = atoi(readLine(b + "/max_brightness").c_str());
+						if (max > 0) std::ofstream(b + "/brightness") << max << "\n";
+					}
+					closedir(d);
 				}
-				closedir(d);
+				std::ofstream(data + "/backlight") << "1000\n";
+				if (system((volumeTool + " set 50 2>/dev/null").c_str()) != 0) {}
 			}
-			std::ofstream(data + "/backlight") << "1000\n";
-			if (system((volumeTool + " set 50 2>/dev/null").c_str()) != 0) {}
 			// the side effects save() runs for keys that live outside settings.conf
 			std::map<std::string, std::string> rs = readSettings(data);
 			if (!rs["timezone"].empty()) { setenv("TZ", rs["timezone"].c_str(), 1); tzset(); }

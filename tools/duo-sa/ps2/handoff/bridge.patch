@@ -1,0 +1,15 @@
+--- a/run-owner-armsx2
++++ b/run-owner-armsx2
+@@ -115,2 +115,7 @@
+         return True
++    def reply_wait(self):
++        # Only accelerate the first 300 ms of a menu handoff.
++        if self.pending and self.pending[1] in ("pause", "resume") and self.clock()-self.pending[3] < .300:
++            return .010
++        return .050
+     def poll(self):
+@@ -235,3 +240,3 @@
+                         log.write(("Mailbox updates %.1f/s (not emulation speed)\n"%((seq-last)/(now-check))).encode());last=seq;check=now
+-                    if select.select([fifo],[],[],.05)[0]:
++                    if select.select([fifo],[],[],bridge.reply_wait())[0]:
+                         try:buf+=os.read(fifo,4096)

@@ -1,0 +1,9 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -4732 +4732,5 @@
+-			if (poll(fds, nf, dualFbneo.allocated() ? 5 : (kairoSettings.busy()?20:(compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100)))) <= 0) continue;	// (an export's answer is looked for, not signalled)
++			// The PS2 reply is a status file, so poll cannot signal it.
++            // Keep normal frame pacing during play, editing and recovery.
++            const int normalWait = dualFbneo.allocated() ? 5 : (kairoSettings.busy()?20:(compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100)));
++            const bool ps2Pending = ps2Menu.busy() && !ps2Menu.editorOpen() && !ps2Menu.recovery();
++            if (poll(fds, nf, ps2Pending ? std::min(normalWait, 12) : normalWait) <= 0) continue;	// (an export's answer is looked for, not signalled)

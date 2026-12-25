@@ -31,6 +31,11 @@ def exercise(args,t,bits):
     fmt='S%dLE'%bits
     config=(args.config/'front.conf').read_text()
     if config.count('audio.format = S16LE')!=1:raise ValueError('unexpected base config')
+    if args.continuous:
+        marker='node.pause-on-idle = false'
+        if config.count(marker)!=1 or 'node.always-process' in config:
+            raise ValueError('unexpected idle policy')
+        config=config.replace(marker,marker+'\n        node.always-process = true')
     if args.gain:
         from level import muted_config
         config=muted_config(config)
@@ -164,6 +169,8 @@ if __name__=='__main__':
     mode.add_argument('--cold',type=Path,metavar='CLIENT_CONF')
     parser.add_argument('--handoff',action='store_true')
     parser.add_argument('--nes', choices=('fceumm','banananes'))
+    parser.add_argument('--continuous',action='store_true',
+                        help='keep the temporary file sink processing between clients')
     parser.add_argument('--require-clean',action='store_true',
                         help='fail on logged PipeWire graph xruns even when waveform checks pass')
     args=parser.parse_args()

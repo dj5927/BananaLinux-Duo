@@ -51,3 +51,12 @@ A later strict BananaNES run with the experimental pair produced a clean
 16-bit waveform but logged one xrun. The new guard rejected that run.
 The corresponding strict FCEUmm run also matched the PCM reference and
 logged one xrun on 16-bit playback. Both runs stopped before 32-bit playback.
+
+For a diagnostic comparison, --continuous adds node.always-process only
+to the temporary file sink. It leaves the installed configuration alone.
+With the stock Lite period and headroom both cores produced xrun messages
+in the 32-bit run. At 960/960 the first four format runs passed. A repeat
+with identical settings logged an xrun at 16 bits for FCEUmm and at 32
+bits for BananaNES despite matching samples. Keeping the sink running
+did not reliably prevent scheduling warnings. Do not infer a hardware
+fix from the successful runs.

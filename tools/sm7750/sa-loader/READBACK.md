@@ -34,3 +34,41 @@ The shared test session deliberately points ALSA_CONFIG_PATH at a playback
 null sink. Retain that isolation until actual model-specific mixer routing,
 speaker protection and headset switching have been qualified. No physical
 sound, graphics, controller handoff, game performance or rollback is proven.
+
+## Merged prototype and interrupted copy study
+
+Use a fresh, trusted disposable Linux scratch tree with both sets of cores
+and their notices merged without overwrites, retaining the prototype scope.
+The one-argument check now also pins the fourteen baseline names.
+
+    python3 -B check-readback.py MERGED
+    python3 -B test-study.py
+    bash compact-study.sh MERGED NEW_DIR /absolute/toolchain/bin/aarch64-linux-
+    python3 -B pair-study.py MERGED.sqfs NEW_DIR/compact.sqfs SCRATCH_DIR
+
+Use the same gzip SquashFS options as compact-study.sh for MERGED.sqfs.
+The script requires GNU binutils, kernel 7.2.6 fixtures, depmod, QEMU user
+mode and squashfs-tools. Run as the owner capable of preserving numeric
+UID/GID. NEW_DIR and MERGED must be on the same filesystem. The compact
+tree hard-links unchanged files, so treat both trees as immutable after
+creation. Only fresh module outputs replace links in the compact tree.
+Keep scratch paths separate from these trees.
+
+The offline copy retained 1,619 unsigned module paths. GNU strip removed
+debug information on separate output files. The check compares allocated
+sections, BTF, module metadata and relocation listings for retained sections.
+It also compares regenerated dependency, alias, soft dependency and symbol
+indices. Signed inputs and unexpected ELF trailers fail closed. These checks
+do not prove kernel acceptance or authorize modifying vendor modules.
+
+The merged gzip SquashFS was 944,930,816 bytes. The compact copy was
+278,687,744 bytes. Extraction reproduced bytes, modes, numeric owners and
+symlink targets. The eight engine and 21 core loader checks passed on the
+readback. This measures only the specified laboratory contents.
+
+The pair experiment creates a new temporary 2 GiB regular file and models
+two 1 GiB regions. It compares a half-copy against the expected candidate
+digest, verifies the original region, retries the full copy and reads
+selected files from each region by offset. It does not simulate a power
+cut, mount a filesystem, choose a boot slot or establish recovery. There is
+no boot entry, PID1 change, updater, firmware or model admission in this test.

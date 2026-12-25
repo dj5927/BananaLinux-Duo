@@ -1,4 +1,4 @@
-"""Verify a trusted, non-bootable SM7750 laboratory root and separate RA overlay."""
+"""Verify a trusted, non-bootable SM7750 laboratory root and optional RA overlay."""
 from pathlib import Path
 import json
 import re
@@ -11,9 +11,9 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def check(root, overlay):
+def check(root, overlay=None):
     root = root.resolve(strict=True)
-    overlay = overlay.resolve(strict=True)
+    overlay = overlay.resolve(strict=True) if overlay else None
     require(root != Path('/') and overlay != Path('/') and root != overlay, 'offline roots only')
     scope = root/'etc/banana/sm7750-shared-core-prototype-scope'
     require(scope.read_text().splitlines()[:2] == [
@@ -28,7 +28,8 @@ def check(root, overlay):
         path = engines/file
         require(path.is_file() and path.stat().st_size and not path.is_symlink(), file)
     cores = {}
-    for parent, expected in [(root, 14), (overlay, 7)]:
+    groups = [(root, 14), (overlay, 7)] if overlay else [(root, 21)]
+    for parent, expected in groups:
         items = sorted((parent/'usr/lib/libretro').glob('*_libretro.so'))
         require(len(items) == expected, 'unexpected core count')
         for item in items:
@@ -36,14 +37,19 @@ def check(root, overlay):
             cores[item.name] = item
     required = {'fbneo', 'dosbox_pure', 'vice_x64sc', 'bluemsx', 'fuse',
                 'mupen64plus_next', 'fake08'}
-    require({k.removesuffix('_libretro.so') for k, v in cores.items()
-             if v.is_relative_to(overlay)} == required, 'wrong overlay')
+    base = {'banananes', 'fceumm', 'gambatte', 'genesis_plus_gx', 'gpsp', 'kairo98',
+            'mednafen_ngp', 'mednafen_pce_fast', 'mednafen_wswan', 'mgba',
+            'pcsx_rearmed', 'picodrive', 'snes9x', 'swanstation'}
+    require(set(cores) == {k+'_libretro.so' for k in base | required}, 'wrong core set')
+    if overlay:
+        require({k.removesuffix('_libretro.so') for k, v in cores.items()
+                 if v.is_relative_to(overlay)} == required, 'wrong overlay')
     for name, libraries in list(deps.items()) + [(k, []) for k in cores]:
         is_core = name in cores
         folder = engines/name
         binary = cores[name] if is_core else folder/name
         require(not binary.is_symlink() and binary.resolve(strict=True).is_relative_to(
-            overlay if is_core and binary.is_relative_to(overlay) else root), name)
+            overlay if overlay and is_core and binary.is_relative_to(overlay) else root), name)
         dirs = [root/'usr/lib', root/'lib']
         if not is_core:
             dirs.insert(0, folder)
@@ -60,4 +66,4 @@ def check(root, overlay):
 
 
 if __name__ == '__main__':
-    check(Path(sys.argv[1]), Path(sys.argv[2]))
+    check(*map(Path, sys.argv[1:]))

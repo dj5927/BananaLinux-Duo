@@ -10,6 +10,7 @@
 #include "duo-duck-owner-test.h"
 #include "duo-owner-gpu-test.h"
 #include "duo-superdrastic-owner-test.h"
+#include "kairo98-owner-menu.h"
 #include "original_game_menu.h"
 #include "psp_icon.h"
 // banana-ui: Banana's frontend. ROCKNIXDS Pixel's engine (ui/rnds, imported unchanged) drawn in software straight
@@ -4074,6 +4075,7 @@ int main(int argc, char** argv)
 		SwanMenuPause swanPause;
 		std::string swanReply;
 		DuoGameMenu duoMenu(duoMenuBridge);
+        Kairo98OwnerMenu kairoSettings;
 		bool bfSettingsOpen=false, bfSettingsAcceptInput=false;
 		bool fastForwardSupported=false;
 		double nextFastForwardCheck=0, nextTouchQuery=0;
@@ -4191,7 +4193,31 @@ int main(int argc, char** argv)
 		}
 		gameNoticeScreen = panelScreen;	// (the notifications on the panel meanwhile)
 		be.invalidate();
-		bool want = true;
+        bool want = true;
+        auto kairoEvent=[&](Kairo98OwnerMenu::Event event,double at) {
+            if(!kairoNoStates || event==Kairo98OwnerMenu::Event::None)return;
+            if(event==Kairo98OwnerMenu::Event::OpenEditor) {
+                std::lock_guard<std::mutex> l(worker.uiLock);
+                if(parental::on(o.data) || !settingsView.openRunningGameSettings(title,gameRomPath,projectKey,gameSysId,"kairo98",true)) {
+                    kairoSettings.close(at);
+                    logf("Kairo98: native lower editor unavailable; cancelling pause");
+                } else {
+                    be.invalidate();want=true;bottomIdle.activity(at);
+                    logf("Kairo98: PAUSE acknowledged; opening native lower settings, top lease unchanged");
+                }
+            } else if(event==Kairo98OwnerMenu::Event::Closed) {
+                be.invalidate();want=true;bottomIdle.activity(at);
+                logf("Kairo98: RESUME acknowledged; fresh lower dashboard");
+            } else {
+                logf("Kairo98: %s",event==Kairo98OwnerMenu::Event::PauseFailed?"pause acknowledgement missing":"resume acknowledgement missing");
+                duoMenuUnavailableUntil=at+1800;want=true;
+                if(event==Kairo98OwnerMenu::Event::ResumeFailed) {
+                    // The borrowed editor no longer owns input. Ask the
+                    // paused guest to close through its existing safe path.
+                    if(!swanSend("BANANA_MENU QUIT\n"))duoGameStop=1;
+                }
+            }
+        };
 		// the game's end wakes the loop at once (a pidfd is readable then): the 100 ms poll alone kept the menu up to that
 		// much longer before it saw it
 		const int pidFd = (int)syscall(SYS_pidfd_open, pid, 0);
@@ -4222,6 +4248,10 @@ int main(int argc, char** argv)
 			if (w == pid) { reaped = true; if (duoDisplayTrace) duoActualReapAt=nowMs(); break; }
 			if (w < 0 && errno != EINTR) break;
 			double t = nowMs();
+            if(kairoNoStates)
+                kairoEvent(kairoSettings.tick(t,!reaped,duoGameStop!=0,[&](std::string_view c){
+                    return pipeWrite(cmdFd,c.data(),c.size());
+                }),t);
             if(liteEasyRpg && easyRpgAckPending) {
                 if(duo_easyrpg::acknowledged(pid,pauseApplied)) {
                     logf("EasyRPG: parent %s acknowledged in %.0f ms",pauseApplied?"pause":"resume",t-easyRpgPauseSentAt);
@@ -4253,6 +4283,11 @@ int main(int argc, char** argv)
 				if (menuAction == DuoGameMenu::OpenBananaFront) {
                     if(dualFbneo.allocated()) {dualFbneo.setActive(false);dualMenuHold=t+750;want=true;}
                     ok = swanSend(DuoGameMenu::openCommand);
+                }
+				else if (menuAction == DuoGameMenu::OpenRetroArchHost && kairoNoStates) {
+                    // Exact native lower Kairo98 core editor. No original
+                    // stock upper menu, no SIGSTOP, no state/ADVANCED route.
+                    ok=kairoSettings.busy() || (!parental::on(o.data) && kairoSettings.request(t));
                 }
 				else if (menuAction == DuoGameMenu::OpenRetroArchHost) {
 					ok = originalGameMenu(disp, be, input, pid, cmdFd, outFd, gameRomPath, &duoGameStop, pidFd, !parental::on(o.data) && !kairoNoStates, !kairoNoStates);
@@ -4325,13 +4360,16 @@ int main(int argc, char** argv)
 			{
 				std::lock_guard<std::mutex> l(worker.uiLock);
                 const bool editing=settingsView.runningGameSettingsOpen();
+                if(kairoNoStates && kairoSettings.editorOpen() && !editing) {
+                    kairoSettings.close(t);be.invalidate();want=true;
+                }
                 if(bfSettingsOpen && !editing && swanSend("BANANA_GAME_SETTINGS_CLOSE\n")) {
                     bfSettingsOpen=bfSettingsAcceptInput=false;
                     want=true;
                 }
 if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                 syncRpgPause();
-				if(!nativeControl && !scummPanel && !nativeKyuhachi) {
+				if(!nativeControl && !scummPanel && !nativeKyuhachi && !kairoSettings.busy()) {
 					swanPause.request((swanNative && settingsView.swanMenuActive()) || settingsView.gameQuitPending());
                     // BananaFront has no GET_STATUS reply; closing an unacknowledged popup must stop polling.
                     if(!swanNative && !settingsView.gameQuitPending() && !swanPause.known) swanPause=SwanMenuPause{};
@@ -4521,7 +4559,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			for (int i = 0; i < ni; i++) fds[nf++] = { in[i], POLLIN, 0 };
 			if (outFd >= 0) { outAt = nf; fds[nf++] = { outFd, POLLIN, 0 }; }
 			if (pidFd >= 0) { pidAt = nf; fds[nf++] = { pidFd, POLLIN, 0 }; }
-			if (poll(fds, nf, dualFbneo.allocated() ? 5 : (compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100))) <= 0) continue;	// (an export's answer is looked for, not signalled)
+			if (poll(fds, nf, dualFbneo.allocated() ? 5 : (kairoSettings.busy()?20:(compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100)))) <= 0) continue;	// (an export's answer is looked for, not signalled)
 			if (pidAt >= 0 && (fds[pidAt].revents & POLLIN)) continue;	// it ended: waitpid above
 			if (fds[0].revents & POLLIN) disp.handleEvents();
 			if (outAt >= 0 && (fds[outAt].revents & POLLIN))
@@ -4537,6 +4575,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 						while((nl=swanReply.find('\n'))!=std::string::npos) {
 							auto line=swanReply.substr(0,nl);
 							swanReply.erase(0,nl+1);
+                            Kairo98OwnerMenu::Event kairoAck;
+                            const double replyAt=nowMs();
+                            if(kairoNoStates && kairoSettings.consume(line,replyAt,kairoAck)) {
+                                kairoEvent(kairoAck,replyAt);continue;
+                            }
                             if (duoMenu.route(line)) { logf("Duo menu route: %s", line.c_str()); continue; }
                             if (duoMenu.frontendRequest(line)) { duoMenu.request(nowMs()); continue; }
                             constexpr const char* bridgeOpen="BANANA_GAME_SETTINGS_OPEN ";

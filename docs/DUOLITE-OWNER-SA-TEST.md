@@ -30,7 +30,7 @@ is `banana-duolite-owner-local-sa-test-beta3.img.gz`.
 An optional separately reviewed component delta avoids recompiling the
 whole immutable root. It requires the independently approved exact JSON
 manifest SHA plus canonical local payload directory. Manifest fields are
-`format=duolite-private-sa-component-delta-v2`, `scope=owner-local expendable SD physical test only; no runtime qualification, OTA or redistribution`,
+`format=duolite-private-sa-component-delta-v2.1`, `scope=owner-local expendable SD physical test only; no runtime qualification, OTA or redistribution`,
 `base_source`, `base_clean` (equal to the reviewed witness), and `components`
 with the exact positive-listed existing paths in
 `owner-local-sa-test.py:COMPONENTS`. Each row is `kind`, `source_commit`
@@ -88,8 +88,8 @@ test image.
   software defaults, no imported profile or BIOS paths; restart requires a
   deliberate relaunch rather than an unbounded loop.
 * Existing Kairo98 and PS1 rows/routes remain unchanged. Optional private
-  component pair can repair actual PS1 RetroArch settings/audio behavior
-  without changing its public stock gate.
+  component pair can repair actual PS1 RetroArch settings/audio behavior and PC-98/PCE
+  launch storage validation without changing the public stock gate.
 
 ## Remaining engine-specific work
 

@@ -93,8 +93,9 @@ runtime and previous isolated actual receipts.
 
 One dedicated session may be started only by the trusted BananaUI parent
 after its immutable model and exact physical display geometry checks.
-Use a unique ordinary private XDG_RUNTIME_DIR mode 0700 and private named
-Wayland socket for the Qt client only. The root-owned reviewed supervisor
+Use a unique ordinary private XDG_RUNTIME_DIR `/run/banana/qt-<generation>`
+mode 0700 and private named Wayland socket `wayland-banana-qt` for the
+Qt client only. The root-owned reviewed supervisor
 execs only its fixed exact Weston/headless/kiosk/Pixman program and the
 fixed Qt diagnostic, with --no-config, no inherited DISPLAY/WAYLAND_SOCKET,
 no --debug, no remote listener, no arbitrary module arguments, no DRM card,
@@ -128,6 +129,42 @@ ancillary FD, and unexpected output. A real implementation must bound
 capture cadence and avoid blocking the menu's pageflips or input loop.
 No frame content from another session or device is accepted.
 
+The concrete source candidates in this directory use these fixed interfaces:
+
+- `bridge-wire.h`: little-endian BQF1 frame/status packet, 56 bytes:
+  magic[4], version=1, kind, reserved=0 (u16), generation[16], seq(u64),
+  width/height/stride/fourcc(u32 each), payload bytes(u64).
+  Kind 3 SESSION_READY has seq=0, exact geometry/fourcc, payload=0; not a
+  displayed frame. Kind 1 FRAME has the corresponding capture seq and
+  actual parent-buffer byte count. Kind 2 STOPPED has the exact stop seq and
+  zero dimensions/fourcc/bytes. Parent waits for READY before first capture.
+- BQC1 control packet, 40 bytes: same 32-byte prefix, then two u32 args.
+  Per-channel sequences start at 1 and increase once per command; no
+  control packet/FD accepted from anyone but exact parent SCM_CREDENTIALS.
+  Kind 1 KEY: a=1 up,2 down,3 left,4 right,5 confirm,6 cancel,7 tab,8 backtab;
+  b=0 release or1 press. Kind2 POINT a=x,b=y; kind3 BUTTON a=1 left,b=0/1.
+  Kind4 STOP and kind5 CAPTURE use a=b=0. Input module never accepts CAPTURE,
+  capture peer never accepts input. No system hotkeys.
+- Both direct child processes require `BANANA_QT_PARENT_PID` equal to
+  actual getppid(), `BANANA_QT_GENERATION` exactly 32 nonzero lowercase hex,
+  `BANANA_QT_WIDTH` and `BANANA_QT_HEIGHT` exact parent geometry.
+  `banana-weston-parent-module.c` receives only `BANANA_QT_AUTHORITY_FD`
+  (server end private Unix stream) and `BANANA_QT_INPUT_FD` (seqpacket).
+  `banana-weston-capture-peer.c` receives only `BANANA_QT_CAPTURE_FD`
+  (client end), `BANANA_QT_FRAME_CONTROL_FD` (seqpacket), and
+  `BANANA_QT_FRAME_FD` (parent memfd). Child closes/marks CLOEXEC its
+  inherited descriptors. No device FD or arbitrary socket fallback.
+- Parent starts the fixed headless Weston with only the exact authority
+  module and kiosk shell, then fixed capture peer and fixed diagnostic.
+  Parent keeps separate input/frame sequence counters. Captures are
+  bounded, one outstanding; peer disconnect/timeout/failure terminates
+  this private session. On normal stop send input-module STOP first and
+  frame-peer STOP immediately; module revokes authority/releases virtual
+  keys, waits at most 2s for exact capture client disconnect, peer cancels
+  and disconnects before STOPPED. Parent then waits for **both** exact
+  child exits and Qt app exit before returning the menu or closing buffer.
+  A partial/disordered stop never qualifies physical success.
+
 The parent continues owning lower-menu and all hardware input. Forward
 only selected normalized, range-checked input to a virtual seat over a
 private parent-controlled channel with exact generation and sequencing,
@@ -141,9 +178,13 @@ the existing parent-owned lifecycle.
 `transport-contract.py` / `test-transport-contract.py` implement a
 small executable design fixture with real memfd seals, Unix seqpacket,
 kernel credentials, actual forked peer, frame acknowledgement and
-stop sequencing. The capture object authority is modeled by exact
-identity here; this is **not** the live Weston module, device integration,
-or an actual Qt/Wayland display qualification.
+stop sequencing. `test-bridge-wire.c` checks the actual C wire and native
+SCM_CREDENTIALS, leaked/zero-length/truncated ancillary FD refusal.
+The concrete module and peer have passed host syntax-only compilation
+against the actual pinned Weston source and scanner-generated client
+protocol. They have **not** yet been linked or executed against a built
+Weston target. The Python authority model and host wire fixture are
+independent non-device evidence, not a Qt display qualification.
 
 ## Required actual test, separate from library presence
 
@@ -154,12 +195,16 @@ or an actual Qt/Wayland display qualification.
 2. Implement and compile only the pinned authority/virtual-seat module,
    trusted bridge client and exact parent display supervision; static
    and actual QEMU/host non-device transport fixtures must pass.
-3. Compile an actual ARM64 Qt 6.12.1 Widgets diagnostic with the exact
-   matched target SDK using the existing `qt6121-common-sdk/smoke` as
-   basis. App-local QT_DEBUG_PLUGINS=1 and WAYLAND_DEBUG=1 must show the
+3. Compile the fixed `banana-qt-widget-diagnostic.cpp` ARM64 client using
+   the exact matched Qt 6.12.1 target SDK. It requires the exact named
+   private runtime path, Wayland QPA, full-window geometry/DPR1, and
+   app-local QT_DEBUG_PLUGINS=1 and WAYLAND_DEBUG=1. Logs must show the
    real Wayland QPA, actual xdg-shell configure and committed surface,
    while capture readback verifies pixels from the compositor rather
-   than QWidget's own render buffer. Wrong socket, ordinary Qt client
+   than QWidget's own render buffer: sample the three band colors
+   RGB(24,56,96), RGB(216,40,60), RGB(35,170,90) away from text/cursor;
+   the central block starts RGB(42,42,42) and changes RGB(245,220,65)
+   upon the selected virtual input. Wrong socket, ordinary Qt client
    capture, bad geometry/format, malformed peer and timeout must fail.
 4. On an expendable owner-authorized external SD, physically verify
    the first visible fullscreen diagnostic, correct top rotation and

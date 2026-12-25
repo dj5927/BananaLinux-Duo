@@ -72,6 +72,7 @@ class Contract(unittest.TestCase):
         if pid==0:
             try:
                 a.close();b.settimeout(3)
+                b.send(M.ready_packet(self.gen,self.g))
                 if b.recv(1)!=b"C":os._exit(1)
                 os.pwrite(self.fd,b"\x39"*self.g.bytes,0)
                 b.send(M.frame_packet(self.gen,1,self.g))
@@ -81,7 +82,11 @@ class Contract(unittest.TestCase):
             except BaseException:os._exit(3)
         b.close()
         try:
-            s=M.Session(self.g,self.gen,(pid,os.getuid(),os.getgid()),self.fd)
+            s=M.Session(self.g,self.gen,(pid,os.getuid(),os.getgid()),self.fd,require_ready=True)
+            with self.assertRaises(ValueError):s.capture()
+            raw,cred=M.checked_recv(a)
+            self.assertEqual(cred[0],pid)
+            self.assertIsNone(s.ready(raw,cred));self.assertEqual(s.state,"idle")
             self.assertEqual(s.capture(),1);a.send(b"C")
             raw,cred=M.checked_recv(a)
             self.assertEqual(cred[0],pid)
@@ -93,6 +98,11 @@ class Contract(unittest.TestCase):
             _,status=os.waitpid(pid,0)
         self.assertEqual(os.waitstatus_to_exitcode(status),0)
         s.peer_exit();self.assertEqual(s.state,"closed")
+
+    def test_only_ready_handshake_starts_session(self):
+        s=M.Session(self.g,self.gen,self.cred,self.fd,require_ready=True)
+        with self.assertRaises(ValueError):s.ready(M.frame_packet(self.gen,1,self.g),self.cred)
+        self.assertEqual(s.state,"failed")
 
     def test_stop_does_not_accept_stale_frame(self):
         self.s.capture();seq=self.s.stop()

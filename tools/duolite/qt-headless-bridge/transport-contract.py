@@ -11,6 +11,7 @@ MAGIC=b"BQF1"
 VERSION=1
 FRAME=1
 STOPPED=2
+SESSION_READY=3
 XRGB8888=0x34325258
 # Explicit little-endian layout: magic, version, kind, reserved, generation,
 # sequence, width, height, stride, fourcc, payload bytes. No path or arbitrary FD.
@@ -69,6 +70,10 @@ def stop_packet(generation,seq):
     return PACKET.pack(MAGIC,VERSION,STOPPED,0,generation,seq,0,0,0,0,0)
 
 
+def ready_packet(generation,geometry):
+    return PACKET.pack(MAGIC,VERSION,SESSION_READY,0,generation,0,geometry.width,geometry.height,geometry.stride,XRGB8888,0)
+
+
 def make_parent_buffer(geometry):
     fd=os.memfd_create("banana-qt-parent-pixman",os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING)
     try:
@@ -99,7 +104,7 @@ def checked_recv(sock):
 
 
 class Session:
-    def __init__(self,geometry,generation,peer,buffer_fd):
+    def __init__(self,geometry,generation,peer,buffer_fd,require_ready=False):
         need(isinstance(geometry,Geometry) and isinstance(generation,bytes) and len(generation)==16 and any(generation),
              "invalid session geometry/generation")
         need(isinstance(peer,tuple) and len(peer)==3 and all(type(x) is int and x>=0 for x in peer) and peer[0]>1,
@@ -107,7 +112,7 @@ class Session:
         self.geometry=geometry;self.generation=generation;self.peer=peer;self.fd=buffer_fd
         s=os.fstat(self.fd)
         self.identity=(s.st_dev,s.st_ino)
-        self.seq=0;self.state="idle";self.verify_buffer()
+        self.seq=0;self.state="starting" if require_ready else "idle";self.verify_buffer()
 
     def verify_buffer(self):
         s=os.fstat(self.fd)
@@ -130,6 +135,11 @@ class Session:
         try:
             need(credentials==self.peer and len(data)==PACKET.size,"wrong exact supervised sender")
             magic,version,kind,reserved,gen,seq,w,h,stride,fmt,size=PACKET.unpack(data)
+            if self.state=="starting":
+                need((magic,version,kind,reserved,gen,seq,w,h,stride,fmt,size)==
+                     (MAGIC,VERSION,SESSION_READY,0,self.generation,0,self.geometry.width,self.geometry.height,
+                      self.geometry.stride,XRGB8888,0),"wrong capture peer startup handshake")
+                self.verify_buffer();self.state="idle";return None
             need(magic==MAGIC and version==VERSION and reserved==0 and gen==self.generation and seq==self.seq and seq!=0,
                  "stale/foreign/malformed frame")
             if self.state=="stopping":
@@ -152,7 +162,7 @@ class Session:
         self.state="idle"
 
     def stop(self):
-        need(self.state in ("idle","capturing","ready"),"not an active session")
+        need(self.state in ("starting","idle","capturing","ready"),"not an active session")
         self.state="stopping"
         return self.next_seq()
 

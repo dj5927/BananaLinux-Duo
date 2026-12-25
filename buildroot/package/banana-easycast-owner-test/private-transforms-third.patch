@@ -1,0 +1,143 @@
+--- a/core/hw/naomi/naomi_roms.cpp
++++ b/core/hw/naomi/naomi_roms.cpp
+@@ -4667,7 +4667,7 @@
+         },
+ 		nullptr,
+ 		nullptr,
+-		manicpnc_eeprom_dump,
++		nullptr,
+     },
+     // Mamoru-kun wa Norowarete Shimatta! (Japan)
+     {
+@@ -4876,7 +4876,7 @@
+         },
+ 		nullptr,
+ 		nullptr,
+-		manicpnc_eeprom_dump,
++		nullptr,
+     },
+     // Radirgy Noa
+     {
+@@ -7427,7 +7427,7 @@
+         },
+ 		nullptr,
+ 		&clubkart_inputs,
+-		clubkprz_eeprom_dump,
++		nullptr,
+     },
+     {
+     	"clubkpzb",
+@@ -7460,7 +7460,7 @@
+         },
+ 		nullptr,
+ 		&clubkart_inputs,
+-		clubkprz_eeprom_dump,
++		nullptr,
+     },
+     {
+     	"clubkpzbp",
+@@ -7492,7 +7492,7 @@
+         },
+ 		nullptr,
+ 		&clubkart_inputs,
+-		clubkprz_eeprom_dump,
++		nullptr,
+     },
+     {
+     	"clubk2k3",
+--- a/core/linux-dist/main.cpp
++++ b/core/linux-dist/main.cpp
+@@ -255,14 +255,20 @@
+ static bool banana_private_top(int argc,char **argv)
+ {
+ 	struct statvfs v{};
+-	struct stat marker{};
+-	if (argc!=2 || strncmp(argv[1],"/data/roms/dreamcast/",strlen("/data/roms/dreamcast/"))!=0 ||
++	struct stat marker{}, cmd{}, active_net{}, init_net{};
++	if (argc!=2 || (strncmp(argv[1],"/data/roms/dreamcast/",strlen("/data/roms/dreamcast/"))!=0 &&
++	    strncmp(argv[1],"/run/sd2/roms/dreamcast/",strlen("/run/sd2/roms/dreamcast/"))!=0) ||
+ 	    statvfs("/",&v)!=0 || !(v.f_flag&ST_RDONLY) ||
+ 	    !banana_marker("/etc/banana/board","duolite\n") ||
+ 	    !banana_marker("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n") ||
+ 	    !banana_marker("/etc/banana/duolite-flycast-sa-owner-test","duolite-easycast-sa-top-owner-test-v1\n") ||
+ 	    lstat("/etc/banana/update-enabled",&marker)==0 ||
+ 	    !banana_env("BANANA_FLYCAST_OWNER_TEST","1") ||
++	    !banana_env("BANANA_FLYCAST_OWNER_TEST_SESSION","duolite-easycast-sa-top-owner-test-v1") ||
++	    !banana_env("BANANA_RA_CMD","/run/banana/retroarch.cmd") ||
++	    lstat("/run/banana/retroarch.cmd",&cmd)!=0 || !S_ISFIFO(cmd.st_mode) ||
++	    stat("/proc/self/ns/net",&active_net)!=0 || stat("/proc/1/ns/net",&init_net)!=0 ||
++	    (active_net.st_dev==init_net.st_dev && active_net.st_ino==init_net.st_ino) ||
+ 	    !banana_env("SDL_VIDEODRIVER","offscreen") || !banana_env("SDL_BANANA_PANELS","top") ||
+ 	    !banana_env("SDL_BANANA_TOP","DSI-1")) return false;
+ 	const char *fd=getenv("BANANA_DRM_LEASE_FD");
+--- a/core/ui/mainui.cpp
++++ b/core/ui/mainui.cpp
+@@ -2,7 +2,41 @@
+ #if defined(__unix__) && !defined(LIBRETRO) && !defined(__ANDROID__)
+ 
+ #include <csignal>
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/stat.h>
++#include <cerrno>
++#include <stdexcept>
++#include <cstring>
++#include <cstdio>
+ extern volatile sig_atomic_t easycastExitRequested;
++// Exact one-way private owner command, bounded nonblocking FIFO read.
++class BananaQuitReader {
++    int fd=-1; char line[16]{}; size_t size=0; bool overflow=false;
++public:
++    BananaQuitReader() {
++        fd=open("/run/banana/retroarch.cmd",O_RDWR|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
++        struct stat st{};
++        if(fd<0||fstat(fd,&st)!=0||!S_ISFIFO(st.st_mode)){
++            if(fd>=0)close(fd);throw std::runtime_error("Owner command FIFO unavailable");
++        }
++    }
++    ~BananaQuitReader(){if(fd>=0)close(fd);}
++    bool quit(){
++        char bytes[256];ssize_t n=read(fd,bytes,sizeof bytes);
++        if(n<0){if(errno==EAGAIN||errno==EINTR)return false;throw std::runtime_error("Owner command FIFO read failed");}
++        for(ssize_t i=0;i<n;i++){
++            if(bytes[i]=='\n'){
++                bool ok=!overflow&&size==4&&!memcmp(line,"QUIT",4);
++                size=0;overflow=false;
++                if(ok){fprintf(stderr,"EasyCast owner: QUIT received\n");return true;}
++            }else if(size<sizeof line&&!overflow)line[size++]=bytes[i];
++            else overflow=true;
++        }
++        return false;
++    }
++};
++
+ #endif
+ /*
+ 	Copyright 2020 flyinghead
+@@ -105,13 +139,16 @@
+ 	ThreadName _("Flycast-rend");
+ 	if (forceStart)
+ 		mainui_enabled = true;
++#if defined(__unix__) && !defined(LIBRETRO) && !defined(__ANDROID__)
++	BananaQuitReader bananaQuit;
++#endif
+ 	mainui_init();
+ 	RenderType currentRenderer = config::RendererType;
+ 
+ 	while (mainui_enabled)
+ 	{
+ #if defined(__unix__) && !defined(LIBRETRO) && !defined(__ANDROID__)
+-		if (easycastExitRequested) { easycastExitRequested = 0; dc_exit(); break; }
++		if (easycastExitRequested || bananaQuit.quit()) { easycastExitRequested = 0; dc_exit(); break; }
+ #endif
+ 		fc_profiler::startThread("main");
+ 
+@@ -120,7 +157,7 @@
+ 			try {
+ 				imguiDriver->present();
+ 			} catch (const FlycastException& e) {
+-				forceReinit = true;
++				throw; // strict top swap failed: no buffer reuse/reinit
+ 			}
+ 		}
+ 		if (imguiDriver == nullptr)

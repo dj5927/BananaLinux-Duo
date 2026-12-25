@@ -1,0 +1,52 @@
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -397,9 +397,10 @@
+ /* Only names selected by immutable private owner-test launchers. A forged
+  * environment does not grant a DRM lease; it merely opts into stricter errors. */
+ static struct banana_test_flip bp_exact_test;
++static int bp_flycast_test(void) { const char *f=SDL_getenv("BANANA_FLYCAST_OWNER_TEST"); return f&&!SDL_strcmp(f,"1"); }
+ static int bp_test_mode(void) {
+     const char *g=SDL_getenv("BANANA_GBADS_OWNER_TEST"),*d=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
+-    return bp_compact||(g&&!SDL_strcmp(g,"1"))||(d&&!SDL_strcmp(d,"1"))||(sa&&!SDL_strcmp(sa,"1"));
++    return bp_flycast_test()||bp_compact||(g&&!SDL_strcmp(g,"1"))||(d&&!SDL_strcmp(d,"1"))||(sa&&!SDL_strcmp(sa,"1"));
+ }
+ static int bp_test_ack(uint64_t token,uint32_t crtc) {
+     struct timespec start,now;
+@@ -428,6 +429,7 @@
+     uint64_t token;
+     if(!bp_single||bp_rotation!=270||pn->w!=1080||pn->h!=1920||
+        (bp_compact?(gl||w!=640||h!=480):(w!=1920||h!=1080))||
++       (bp_flycast_test()&&(!gl||bp_compact))||
+        !pixels||pitch<w*4||!pn->buf[back].map||
+        !banana_test_flip_next(&bp_exact_test,&token)) {
+         bp_exact_test.failed=1;return SDL_SetError("Duo owner-test: invalid/stopped top frame");
+@@ -441,6 +443,7 @@
+     if(bp_exact_test.failed)return SDL_SetError("Duo owner-test: top flip submission failed");
+     if(!banana_test_flip_ack(&bp_exact_test,bp_test_ack(token,pn->crtc),&pn->front,back))
+         return SDL_SetError("Duo owner-test: exact top flip acknowledgement failed");
++    if (bp_flycast_test()&&token==1) fprintf(stderr,"EasyCast owner: first exact DSI-1 GL flip acknowledged\n");
+     return 0;
+ }
+ #endif
+--- a/src/video/offscreen/SDL_offscreenopengles.c
++++ b/src/video/offscreen/SDL_offscreenopengles.c
+@@ -134,7 +134,8 @@
+             if (readPixels && buf && need <= bufsize) {
+ #ifdef SDL_BANANA_DUOLITE
+                 const char *owner=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
+-                const int strict=(owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1"));
++                const char *fc=SDL_getenv("BANANA_FLYCAST_OWNER_TEST");
++                const int strict=(owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1"))||(fc&&!SDL_strcmp(fc,"1"));
+                 unsigned int (*getError)(void) = strict ? (unsigned int (*)(void))SDL_GL_GetProcAddress("glGetError") : NULL;
+                 if(strict&&(!getError||getError()))return SDL_SetError("Duo owner-test: GL readback state error");
+ #endif
+@@ -150,7 +151,8 @@
+ #ifdef SDL_BANANA_DUOLITE
+             else {
+                 const char *owner=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
+-                if((owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1")))return SDL_SetError("Duo owner-test: GL readback unavailable");
++                const char *fc=SDL_getenv("BANANA_FLYCAST_OWNER_TEST");
++                if((owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1"))||(fc&&!SDL_strcmp(fc,"1")))return SDL_SetError("Duo owner-test: GL readback unavailable");
+             }
+ #endif
+         }

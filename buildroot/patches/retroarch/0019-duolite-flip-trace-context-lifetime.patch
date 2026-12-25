@@ -1,0 +1,53 @@
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -886,9 +886,22 @@
+ 
+ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+ {
++   bool menu_owner;
+    if (!drm)
+       return;
+ 
++   menu_owner=banana_menu_drm==drm;
++   if(menu_owner)
++   {
++      /* All normal and error teardown paths drain while the DRM object
++       * is still alive, but no trace may retain its context pointer. */
++      banana_menu_drm=NULL;
++      banana_menu_active=false;
++      banana_trace_owner=false;
++      banana_resume_next_flip=false;
++      banana_resume_event_us=0;
++   }
++
+    /* Make sure we acknowledge all page-flips. */
+    gfx_ctx_drm_wait_flip(drm, true);
+ 
+@@ -897,6 +910,9 @@
+ #endif
+ 
+    free_drm_resources(drm);
++   /* Preserve pending resume through the real retained-FB decision;
++    * discard it only after the previous fd/resources have gone away. */
++   if(menu_owner)banana_resume_waiting=false;
+ 
+    g_drm_mode          = NULL;
+    g_crtc_id           = 0;
+@@ -1005,6 +1021,9 @@
+ 
+    banana_menu_drm = drm;
+    banana_menu_active = false;
++   banana_resume_waiting=false;
++   banana_resume_next_flip=false;
++   banana_resume_event_us=0;
+    {
+       uint64_t cap=0;
+       banana_trace_owner=banana_lite_top_lease(drm->fd,g_crtc_id,g_connector_id) &&
+@@ -1163,7 +1182,6 @@
+    if (!drm)
+       return;
+ 
+-   if (banana_menu_drm == drm) { banana_menu_drm = NULL; banana_menu_active = false; }
+    gfx_ctx_drm_destroy_resources(drm);
+    free(drm);
+ }

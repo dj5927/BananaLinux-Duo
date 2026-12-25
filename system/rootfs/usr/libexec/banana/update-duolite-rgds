@@ -6,14 +6,29 @@
 # New port family, based on the exact published prior Duo updater.
 # Prior Alpha5 update SHA256 c602624b4d3b2678005e9296beedc229ac70587fe3612ce80a780196c64c5c5c.
 # This entry never serves RK3568 or the old Duo repository.
-# Owner-local test roots must never mutate A/B, even if an enable marker
-# were incorrectly added in a future build. The incomplete guard is retained.
-for marker in /etc/banana/owner-root-incomplete /etc/banana/owner-local-test-only; do
-    if [ -e "$marker" ] || [ -L "$marker" ]; then
-        echo "update: owner-local test or incomplete root; OTA not qualified" >&2
-        exit 1
-    fi
-done
+# The public path retains its original hard owner-local/incomplete guard.
+# A separate, explicit private-only operation is independently gated below;
+# the old SA owner-test marker by itself NEVER grants any update permission.
+PRIVATE_LOCAL=0
+if [ "${1:-}" = apply-private-local-signed ]; then
+    PRIVATE_LOCAL=1
+    for marker in /etc/banana/owner-root-incomplete /etc/banana/update-enabled; do
+        [ ! -e "$marker" ] && [ ! -L "$marker" ] || { echo "update: incomplete or public OTA root refused" >&2; exit 1; }
+    done
+    [ -f /etc/banana/private-ota-enabled ] && [ ! -L /etc/banana/private-ota-enabled ] &&
+        [ "$(cat /etc/banana/private-ota-enabled)" = duolite-private-local-ota-test-v1 ] &&
+        [ -f /etc/banana/owner-local-test-only ] && [ ! -L /etc/banana/owner-local-test-only ] &&
+        [ "$(cat /etc/banana/owner-local-test-only)" = duolite-owner-local-sd-test-not-ota-v1.0 ] || {
+        echo "update: private signed owner-local OTA test not enabled" >&2; exit 1;
+    }
+else
+    for marker in /etc/banana/owner-root-incomplete /etc/banana/owner-local-test-only; do
+        if [ -e "$marker" ] || [ -L "$marker" ]; then
+            echo "update: owner-local test or incomplete root; OTA not qualified" >&2
+            exit 1
+        fi
+    done
+fi
 RUN=${BANANA_RUN:-/run/banana}
 DATA=${BANANA_DATA:-/data/banana}
 DISK=$(cat "$RUN/disk" 2>/dev/null)
@@ -51,9 +66,18 @@ other() { [ "$1" = a ] && echo b || echo a; }
 partition() { [ "$1" = a ] && echo ${DISK}p2 || echo ${DISK}p3; }
 status() { echo "$*" > $STATUS.new && mv -f $STATUS.new $STATUS; }
 DUOLITE_CARD_VALIDATED=0
+private_still_same() {
+    [ "$PRIVATE_LOCAL" = 1 ] || return 0
+    [ -n "${PRIVATE_RECEIPT:-}" ] || return 1
+    if [ "${PRIVATE_FD:-}" = 9 ]; then
+        /usr/libexec/banana/duolite-private-ota-policy --runtime --recheck --receipt "$PRIVATE_RECEIPT" --fd 9 >/dev/null
+    else
+        /usr/libexec/banana/duolite-private-ota-policy --runtime --recheck --receipt "$PRIVATE_RECEIPT" >/dev/null
+    fi
+}
 fail() {
     status "failed: $*"; echo "update: $*" >&2
-    if [ "$DUOLITE_CARD_VALIDATED" = 1 ]; then
+    if [ "$DUOLITE_CARD_VALIDATED" = 1 ] && private_still_same; then
         rm -rf "$UPDATES/.unpack"
         mount -o remount,ro /boot 2>/dev/null
     fi
@@ -188,29 +212,49 @@ switch)
     status "switched $to"
     echo "the next boot runs slot $to"
     ;;
-apply)
+apply|apply-private-local-signed)
     [ "$RUN" = /run/banana ] && [ "$DATA" = /data/banana ] || { echo "update: real SD runtime paths required" >&2; exit 1; }
     P=${2:-}
     [ "$DISK" = /dev/mmcblk0 ] && [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
     install_lock
-    /usr/libexec/banana/duolite-ota-preflight "$P" --newer-than "$VERSION" >/dev/null || exit 1
-    duolite_guard
+    if [ "$PRIVATE_LOCAL" = 1 ]; then
+        # Admit the actual external SD, running slot, /boot and p4 before
+        # reading a local package or modifying anything on the card.
+        duolite_guard
+        umask 077
+        PRIVATE_RECEIPT=$(mktemp -d /run/banana-private-ota.XXXXXX) || { echo "update: private receipt workspace unavailable" >&2; exit 1; }
+        trap 'unawake; rm -rf "$PRIVATE_RECEIPT"' 0
+        # Refusal before signature/manifest admission must not call fail(),
+        # whose normal install cleanup may remove card staging paths.
+        /usr/libexec/banana/duolite-private-ota-policy --runtime --archive "$P" --receipt "$PRIVATE_RECEIPT" >/dev/null || {
+            echo "update: private owner signature or update identity refused" >&2; exit 1;
+        }
+    else
+        /usr/libexec/banana/duolite-ota-preflight "$P" --newer-than "$VERSION" >/dev/null || exit 1
+        duolite_guard
+    fi
     [ -e "$P" ] || fail "no such package: $P"
     status "checking"
     # Extract and hash the same regular members via the strict parser.
     # The new directory is disposable on the verified external SD only.
     X=$UPDATES/.unpack
     DIR=$X
+    EXPECTED=$DIR/sha256sums
+    [ "$PRIVATE_LOCAL" = 0 ] || EXPECTED=$PRIVATE_RECEIPT/sha256sums
     stage_payload() {
         rm -rf "$X"
-        /usr/libexec/banana/duolite-ota-preflight "$P" --newer-than "$VERSION" --extract "$X" >/dev/null
+        if [ "$PRIVATE_LOCAL" = 1 ]; then
+            /usr/libexec/banana/duolite-private-ota-policy --runtime --archive "$P" --receipt "$PRIVATE_RECEIPT" --extract "$X" >/dev/null
+        else
+            /usr/libexec/banana/duolite-ota-preflight "$P" --newer-than "$VERSION" --extract "$X" >/dev/null
+        fi
     }
     # Read back the staged files; if a faulty card corrupted a write, retry
     # only through the strict parser. No raw tar extraction or wildcard paths.
     checked_stage() {
         for f in Image rootfs.squashfs VERSION board family "$DTB_NAME"; do
             [ -f "$DIR/$f" ] && [ ! -L "$DIR/$f" ] || return 1
-            h=$(awk -v name="$f" '$2 == name {print $1}' "$DIR/sha256sums") || return 1
+            h=$(awk -v name="$f" '$2 == name {print $1}' "$EXPECTED") || return 1
             [ "${#h}" = 64 ] && [ "$(hash_of "$DIR/$f")" = "$h" ] || return 1
         done
     }
@@ -221,13 +265,31 @@ apply)
     fi
     PB=$(cat "$DIR/board"); PV=$(cat "$DIR/VERSION")
     [ "$PB" = "$FAMILY" ] && [ "$(cat "$DIR/family")" = "$FAMILY" ] || fail "foreign update family"
-    ROOT_HASH=$(sed -n 's/ \+rootfs.squashfs$//p' "$DIR/sha256sums")
+    if [ "$PRIVATE_LOCAL" = 1 ]; then
+        [ "$PV" = "$(cat "$PRIVATE_RECEIPT/VERSION")" ] && [ "$PB" = "$(cat "$PRIVATE_RECEIPT/FAMILY")" ] || fail "private staged metadata changed"
+        PV=$(cat "$PRIVATE_RECEIPT/VERSION")
+    fi
+    ROOT_HASH=$(sed -n 's/ \+rootfs.squashfs$//p' "$EXPECTED")
     TO=$(other $SLOT); PART=$(partition $TO)
     [ -b "$PART" ] || fail "no partition for slot $TO ($PART)"
     SIZE=$(wc -c < "$DIR/rootfs.squashfs")
+    if [ "$PRIVATE_LOCAL" = 1 ]; then
+        [ "$SIZE" = "$(cat "$PRIVATE_RECEIPT/ROOT_SIZE")" ] || fail "private signed root size changed"
+    fi
     LIMIT=$(( $(cat /sys/class/block/${PART##*/}/size) * 512 ))
     [ "$SIZE" -le "$LIMIT" ] || fail "the system ($SIZE bytes) doesn't fit the slot ($LIMIT bytes)"
+    WRITETO=$PART
+    if [ "$PRIVATE_LOCAL" = 1 ]; then
+        private_still_same || fail "external SD changed before opening inactive slot"
+        # Hold the actual validated inactive block descriptor. Subsequent
+        # chunk writes/readback never reopen a potentially reused /dev name.
+        exec 9<> "$PART" || fail "cannot pin inactive SD slot"
+        PRIVATE_FD=9
+        private_still_same || fail "inactive SD descriptor or generation mismatch"
+        WRITETO=/proc/self/fd/9
+    fi
     duolite_prepare
+    private_still_same || fail "external SD changed during recovery entry preparation"
     boot_rw
     printf '%s\n' "$FAMILY" > "/boot/$SLOT/FAMILY.new" &&
         mv -f "/boot/$SLOT/FAMILY.new" "/boot/$SLOT/FAMILY" || fail "cannot record running slot family"
@@ -238,6 +300,7 @@ apply)
     # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
     # a slot with one: after a cut-off write it went to the half-written root)
     [ "$(default_slot)" = "$TO" ] && set_default $SLOT
+    private_still_same || fail "external SD changed before clearing inactive boot entry"
     boot_rw; rm -f /boot/$TO/Image; boot_ro
     # the root, in 16 MB pieces so the progress can be told
     CHUNK=16
@@ -245,29 +308,43 @@ apply)
     i=0
     while [ $i -lt $pieces ]; do
         status "writing $(( i * 100 / pieces ))%"
-        dd if="$DIR/rootfs.squashfs" of="$PART" bs=${CHUNK}M skip=$i seek=$i count=1 conv=fsync,notrunc 2>/dev/null || fail "writing slot $TO failed"
+        private_still_same || fail "external SD changed before inactive root chunk"
+        dd if="$DIR/rootfs.squashfs" of="$WRITETO" bs=${CHUNK}M skip=$i seek=$i count=1 conv=fsync,notrunc 2>/dev/null || fail "writing slot $TO failed"
         i=$((i + 1))
     done
     uncache
     status "verifying"
-    [ "$(head -c "$SIZE" "$PART" | sha256sum | cut -d' ' -f1)" = "$ROOT_HASH" ] || fail "slot $TO reads back wrong"
+    private_still_same || fail "external SD changed before root read-back"
+    [ "$(head -c "$SIZE" "$WRITETO" | sha256sum | cut -d' ' -f1)" = "$ROOT_HASH" ] || fail "slot $TO reads back wrong"
     # the kernel and device tree beside it, then the switch
+    private_still_same || fail "external SD changed before inactive kernel/DTB"
     boot_rw
     mkdir -p /boot/$TO
     for f in Image "$DTB_NAME"; do
+        private_still_same || fail "external SD changed before $f"
         cp "$DIR/$f" "/boot/$TO/$f.new" && mv -f "/boot/$TO/$f.new" "/boot/$TO/$f" || fail "can't write /boot/$TO/$f"
         uncache
-        [ "$(hash_of "/boot/$TO/$f")" = "$(hash_of "$DIR/$f")" ] || fail "/boot/$TO/$f reads back wrong"
+        if [ "$PRIVATE_LOCAL" = 1 ]; then
+            # Never trust hashes rewritten on writable exFAT. Compare the
+            # physical readback against the original signed root-only receipt.
+            h=$(awk -v name="$f" '$2 == name {print $1}' "$EXPECTED")
+            [ "${#h}" = 64 ] && [ "$(hash_of "/boot/$TO/$f")" = "$h" ] || fail "/boot/$TO/$f private signed read-back wrong"
+        else
+            [ "$(hash_of "/boot/$TO/$f")" = "$(hash_of "$DIR/$f")" ] || fail "/boot/$TO/$f reads back wrong"
+        fi
     done
     boot_ro
     if [ "$BOARD" = duolite ]; then
+        private_still_same || fail "external SD changed before recording slot identity"
         boot_rw
         printf '%s\n' "$PV" > /boot/$TO/VERSION.new && sync && mv -f /boot/$TO/VERSION.new /boot/$TO/VERSION || fail "can't record slot version"
         printf '%s\n' "$FAMILY" > "/boot/$TO/FAMILY.new" &&
             mv -f "/boot/$TO/FAMILY.new" "/boot/$TO/FAMILY" || fail "cannot record target slot family"
         boot_ro
     fi
+    private_still_same || fail "external SD changed before committing the new BLS default"
     set_default $TO
+    private_still_same || fail "external SD changed after boot-entry switch; inspect recovery entry"
     # Userdata is shared by both slots. Preserve display preferences for
     # recovery rather than deleting them as part of a root update.
     [ -d "$UPDATES/.unpack" ] && rm -rf "$UPDATES/.unpack"

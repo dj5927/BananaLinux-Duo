@@ -64,7 +64,7 @@ def seal(work):
         need(rel not in paths,'duplicate sealed path')
         paths[rel]=(line.split()[0],link if sep else None)
         if rel.startswith(('lib/firmware/','usr/lib/firmware/')):need(line.startswith('d'),'firmware payload in sealed development image')
-    forbidden=('etc/banana/update-enabled','etc/banana/duolite-ra-vulkan-qualified',
+    forbidden=('etc/banana/update-enabled','etc/banana/private-ota-enabled','etc/banana/private-ota-identity.json','etc/banana/private-ota-public.pem','etc/banana/duolite-ra-vulkan-qualified',
               'usr/libexec/banana/run-ppsspp-duolite','usr/libexec/banana/run-armsx2-duolite',
               'usr/bin/PPSSPPSDL','usr/bin/armsx2-sdl','usr/share/ppsspp','usr/share/PCSX2','usr/lib/libshaderc_combined.a')
     need(not any(rel==p or rel.startswith(p+'/') for rel in paths for p in forbidden),'unexpected runtime/OTA path')

@@ -1,0 +1,39 @@
+diff --git a/ui/src/settings.cpp b/ui/src/settings.cpp
+index 47b7c9a9..c8095683 100644
+--- a/ui/src/settings.cpp
++++ b/ui/src/settings.cpp
+@@ -1326,10 +1326,11 @@ namespace banana
+ 			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
+ 		items.back().hints = { "Apps count as play time, as games do.", "Only games count. Time already counted stays." };
+ 		const bool canUpdate = settingsUpdateAvailable();
++		const bool canPrivateUpdate = !canUpdate && settingsPrivateUpdateAvailable();
+ 		if (canUpdate)
+ 			add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
+-		else if (settingsPrivateUpdateAvailable())
+-			add(S, "gear", "Signed local update", "Owner-only supervised test. Back up saves and use the expendable external SD. No online check or download.", "", "private_ota_update", {}, {}, Item::PAGE);
++		else if (canPrivateUpdate)
++			add(S, "gear", "Updates", "Owner-only supervised test. Back up saves and use the expendable external SD. No online check or download.", "", "sys_updates", {}, {}, Item::PAGE);
+ 		else
+ 			add(S, "gear", "Updates", "Updates from Settings are disabled in this Duo Lite test build. Use a separate SD card and the matching Duo Lite image for a new version.",
+ 			    "", "sys_updates", { "Unavailable in this build" }, { "" }, Item::INFO);
+@@ -1351,6 +1352,9 @@ namespace banana
+ 			items.back().hints = { "Only when you choose Check for updates.", "Also once a day, when Wi-Fi connects." };
+ 			add(UP, "gear", "Previous version", "Restarts into the other slot: the version that ran before the last update. Press A twice.", "", "switch", { "" }, { "" }, Item::ACTION);
+ 		}
++		else if (canPrivateUpdate) {
++			add("Updates", "gear", "Update", "Install a signed local package on the card. No online check or download.", "", "private_ota_update", {}, {}, Item::PAGE);
++		}
+ 		// the Scrape artworks page (Display & sound > Scrape artworks); its Systems page's rows are addShelfRows()
+ 		{
+ 			const char* BA = "Scrape artworks";
+@@ -7108,8 +7112,8 @@ namespace banana
+ 		beginScreen(0);
+ 		box("screen",false,0,0,640,480);box("hero",false,18,20,604,436);
+ 		icon("gear",50,56,3);
+-		text("Updates",true,17,170,62,p.muted,true,1.4f);
+-		text("Signed local update",true,28,170,88,p.ink);
++		text("System",true,17,170,62,p.muted,true,1.4f);
++		text("Update",true,30,170,88,p.ink);
+ 		std::string state=applying?"Verifying / writing: "+ustatus:updated?"Signed inactive slot written":installView?"Local update failed":"Running "+version;
+ 		text(fit(state,true,22,420),true,22,170,130,p.accent);
+ 		std::string help;

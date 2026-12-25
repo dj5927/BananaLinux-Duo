@@ -11,6 +11,7 @@ src = Path(sys.argv[1]).resolve()
 Bridge = runpy.run_path(sys.argv[2])["OwnerBridge"]
 cpp = r'''
 #include "armsx2-owner-menu.h"
+#include "sa-owner-controls.h"
 #include <cassert>
 #include <iostream>
 using Menu=banana::Armsx2OwnerMenu;
@@ -26,7 +27,9 @@ int main(){
             assert(!menu.editorOpen());
             std::string line;
             while(std::getline(std::cin,line)){
-                const auto e=menu.consume(line,10);
+                banana::owner_sa::Status status;
+                const auto e=banana::owner_sa::readStatus(line,status,getuid())
+                    ? menu.consume(status.detail,10) : Menu::Event::None;
                 if(e==Menu::Event::None){
                     assert(!menu.editorOpen());
                     std::cout<<"WAIT"<<std::endl;
@@ -60,7 +63,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 op = "pause" if i%2==0 else "resume"
                 assert cmd==f"BANANA_MENU {op.upper()} {i+1}"
                 assert b.command(cmd.encode())
-                assert reply(f"BANANA_MENU {op.upper()} OK {i}")=="WAIT"
+                b.report("running",f"BANANA_MENU {op.upper()} OK {i}")
+                assert reply(b.status)=="WAIT"
+                assert reply(d/"missing")=="WAIT"
                 assert b.req.read_text()==f"{i+1} {op} 1\n"
                 b.req.unlink()
                 start = time.monotonic()
@@ -69,6 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 bridge_at = 50 if interval==100 else round(b.reply_wait()*1000)
                 while True:
                     tick = min(ui_at,bridge_at)
+                    assert tick < 900, "no matching status acknowledgement"
                     assert tick <= 500
                     time.sleep(max(0,start+tick/1000-time.monotonic()))
                     if tick == bridge_at:
@@ -77,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         b.poll()
                         bridge_at = tick + (50 if interval==100 else round(b.reply_wait()*1000)) if b.pending else 999
                     if tick == ui_at:
-                        state = reply(b.status.read_text().splitlines()[1])
+                        state = reply(b.status)
                         if state=="ACK":
                             samples.append(round((time.monotonic()-start)*1000,1))
                             break

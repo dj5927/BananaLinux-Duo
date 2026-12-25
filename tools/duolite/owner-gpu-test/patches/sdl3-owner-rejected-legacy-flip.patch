@@ -1,0 +1,36 @@
+--- a/src/video/kmsdrm/SDL_kmsdrmopengles.c
++++ b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+@@ -382,6 +382,14 @@
+     return true;
+ }
+ 
++// A refused private lease flip must never release/reuse the last accepted front.
++static bool BananaOwnerRejectedSwap(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    (void)_this;
++    (void)window;
++    return SDL_SetError("Banana owner diagnostic: previous DRM pageflip was refused");
++}
++
+ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *window)
+ {
+     SDL_WindowData *windata = window->internal;
+@@ -474,6 +482,18 @@
+         if (ret == 0) {
+             windata->waiting_for_flip = true;
+         } else {
++            const int saved_errno = errno;
++            const char *owner_mode = SDL_getenv("BANANA_OWNER_GPU_SA_LEASE");
++            if (owner_mode && !SDL_strcmp(owner_mode, "duolite-gles-v1")) {
++                // The ioctl refused the new buffer. The previous confirmed
++                // front is still windata->bo and remains locked until teardown.
++                if (windata->next_bo && windata->next_bo != windata->bo) {
++                    KMSDRM_gbm_surface_release_buffer(windata->gs, windata->next_bo);
++                }
++                windata->next_bo = NULL;
++                windata->swap_window = BananaOwnerRejectedSwap;
++                return SDL_SetError("Banana owner diagnostic: DRM pageflip refused: %d (errno %d)", ret, saved_errno);
++            }
+             SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "Could not queue pageflip: %d", ret);
+         }
+ 

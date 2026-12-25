@@ -10,7 +10,10 @@ test build after exact source/rights review.
   when that mode is requested, including invalid requests. Verify Linux
   GET_LEASE object membership, exactly one connector and CRTC, DSI-1 with
   1080x1920 mode, then duplicate the inherited lease. Skip DRM master
-  operations and VT takeover; refuse Vulkan WSI. Normal SDL paths unchanged.
+  operations and VT takeover; refuse Vulkan WSI. Apply also
+  `patches/sdl3-owner-rejected-legacy-flip.patch` in the same private
+  SDL build to retain the last accepted front and stop on a refused legacy
+  flip. Normal SDL paths unchanged.
 - PPSSPP commit facf1f401c5fe1cf56c66463352c80ec1f2f7419: apply the patch
   **after** existing Buildroot patches, followed by
   `patches/ppsspp-owner-exit-diagnostics.patch` for the owner diagnostic

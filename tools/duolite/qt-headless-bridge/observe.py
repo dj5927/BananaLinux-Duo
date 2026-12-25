@@ -20,6 +20,7 @@ OFF = {"WESTON_DEFAULT_DRM", "WESTON_DEFAULT_X11", "WESTON_DEFAULT_RDP", "WESTON
        "WESTON_DRM", "WESTON_RDP", "WESTON_WAYLAND", "WESTON_X11", "WESTON_XWAYLAND",
        "WESTON_SCREENSHARE", "WESTON_SHELL_DESKTOP", "WESTON_SHELL_FULLSCREEN", "WESTON_SHELL_IVI",
        "WESTON_SIMPLE_CLIENTS", "WESTON_DEMO_CLIENTS", "CAGE", "WLROOTS", "XSERVER_XORG_SERVER",
+       "SEATD", "LIBDISPLAY_INFO", "HWDATA", "LIBINPUT_PYTHON_TOOLS",
        "QT6BASE_XCB", "QT6BASE_EGLFS", "QT6BASE_LINUXFB"}
 
 
@@ -90,7 +91,8 @@ def closure(info):
         seen.add(n)
         stack.extend(info[n].get("dependencies",[]))
     need(not any(n.startswith(("banana-","libretro-","qt6","host-qt6")) or n in ("linux","mesa3d-adreno",
-        "cage","wlroots","xwayland","freerdp") for n in seen),"unrelated or GPU compositor graph selected")
+        "cage","wlroots","xwayland","freerdp","seatd","libdisplay-info","hwdata","webp") for n in seen),
+        "unrelated, GPU/media or DRM compositor graph selected")
     return sorted(seen)
 
 

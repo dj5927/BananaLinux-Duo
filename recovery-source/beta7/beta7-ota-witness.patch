@@ -1,0 +1,205 @@
+diff --git a/docs/DUOLITE-PRIVATE-LOCAL-OTA.md b/docs/DUOLITE-PRIVATE-LOCAL-OTA.md
+index 1488bd85..1093fa97 100644
+--- a/docs/DUOLITE-PRIVATE-LOCAL-OTA.md
++++ b/docs/DUOLITE-PRIVATE-LOCAL-OTA.md
+@@ -144,7 +144,7 @@ is not disabled. Keep reliable external power and do not remove the card or
+ hold a hardware emergency reset while the update runs.
+ 
+ Before staging, the verifier checks exact ordered live FDT, immutable read-only
+-SquashFS identity, external removable SD parent/disk generation, `/boot` FAT
++SquashFS identity, the exact external SD controller (4784000.mmc), SD card type and disk generation, not the generic Linux removable flag, `/boot` FAT
+ partition and /data exFAT partition on the same exact GPT layout. The private
+ signed receipt is root-owned mode-0700 tmpfs, not exFAT. The verifier checks
+ both archive SHA and every authenticated member and reads the same regular
+@@ -156,6 +156,8 @@ tmpfs for inactive root/kernel/DTB read-back (never writable card checksums).
+ It updates only inactive p2/p3 and the same external FAT boot entry after all
+ checks. It does not format/migrate p4 or access internal Android/eMMC/EFS/ABL.
+ 
++After first boot creates the data partition, restart once before the first signed update check. This refreshes the kernel GPT partition metadata; the data partition must have the exact banana-data PARTNAME. The updater never bypasses that check.
++
+ The original OpenABL recovery BLS entry remains a known-good manual fallback.
+ Selection is not yet proof of automatic bounded boot counting or power-loss
+ atomicity on a physical card; no unattended or public OTA is enabled. On a
+diff --git a/system/rootfs/usr/libexec/banana/duolite-private-ota-policy b/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
+index 20b08399..01b29bb3 100755
+--- a/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
++++ b/system/rootfs/usr/libexec/banana/duolite-private-ota-policy
+@@ -243,11 +243,56 @@ def mount_record(path):
+     return left[2], set(left[5].split(",")), right[0]
+ 
+ 
+-def card_witness(require_boot_ro=False, *, sysblock=Path("/sys/class/block"), sysdev=Path("/sys/dev/block"), read_mount=mount_record):
++def external_sd_parent(sysblock, sysdevices, sysmmc, dtbase):
++    """The exact Duo Lite SD host, not the kernel's generic removable flag.
++
++    Linux 7.3.5 drivers/mmc/core/block.c deliberately does NOT set
++    GENHD_FL_REMOVABLE for MMC block devices: the device itself hotplugs.
++    The known device tree assigns external SD to 4784000.mmc / mmc0, and
++    soldered eMMC to 4744000.mmc / mmc1. Require independent live witnesses
++    of the former. Accept either documented 0 or 1 flag only on that host.
++    """
++    parent=(sysblock/"mmcblk0").resolve(strict=True)
++    sysdevices=sysdevices.resolve(strict=True)
++    try:parts=parent.relative_to(sysdevices).parts
++    except ValueError:raise ValueError("SD block parent outside trusted sysfs devices") from None
++    need(len(parts)==8 and parts[:5]==("platform","soc@0","4784000.mmc","mmc_host","mmc0")
++         and re.fullmatch(r"mmc0:[0-9a-f]{4}",parts[5]) is not None
++         and parts[6:]==("block","mmcblk0"),"wrong exact Duo Lite external SD host ancestry")
++    card=parent.parent.parent
++    host=card.parent
++    controller=host.parent.parent
++    need((parent/"device").resolve(strict=True)==card and (sysmmc/"mmc0").resolve(strict=True)==host,
++         "SD block/card/host relationship changed")
++    need((card/"type").read_text().strip()=="SD" and
++         (parent/"removable").read_text().strip() in ("0","1"),"not an SD card on the external host")
++    dtbase=dtbase.resolve(strict=True)
++    node=dtbase/"soc@0/mmc@4784000"
++    need(node.resolve(strict=True)==node and (controller/"of_node").resolve(strict=True)==node,
++         "external SD controller OF node mismatch")
++    need((dtbase/"compatible").read_bytes()==COMPATIBLE and
++         (dtbase/"aliases/mmc0").read_bytes()==b"/soc@0/mmc@4784000\0" and
++         (dtbase/"aliases/mmc1").read_bytes()==b"/soc@0/mmc@4744000\0",
++         "wrong exact Duo Lite DT/SD host aliases")
++    need((node/"compatible").read_bytes()==b"qcom,sm6125-sdhci\0qcom,sdhci-msm-v5\0" and
++         (node/"reg").read_bytes()==bytes.fromhex("00000000047840000000000000001000") and
++         (node/"status").read_bytes()==b"okay\0" and (node/"bus-width").read_bytes()==b"\0\0\0\x04" and
++         (node/"no-mmc").read_bytes()==(node/"no-sdio").read_bytes()==b"" and
++         not os.path.lexists(node/"non-removable"),"wrong SD-only controller properties")
++    cd=(node/"cd-gpios").read_bytes()
++    # The live phandle may be relocated by the bootloader, but GPIO 98 and its
++    # active-low flag, from the reviewed DT, must match.
++    need(len(cd)==12 and struct.unpack(">3I",cd)[0]>0 and struct.unpack(">3I",cd)[1:]==(98,1),
++         "wrong external SD card detect GPIO")
++    return parent
++
++
++def card_witness(require_boot_ro=False, *, sysblock=Path("/sys/class/block"), sysdev=Path("/sys/dev/block"),
++                 sysdevices=Path("/sys/devices"), sysmmc=Path("/sys/class/mmc_host"),
++                 dtbase=Path("/sys/firmware/devicetree/base"), read_mount=mount_record):
+     # Optional arguments are only used by non-device unit fixtures. The
+     # actual updater always invokes this with fixed live paths.
+-    parent=(sysblock/"mmcblk0").resolve(strict=True)
+-    need((parent/"device/type").read_text().strip()=="SD" and (parent/"removable").read_text().strip()=="1", "not removable SD parent")
++    parent=external_sd_parent(sysblock,sysdevices,sysmmc,dtbase)
+     seq=(parent/"diskseq").read_text().strip()
+     need(seq.isdecimal() and 0<int(seq)<=0xffffffffffffffff, "missing external SD generation")
+     devices={}
+diff --git a/system/rootfs/usr/libexec/banana/update-duolite-rgds b/system/rootfs/usr/libexec/banana/update-duolite-rgds
+index 58786eb9..82cddde3 100755
+--- a/system/rootfs/usr/libexec/banana/update-duolite-rgds
++++ b/system/rootfs/usr/libexec/banana/update-duolite-rgds
+@@ -215,7 +215,13 @@ switch)
+ apply|apply-private-local-signed)
+     [ "$RUN" = /run/banana ] && [ "$DATA" = /data/banana ] || { echo "update: real SD runtime paths required" >&2; exit 1; }
+     P=${2:-}
+-    [ "$DISK" = /dev/mmcblk0 ] && [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
++    [ "$DISK" = /dev/mmcblk0 ] || { echo "update: external SD required" >&2; exit 1; }
++    # Public admission retains its existing rule. The private path below
++    # requires duolite_guard AND the full signed policy card_witness before
++    # any staging/slot write; Linux MMC disks deliberately report removable=0.
++    if [ "$PRIVATE_LOCAL" = 0 ]; then
++        [ "$(cat /sys/class/block/mmcblk0/removable 2>/dev/null)" = 1 ] || { echo "update: removable SD required" >&2; exit 1; }
++    fi
+     install_lock
+     if [ "$PRIVATE_LOCAL" = 1 ]; then
+         # Admit the actual external SD, running slot, /boot and p4 before
+diff --git a/system/tests/duolite-external-sd-witness-test.py b/system/tests/duolite-external-sd-witness-test.py
+new file mode 100644
+index 00000000..9c2bc470
+--- /dev/null
++++ b/system/tests/duolite-external-sd-witness-test.py
+@@ -0,0 +1,48 @@
++#!/usr/bin/env python3
++"""Isolated host fixture (no actual block devices), exact Duo Lite witness."""
++import pathlib,tempfile,importlib.machinery,importlib.util,sys,struct
++P=pathlib.Path
++sys.dont_write_bytecode=True
++path=P(sys.argv[1]) if len(sys.argv)>1 else P(__file__).resolve().parents[1]/'rootfs/usr/libexec/banana/duolite-private-ota-policy'
++loader=importlib.machinery.SourceFileLoader('policy',str(path));spec=importlib.util.spec_from_loader(loader.name,loader);m=importlib.util.module_from_spec(spec);loader.exec_module(m)
++def put(p,v):
++ p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(v if isinstance(v,bytes) else v.encode())
++def link(p,q):
++ p.parent.mkdir(parents=True,exist_ok=True);p.symlink_to(q)
++def replace(p,q):
++ p.unlink();link(p,q)
++def fixture(q,case):
++ sd=q/'devices';sb=q/'class/block';sm=q/'class/mmc_host';sv=q/'dev/block';dt=q/'dt';node=dt/'soc@0/mmc@4784000'
++ ctl=sd/'platform/soc@0'/('4744000.mmc' if case=='wrong-controller' else '4784000.mmc');host=ctl/'mmc_host/mmc0';card=host/'mmc0:59b4';parent=card/'block/mmcblk0';parent.mkdir(parents=True)
++ link(sb/'mmcblk0',parent);link(sm/'mmc0',host);link(parent/'device',card);link(ctl/'of_node',node)
++ put(card/'type','SD');put(parent/'removable','1' if case in ('flag1','wrong-controller') else '0');put(parent/'diskseq','1234')
++ put(dt/'compatible',m.COMPATIBLE);put(dt/'aliases/mmc0',b'/soc@0/mmc@4784000\0');put(dt/'aliases/mmc1',b'/soc@0/mmc@4744000\0')
++ for name,v in {'compatible':b'qcom,sm6125-sdhci\0qcom,sdhci-msm-v5\0','reg':bytes.fromhex('00000000047840000000000000001000'),'status':b'okay\0','bus-width':bytes.fromhex('00000004'),'no-mmc':b'','no-sdio':b'','cd-gpios':bytes.fromhex('000000240000006200000001')}.items():put(node/name,v)
++ for n,start,size,label in [(1,32768,524288,'boot'),(2,557056,2097152,'banana-root-a'),(3,2654208,2097152,'banana-root-b'),(4,4751360,12345,'banana-data')]:
++  p=parent/f'mmcblk0p{n}';link(sb/p.name,p);link(sv/f'179:{n}',p)
++  for k,v in {'partition':str(n),'start':str(start),'size':str(size),'uevent':'PARTNAME='+label+'\n','dev':f'179:{n}'}.items():put(p/k,v)
++ mounts={'/':('179:2',{'ro'},'squashfs'),'/boot':('179:1',{'ro'},'vfat'),'/data':('179:4',{'rw'},'exfat')}
++ def read_mount(k):
++  if case=='hotplug' and k=='/data':put(parent/'diskseq','1235')
++  return mounts[k]
++ edits={
++ 'type':(card/'type','MMC'),'unknown-flag':(parent/'removable','2'),'wrong-alias':(dt/'aliases/mmc0',b'/soc@0/mmc@4744000\0'),'wrong-compatible':(dt/'compatible',b'wrong\0'),'non-removable':(node/'non-removable',b''),'wrong-gpio':(node/'cd-gpios',bytes.fromhex('000000240000006300000001')),'wrong-reg':(node/'reg',b'bad'),'wrong-part-offset':(parent/'mmcblk0p3/start','2654209'),'wrong-part-label':(parent/'mmcblk0p3/uevent','PARTNAME=other\n'),'missing-p4-label':(parent/'mmcblk0p4/uevent','PARTN=4\n')}
++ if case in edits:put(*edits[case])
++ links={'wrong-card-link':(parent/'device',host),'wrong-host-link':(sm/'mmc0',card),'wrong-of-link':(ctl/'of_node',dt),'wrong-part-link':(sv/'179:3',parent/'mmcblk0p2')}
++ if case in links:replace(*links[case])
++ if case=='no-mmc-missing':(node/'no-mmc').unlink()
++ if case=='no-sdio-missing':(node/'no-sdio').unlink()
++ changes={'other-root':('/',('8:2',{'ro'},'squashfs')),'root-rw':('/',('179:2',{'rw'},'squashfs')),'root-fs':('/',('179:2',{'ro'},'ext4')),'boot-rw':('/boot',('179:1',{'rw'},'vfat')),'other-boot':('/boot',('8:1',{'ro'},'vfat')),'other-data':('/data',('8:4',{'rw'},'exfat')),'data-ro':('/data',('179:4',{'ro'},'exfat')),'slot-b':('/',('179:3',{'ro'},'squashfs'))}
++ if case in changes:k,v=changes[case];mounts[k]=v
++ return m.card_witness(require_boot_ro=True,sysblock=sb,sysdev=sv,sysdevices=sd,sysmmc=sm,dtbase=dt,read_mount=read_mount)
++cases=['flag0','flag1','slot-b','wrong-controller','type','unknown-flag','wrong-card-link','wrong-host-link','wrong-of-link','wrong-alias','wrong-compatible','non-removable','no-mmc-missing','no-sdio-missing','wrong-gpio','wrong-reg','wrong-part-offset','wrong-part-label','wrong-part-link','other-root','root-rw','root-fs','boot-rw','other-boot','other-data','data-ro','hotplug','missing-p4-label']
++for c in cases:
++ with tempfile.TemporaryDirectory() as tmp:
++  try:
++   r=fixture(P(tmp),c)
++   assert c in cases[:3],('UNEXPECTED ACCEPTANCE',c)
++   assert r['SLOT']==('b' if c=='slot-b' else 'a')
++   print(c,'accepted')
++  except (ValueError,OSError):
++   assert c not in cases[:3],('UNEXPECTED REJECTION',c);print(c,'rejected')
++print('PASS',len(cases))
+diff --git a/system/tests/duolite-private-ota-test.py b/system/tests/duolite-private-ota-test.py
+index 16238adb..45f5a0e6 100644
+--- a/system/tests/duolite-private-ota-test.py
++++ b/system/tests/duolite-private-ota-test.py
+@@ -148,14 +148,38 @@ class Test(unittest.TestCase):
+             self.assertNotEqual(r.returncode,0);self.assertNotIn("BOOT_HELPER_CALLED",r.stdout)
+     def test_same_card_geometry_and_exact_live_mount_witness(self):
+         sysblock=self.d/"class";sysdev=self.d/"dev";sysblock.mkdir();sysdev.mkdir()
+-        disk=self.d/"mmcblk0";disk.mkdir();(sysblock/"mmcblk0").symlink_to(disk)
+-        (disk/"device").mkdir();(disk/"device/type").write_text("SD\n");(disk/"removable").write_text("1\n");(disk/"diskseq").write_text("32\n")
++        sysdevices=self.d/"devices";sysmmc=self.d/"mmc_host";sysmmc.mkdir()
++        controller=sysdevices/"platform/soc@0/4784000.mmc"
++        host=controller/"mmc_host/mmc0";card=host/"mmc0:59b4"
++        disk=card/"block/mmcblk0";disk.mkdir(parents=True);(sysblock/"mmcblk0").symlink_to(disk)
++        (disk/"device").symlink_to(card);(sysmmc/"mmc0").symlink_to(host)
++        (card/"type").write_text("SD\n");(disk/"removable").write_text("0\n");(disk/"diskseq").write_text("32\n")
++        dtbase=self.d/"dt";node=dtbase/"soc@0/mmc@4784000";node.mkdir(parents=True)
++        (dtbase/"aliases").mkdir();(controller/"of_node").symlink_to(node)
++        (dtbase/"compatible").write_bytes(p.COMPATIBLE)
++        (dtbase/"aliases/mmc0").write_bytes(b"/soc@0/mmc@4784000\0")
++        (dtbase/"aliases/mmc1").write_bytes(b"/soc@0/mmc@4744000\0")
++        for name,value in {
++            "compatible":b"qcom,sm6125-sdhci\0qcom,sdhci-msm-v5\0",
++            "reg":bytes.fromhex("00000000047840000000000000001000"),
++            "status":b"okay\0","bus-width":b"\0\0\0\x04",
++            "no-mmc":b"","no-sdio":b"","cd-gpios":bytes.fromhex("000000010000006200000001")
++        }.items():(node/name).write_bytes(value)
+         for n,start,size,label in ((1,32768,524288,"boot"),(2,557056,2097152,"banana-root-a"),(3,2654208,2097152,"banana-root-b"),(4,4751360,300000,"banana-data")):
+             part=disk/f"mmcblk0p{n}";part.mkdir();(sysblock/part.name).symlink_to(part);(sysdev/f"179:{n}").symlink_to(part)
+             for k,v in (("start",start),("size",size),("partition",n),("uevent","PARTNAME="+label),("dev",f"179:{n}")):(part/k).write_text(str(v)+"\n")
+         mounts={"/":("179:2",{"ro"},"squashfs"),"/boot":("179:1",{"ro"},"vfat"),"/data":("179:4",{"rw"},"exfat")}
+-        def witness():return p.card_witness(True,sysblock=sysblock,sysdev=sysdev,read_mount=mounts.__getitem__)
++        def witness():return p.card_witness(True,sysblock=sysblock,sysdev=sysdev,sysdevices=sysdevices,
++                                            sysmmc=sysmmc,dtbase=dtbase,read_mount=mounts.__getitem__)
+         self.assertEqual(witness(),{"DISKSEQ":"32","SLOT":"a","INACTIVE_DEV":"179:3"})
++        (disk/"removable").write_text("1\n")
++        self.assertEqual(witness(),{"DISKSEQ":"32","SLOT":"a","INACTIVE_DEV":"179:3"})
++        (disk/"removable").write_text("0\n")
++        for path,val in ((disk/"removable",b"2\n"),(dtbase/"aliases/mmc0",b"/soc@0/mmc@4744000\0"),
++                         (node/"cd-gpios",bytes.fromhex("000000010000006300000001"))):
++            before=path.read_bytes();path.write_bytes(val)
++            with self.assertRaises(ValueError):witness()
++            path.write_bytes(before)
+         mounts["/"]=("179:3",{"ro"},"squashfs")
+         self.assertEqual(witness()["INACTIVE_DEV"],"179:2")
+         for path,new in (("/data",("8:4",{"rw"},"exfat")),("/",("8:2",{"ro"},"squashfs")),("/boot",("179:1",{"rw"},"vfat"))):

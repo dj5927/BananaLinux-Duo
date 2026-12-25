@@ -1,0 +1,430 @@
+Subject: [PATCH] Duo Lite owner GPU pre-rotation with exact CPU fallback
+
+--- a/src/duo_portrait.h
++++ b/src/duo_portrait.h
+@@ -43,16 +43,37 @@
+     for (int y=0;y<lw;++y) {
+         int sx=(int)(((uint64_t)(2*(lw-1-y)+1)*sw)/(2*lw));
+         if (previous!=sx) {
+-            for(int x=0;x<lh;++x) {
+-                const uint8_t* v=src+src_rows[x]+(size_t)sx*source_bpp;
+-                if(source_bpp==2) { uint16_t p;memcpy(&p,v,2);row[x]=bf_duo_rgb565(p); }
+-                else { memcpy(&row[x],v,4);row[x]|=0xff000000u; }
+-                if (effect != BF_DUO_EFFECT_OFF) {
+-                    const uint32_t dark=bf_duo_dark(row[x]);
+-                    if (effect==BF_DUO_EFFECT_CRT && ((ly+x)&3)==3) row[x]=dark;
+-                    if (effect==BF_DUO_EFFECT_LCD) {
+-                        if (((ly+x)&3)==3) row[x]=dark;
+-                        grid_row[x]=dark;
++            if(source_bpp==4) {
++                // Preserve the original simple XRGB8888 conversion loop.
++                for(int x=0;x<lh;++x) {
++                    const uint8_t* v=src+src_rows[x]+(size_t)sx*4;
++                    memcpy(&row[x],v,4);row[x]|=0xff000000u;
++                    if (effect != BF_DUO_EFFECT_OFF) {
++                        const uint32_t dark=bf_duo_dark(row[x]);
++                        if (effect==BF_DUO_EFFECT_CRT && ((ly+x)&3)==3) row[x]=dark;
++                        if (effect==BF_DUO_EFFECT_LCD) {
++                            if (((ly+x)&3)==3) row[x]=dark;
++                            grid_row[x]=dark;
++                        }
++                    }
++                }
++            } else {
++                // Convert RGB565 once per repeated logical source row.
++                size_t previous_row=SIZE_MAX;
++                uint32_t color=0;
++                for(int x=0;x<lh;++x) {
++                    if(src_rows[x]!=previous_row) {
++                        uint16_t p;memcpy(&p,src+src_rows[x]+(size_t)sx*2,2);
++                        color=bf_duo_rgb565(p);previous_row=src_rows[x];
++                    }
++                    row[x]=color;
++                    if (effect != BF_DUO_EFFECT_OFF) {
++                        const uint32_t dark=bf_duo_dark(row[x]);
++                        if (effect==BF_DUO_EFFECT_CRT && ((ly+x)&3)==3) row[x]=dark;
++                        if (effect==BF_DUO_EFFECT_LCD) {
++                            if (((ly+x)&3)==3) row[x]=dark;
++                            grid_row[x]=dark;
++                        }
+                     }
+                 }
+             }
+--- a/src/shader.c
++++ b/src/shader.c
+@@ -65,6 +65,7 @@
+ GLFN(void, glLinkProgram, GLuint) GLFN(void, glGetProgramiv, GLuint, GLenum, GLint *)
+ GLFN(void, glGetProgramInfoLog, GLuint, GLsizei, GLsizei *, GLchar *) GLFN(void, glUseProgram, GLuint)
+ GLFN(GLint, glGetUniformLocation, GLuint, const GLchar *) GLFN(void, glUniform1i, GLint, GLint)
++GLFN(void, glUniform4f, GLint, GLfloat, GLfloat, GLfloat, GLfloat)
+ GLFN(void, glUniform1f, GLint, GLfloat) GLFN(void, glUniform2f, GLint, GLfloat, GLfloat)
+ GLFN(void, glGenTextures, GLsizei, GLuint *) GLFN(void, glDeleteTextures, GLsizei, const GLuint *)
+ GLFN(void, glBindTexture, GLenum, GLuint) GLFN(void, glTexParameteri, GLenum, GLenum, GLint)
+@@ -245,7 +246,12 @@
+     if (target) {
+         glGenFramebuffers(1, &g->fbo); glBindFramebuffer(GL_FRAMEBUFFER, g->fbo);
+         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->tex, 0);
+-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { SLOG("[shader] render target %dx%d incomplete\n", w, h); return 0; }
++        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
++            SLOG("[shader] render target %dx%d incomplete\n", w, h);
++            glDeleteFramebuffers(1,&g->fbo);glDeleteTextures(1,&g->tex);
++            eglDestroyImageKHR(dpy,g->img);memset(g,0,sizeof *g);
++            return 0;
++        }
+     }
+     g->handle = handle; g->w = w; g->h = h; g->pitch = pitch; g->gen = gen;
+     return g;
+@@ -334,6 +340,7 @@
+ /* on the presenter thread; returns 0 if the shader can't be used (the caller stays zero-copy) */
+ static char cur_name[64];   /* the shader asked for (shader_grid4_lut) */
+ int shader_init(int fd, const char *name) {
++    const int duo_owner=name && !strcmp(name,"__banana_duo_pre_rotate");
+     drm_fd = fd;
+     snprintf(cur_name, sizeof cur_name, "%s", name ? name : "");
+     /* EGL and GL once: a later call (another shader chosen while the game runs) only makes the new program, in the
+@@ -343,8 +350,8 @@
+     /* ROCKNIX exports MALI_DEFAULT_DISPLAY=wayland system-wide; sway is stopped while we run, so libmali's default
+      * display would fail (and would take a GBM device passed to eglGetDisplay for a wl_display: crash). DraStic
+      * itself doesn't use libmali (SDL dummy driver), so this only affects our context. */
+-    setenv("MALI_DEFAULT_DISPLAY", "gbm", 1);
+-    void *egl = dlopen("/usr/lib/mali/libEGL.so.1", RTLD_NOW | RTLD_LOCAL), *gl = 0;
++    if (!duo_owner) setenv("MALI_DEFAULT_DISPLAY", "gbm", 1);
++    void *egl = duo_owner ? 0 : dlopen("/usr/lib/mali/libEGL.so.1", RTLD_NOW | RTLD_LOCAL), *gl = 0;
+     if (egl) gl = dlopen("/usr/lib/mali/libGLESv2.so.2", RTLD_NOW | RTLD_LOCAL);
+     else { dir = ""; egl = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL); gl = dlopen("libGLESv2.so.2", RTLD_NOW | RTLD_LOCAL); }
+     if (!egl || !gl) { SLOG("[shader] no libEGL/libGLESv2\n"); return 0; }
+@@ -359,18 +366,26 @@
+ #define G(n) if (!(*(void **)&n = dlsym(gl, #n))) { SLOG("[shader] missing " #n "\n"); return 0; }
+     G(glCreateShader) G(glShaderSource) G(glCompileShader) G(glGetShaderiv) G(glGetShaderInfoLog) G(glCreateProgram)
+     G(glAttachShader) G(glBindAttribLocation) G(glLinkProgram) G(glGetProgramiv) G(glGetProgramInfoLog) G(glUseProgram)
+-    G(glGetUniformLocation) G(glUniform1i) G(glUniform1f) G(glUniform2f) G(glGenTextures) G(glDeleteTextures)
++    G(glGetUniformLocation) G(glUniform1i) G(glUniform1f) G(glUniform2f) G(glUniform4f) G(glGenTextures) G(glDeleteTextures)
+     G(glBindTexture) G(glTexParameteri) G(glActiveTexture) G(glGenFramebuffers) G(glDeleteFramebuffers)
+     G(glBindFramebuffer) G(glFramebufferTexture2D) G(glCheckFramebufferStatus) G(glViewport) G(glVertexAttribPointer)
+     G(glEnableVertexAttribArray) G(glDrawArrays) G(glFinish) G(glFlush)
+     G(glGetString) G(glPixelStorei) G(glTexImage2D) G(glTexSubImage2D) G(glGetError) G(glDisable) G(glReadPixels) G(glDeleteProgram) G(glClear) G(glClearColor)
+ 
+     /* a display: libmali's default one (GBM, see above), else Mesa's surfaceless platform (needs a render node) */
++    if (duo_owner) {
++        // Render-node surfaceless only: never attempt an EGL native display
++        // or a new GBM/card connection in the leased owner path.
++        how="owner surfaceless";
++        dpy=eglGetPlatformDisplayEXT ? eglGetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA,0,0) : 0;
++        if(!dpy || !eglInitialize(dpy,&maj,&min)) return 0;
++    } else {
+     dpy = eglGetDisplay(0);
+     if (!dpy || !eglInitialize(dpy, &maj, &min)) {
+         SLOG("[shader] default EGL display: error 0x%x\n", eglGetError());
+         how = "surfaceless"; dpy = *dir || !eglGetPlatformDisplayEXT ? 0 : eglGetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, 0, 0);
+         if (!dpy || !eglInitialize(dpy, &maj, &min)) { SLOG("[shader] EGL init failed\n"); return 0; }
++    }
+     }
+     const char *ext = eglQueryString(dpy, EGL_EXTENSIONS);
+     if (!ext || !strstr(ext, "EGL_EXT_image_dma_buf_import")) { SLOG("[shader] no dma-buf import\n"); return 0; }
+@@ -387,7 +402,35 @@
+     /* upload path: DraStic's XRGB8888 is B,G,R,X in memory; BGRA uploads need no swizzle in the shader */
+     const char *gx = (const char *)glGetString(0x1F03 /* GL_EXTENSIONS */);
+     up_fmt = gx && strstr(gx, "GL_EXT_texture_format_BGRA8888") ? 0x80E1 /* GL_BGRA_EXT */ : 0x1908 /* GL_RGBA */;
++    if (duo_owner) {
++        const char *renderer=(const char *)glGetString(0x1F01 /* GL_RENDERER */);
++        if(!renderer || (!strstr(renderer,"FD610") && !strstr(renderer,"Adreno (TM) 610") && !strstr(renderer,"Adreno 610"))) {
++            SLOG("[shader] owner pre-rotate: unexpected renderer %s\n",renderer?renderer:"unknown");
++            return 0;
++        }
++        SLOG("[shader] owner pre-rotate renderer %s\n",renderer);
++    }
+     ready = 1;
++    }
++    if (duo_owner) {
++        // Each output pixel uses the exact CPU nearest-sample centre and
++        // 270-degree mapping. RGB565 is reconstructed with bit replication.
++        static const char fs[]=
++          "precision highp float;\n"
++          "// dsflip-filter: nearest\n"
++          "uniform sampler2D u_texture; uniform vec2 u_texture_size; uniform vec4 u_duo_rect;\n"
++          "uniform float u_duo_565,u_duo_swap;\n"
++          "void main(){vec2 q=gl_FragCoord.xy-u_duo_rect.xy;"
++          "if(q.x<0.0||q.y<0.0||q.x>=u_duo_rect.z||q.y>=u_duo_rect.w){gl_FragColor=vec4(0,0,0,1);return;}"
++          "vec2 p=floor(vec2(u_duo_rect.w-q.y,q.x)*u_texture_size/vec2(u_duo_rect.w,u_duo_rect.z));"
++          "vec4 c=texture2D(u_texture,(p+vec2(0.5))/u_texture_size);"
++          "if(u_duo_swap>0.5)c=c.bgra;"
++          "if(u_duo_565>0.5){vec3 t=floor(c.rgb*vec3(31.,63.,31.)+0.5);"
++          "c.rgb=(t*vec3(8.,4.,8.)+floor(t/vec3(4.,16.,4.)))/255.;}"
++          "gl_FragColor=vec4(c.rgb,1.0);}\n";
++        slow=make_prog(default_vs,"",fs);
++        nfast=0;cur_prog=0;glDisable(GL_BLEND);glDisable(GL_DITHER);
++        return slow.prog!=0;
+     }
+     /* .frag files: DSFLIP_SHADER_DIR, ROCKNIX's DraStic shader folder, then shaders/ beside libdsflip.so (the
+      * standalone package's layout) */
+@@ -620,6 +663,56 @@
+     return f;
+ }
+ 
++/* Owner Lite pre-rotation: upload only the native source picture.
++ * The same unscanned primary dumb BO is a verified EGLImage target.
++ * No new DRM card/master, plane rotation, or arbitrary shader source. */
++static GLuint duo_tex;
++static int duo_w,duo_h,duo_bpp;
++int shader_duo_draw(const void *px,int sw,int sh,int sp,int bpp,uint32_t dh,int dw,int dhh,int dp,uint64_t gen,
++                    int lx,int ly,int lw,int lh,int finish)
++{
++    gimg *d=image_for(dh,dw,dhh,dp,gen,1);
++    if(!d || !d->fbo || !px || (bpp!=2 && bpp!=4) || sp!=sw*bpp) return -1;
++    const GLenum fmt=bpp==2 ? 0x1907 /* GL_RGB */ : up_fmt;
++    const GLenum type=bpp==2 ? 0x8363 /* GL_UNSIGNED_SHORT_5_6_5 */ : GL_UNSIGNED_BYTE;
++    glActiveTexture(GL_TEXTURE0);
++    if(!duo_tex)glGenTextures(1,&duo_tex);
++    glBindTexture(GL_TEXTURE_2D,duo_tex);
++    glPixelStorei(0x0CF5,1);
++    if(duo_w!=sw || duo_h!=sh || duo_bpp!=bpp){
++        glTexImage2D(GL_TEXTURE_2D,0,fmt,sw,sh,0,fmt,type,0);
++        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
++        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
++        duo_w=sw;duo_h=sh;duo_bpp=bpp;
++    }
++    glTexSubImage2D(GL_TEXTURE_2D,0,0,0,sw,sh,fmt,type,px);
++    glBindFramebuffer(GL_FRAMEBUFFER,d->fbo);
++    bind_src(duo_tex,&slow);use(&slow);
++    glUniform4f(glGetUniformLocation(slow.prog,"u_duo_rect"),ly,dhh-lx-lw,lh,lw);
++    glUniform1f(glGetUniformLocation(slow.prog,"u_duo_565"),bpp==2);
++    glUniform1f(glGetUniformLocation(slow.prog,"u_duo_swap"),bpp==4 && up_fmt==GL_RGBA);
++    quad(&slow,sw,sh,dw,dhh);
++    const int error=glGetError()!=0;
++    if(finish || error)glFinish();
++    return error ? -1 : 0;
++}
++int shader_duo_readback(void *rgba,int w,int h)
++{
++    glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
++    return glGetError() ? -1 : 0;
++}
++void shader_duo_wait(void){glFinish();}
++void shader_duo_release(uint64_t gen)
++{
++    for(int i=0;i<ncache;i++)if(cache[i].gen==gen){
++        gimg *g=&cache[i];
++        if(g->fbo)glDeleteFramebuffers(1,&g->fbo);
++        if(g->tex)glDeleteTextures(1,&g->tex);
++        if(g->img)eglDestroyImageKHR(dpy,g->img);
++        memset(g,0,sizeof *g);
++    }
++}
++
+ /* copy path: upload a DraStic frame from ordinary (cached) memory into a GL-owned texture, then draw it into dst.
+  * Like stock SDL: nothing DraStic writes is imported into the GPU. GL copies the pixels before glTexSubImage2D
+  * returns, so the caller can hand the buffer back to DraStic right away. */
+--- a/src/kms.c
++++ b/src/kms.c
+@@ -48,6 +48,10 @@
+ extern uint32_t shader_src_fourcc;
+ int shader_fence(void);
+ void shader_flush(void);
++int shader_duo_draw(const void*,int,int,int,int,uint32_t,int,int,int,uint64_t,int,int,int,int,int);
++int shader_duo_readback(void*,int,int);
++void shader_duo_wait(void);
++void shader_duo_release(uint64_t);
+ // BANANAFRONT_SHADER_SYNC=implicit (an A/B): no fence of our own, the kernel's implicit sync on the shared buffer
+ static int implicit_sync = -1;
+ static pthread_mutex_t duo_ov_state = PTHREAD_MUTEX_INITIALIZER;
+@@ -76,6 +80,9 @@
+     bool duo270, duo_probe;
+     enum bf_duo_effect duo_effect;
+     bool duo_effect_dirty;
++    int duo_gpu_state; // 0 not attempted, 1 owner-verified, -1 CPU fallback
++    int duo_gpu_keys[8][7];
++    unsigned duo_gpu_key_count; bool duo_gpu_cache_live;
+     uint8_t* duo_menu;
+     uint32_t* duo_ov_canvas;
+     bool duo_ov_rejected;
+@@ -622,6 +629,20 @@
+ void bf_video_set_scale(enum bf_scale s) { K.scale = s; }
+ enum bf_scale bf_video_get_scale(void) { return K.scale; }
+ 
++// A GPU-to-CPU transition waits for outstanding render work, releases
++// imported EGL/dma-buf targets and invalidates the CPU letterbox cache.
++// A temporary CPU effect keeps only the successful geometry proof keys.
++static void duo_gpu_retire(bool forget_proofs)
++{
++    if(K.duo_gpu_cache_live){
++        shader_duo_wait();
++        for(int i=0;i<NBUF;i++){
++            shader_duo_release(K.gen+(uint64_t)i+201);K.b[i].lw=0;
++        }
++        K.duo_gpu_cache_live=false;
++    }
++    if(forget_proofs)K.duo_gpu_key_count=0;
++}
+ // (re)make the buffers for a picture of w x h, and find out whether the plane scales it
+ static bool ensure_bufs(unsigned w, unsigned h, int core_fmt)
+ {
+@@ -635,6 +656,7 @@
+         return true;
+     // the flip pending must finish before its buffer goes
+     while (K.pending >= 0) bf_video_events();
++    duo_gpu_retire(true);
+     for (int i = 0; i < NBUF; i++) freebuf(&K.b[i]);
+     K.shown = K.drawing = -1;
+     K.core_fmt = core_fmt;
+@@ -710,6 +732,100 @@
+ // write-combined memory (never read back): each source row is expanded once into a cached row, then copied to every
+ // panel row that shows it. The picture's place only (the black around it is cleared once per buffer when it moves).
+ // (RG DS 640x427 / Plus 1024x683 from the GBA's 240x160: see the commit for the cost per frame)
++static bool duo_gpu_owner_profile(void)
++{
++    static const char expected[]="duolite-owner-local-sd-test-not-ota-v1.0\n";
++    const char *off=getenv("BANANAFRONT_DUOLITE_GPU_PRE_ROTATE");
++    if(!K.duo270 || !K.leased || FB.t || (off && !strcmp(off,"0")))return false;
++    char text[sizeof expected];struct stat st;struct statvfs fs;
++    int fd=open("/etc/banana/owner-local-test-only",O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
++    if(fd<0)return false;
++    const bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_uid==0 && !(st.st_mode&022) &&
++        !fstatvfs(fd,&fs) && (fs.f_flag&ST_RDONLY) &&
++        read(fd,text,sizeof text)==(ssize_t)sizeof(expected)-1 &&
++        !memcmp(text,expected,sizeof(expected)-1);
++    close(fd);return ok;
++}
++// Real GPU/dma-buf self-test of the exact current geometry; compare each
++// RGB channel to the existing nearest CPU scanout, never a user/game frame.
++static bool duo_gpu_probe(buf_t *b,int index,int x,int y,int w,int h,int bytes)
++{
++    const unsigned sw=K.src_w,sh=K.src_h;
++    if(!sw || !sh || sw>2048 || sh>2048 || b->w!=1080 || b->h!=1920)return false;
++    size_t sp=(size_t)sw*bytes, dp=(size_t)b->w*4, pixels=(size_t)b->w*b->h;
++    uint8_t *source=malloc(sp*sh),*ref=calloc(pixels,4),*rgba=malloc(pixels*4);
++    bool ok=false;
++    if(!source || !ref || !rgba)goto done;
++    for(unsigned sy=0;sy<sh;sy++)for(unsigned sx=0;sx<sw;sx++){
++        uint32_t r=(sx*17+sy*31)&255,g=(sx*73+sy*19)&255,bl=(sx*11+sy*47)&255;
++        uint8_t *v=source+(size_t)sy*sp+(size_t)sx*bytes;
++        if(bytes==2){uint16_t p=(uint16_t)(((r>>3)<<11)|((g>>2)<<5)|(bl>>3));memcpy(v,&p,2);}
++        else {uint32_t p=(r<<16)|(g<<8)|bl;memcpy(v,&p,4);}
++    }
++    if(!bf_duo_blit270(ref,dp,b->w,b->h,source,sp,sw,sh,bytes,x,y,w,h))goto done;
++    if(shader_duo_draw(source,sw,sh,sp,bytes,b->handle,b->w,b->h,b->pitch,K.gen+(uint64_t)index+201,x,y,w,h,1) ||
++       shader_duo_readback(rgba,b->w,b->h))goto done;
++    for(size_t i=0;i<pixels;i++){
++        uint32_t cpu;memcpy(&cpu,ref+i*4,4);
++        if(rgba[4*i]!=(uint8_t)(cpu>>16) || rgba[4*i+1]!=(uint8_t)(cpu>>8) || rgba[4*i+2]!=(uint8_t)cpu)goto done;
++    }
++    // Scanout is still the original atomic lease BO, with unchanged format,
++    // destination and orientation. Refuse before a real present on any error.
++    drmModeAtomicReq *req=drmModeAtomicAlloc();
++    if(req){
++        add_plane(req,b,b->w,b->h);
++        ok=drmModeAtomicCommit(K.fd,req,DRM_MODE_ATOMIC_TEST_ONLY|DRM_MODE_ATOMIC_ALLOW_MODESET,NULL)==0;
++        drmModeAtomicFree(req);
++    }
++done:
++    free(source);free(ref);free(rgba);
++    b->lw=0; // probe touched the entire free buffer; invalidate CPU rect cache
++    return ok;
++}
++static bool duo_gpu_scale(buf_t *b,int index,int *fence)
++{
++    if(!K.duo270 || K.duo_gpu_state<0)return false;
++    if(K.duo_effect!=BF_DUO_EFFECT_OFF || FB.t || D.on){duo_gpu_retire(false);return false;}
++    if(!K.duo_gpu_state){
++        if(!duo_gpu_owner_profile()){K.duo_gpu_state=-1;return false;}
++        shader_fast=0;
++        if(!shader_init(K.fd,"__banana_duo_pre_rotate")){
++            K.duo_gpu_state=-1;bf_log("kms: owner GPU pre-rotation unavailable, CPU retained");return false;
++        }
++        K.duo_gpu_state=1;
++    }
++    int x,y,w,h;
++    dest_rect(K.src_w,K.src_h,&x,&y,&w,&h);
++    const int bytes=K.core_fmt==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
++    const int key[7]={(int)K.src_w,(int)K.src_h,bytes,x,y,w,h};
++    bool seen=false;
++    for(unsigned i=0;i<K.duo_gpu_key_count;i++)if(!memcmp(key,K.duo_gpu_keys[i],sizeof key)){seen=true;break;}
++    if(!seen){
++        // Prevent alternating/dynamic core geometry from paying the expensive
++        // self-test every frame. Beyond the bounded cache retain CPU output.
++        if(K.duo_gpu_key_count>=8){duo_gpu_retire(false);return false;}
++        K.duo_gpu_cache_live=true;
++        if(!duo_gpu_probe(b,index,x,y,w,h,bytes)){
++            K.duo_gpu_state=-1;duo_gpu_retire(true);
++            bf_log("kms: owner GPU 270 exact pixel/atomic probe failed, CPU retained");
++            return false;
++        }
++        memcpy(K.duo_gpu_keys[K.duo_gpu_key_count++],key,sizeof key);
++        bf_log("kms: owner GPU 270 exact pixel/atomic probe PASS %ux%u -> %dx%d",K.src_w,K.src_h,w,h);
++    }
++    K.duo_gpu_cache_live=true;
++    if(shader_duo_draw(K.cpu_src,K.src_w,K.src_h,K.cpu_pitch,bytes,b->handle,b->w,b->h,b->pitch,
++                       K.gen+(uint64_t)index+201,x,y,w,h,0)){
++        K.duo_gpu_state=-1;duo_gpu_retire(true);
++        b->lw=0;bf_log("kms: owner GPU 270 draw failed, CPU retained");return false;
++    }
++    if(K.p_infence)*fence=shader_fence();
++    // shader_fence itself waits on negative result; explicitly retain that
++    // synchronous guarantee before submitting an atomic request.
++    if(*fence<0)shader_duo_wait();
++    b->lx=x;b->ly=y;b->lw=w;b->lh=h;
++    return true;
++}
+ static void cpu_scale(buf_t* b)
+ {
+     int x, y, w, h;
+@@ -886,10 +1002,15 @@
+     int split=fbneo_split_draw(&K.b[k],dupe);
+     if(split<0)return false;
+     if(!split&&dupe&&FB.shown_split) {k=0;while(k==K.shown||k==K.pending)k++;dupe=false;}
+-    if (!split && !dupe && !K.hw && !D.on) cpu_scale(&K.b[k]);
++    int fence=-1;
++    bool gpu_drawn=false;
++    if (!split && !dupe && !K.hw && !D.on) {
++        gpu_drawn=duo_gpu_scale(&K.b[k],k,&fence);
++        if(!gpu_drawn)cpu_scale(&K.b[k]);
++    }
+     if (implicit_sync < 0) implicit_sync = getenv("BANANAFRONT_SHADER_SYNC") && !strcmp(getenv("BANANAFRONT_SHADER_SYNC"), "implicit");
+     drmModeAtomicReq* r = drmModeAtomicAlloc();
+-    int fence = -1;
++    if(!r){if(gpu_drawn){K.duo_gpu_state=-1;duo_gpu_retire(true);}if(fence>=0)close(fence);return false;}
+     if (K.shader && ensure_out(K.src_w, K.src_h)) {
+         // the shader pass: the game's buffer -> an output buffer the size of its place on the panel (GPU, waited for:
+         // the commit must not show a half-drawn picture)
+@@ -912,8 +1033,13 @@
+             add_plane_out(r, &K.out[o]);
+             if (fence >= 0) drmModeAtomicAddProperty(r, K.plane, K.p_infence, (uint64_t)fence);
+         } else add_plane(r, &K.b[k], K.src_w, K.src_h);
+-    } else
++    } else {
+         add_plane(r, &K.b[k], K.src_w, K.src_h);
++        if(gpu_drawn && fence>=0 &&
++            drmModeAtomicAddProperty(r,K.plane,K.p_infence,(uint64_t)fence)<0){
++            shader_duo_wait();close(fence);fence=-1;
++        }
++    }
+     // Publish/retire portrait HUD buffers only across a completed
+     // request submission. The worker never holds this during rasterization.
+     if (K.duo270) pthread_mutex_lock(&duo_ov_state);
+@@ -950,12 +1076,19 @@
+     }
+     drmModeAtomicFree(r);
+     if (retry_without_hud) {
++        if(gpu_drawn)shader_duo_wait();
+         fbneo_abort_pending();
+         if (fence >= 0) close(fence);
+         bf_log("kms: portrait HUD plane rejected; keep gameplay without overlay");
+         return bf_video_commit(dupe);
+     }
+     if (fence >= 0) close(fence);
++    if(ret && gpu_drawn){
++        K.duo_gpu_state=-1;duo_gpu_retire(true);
++        K.b[k].lw=0;K.drawing=k;
++        bf_log("kms: owner GPU atomic submission failed; retry same frame CPU");
++        return bf_video_commit(false);
++    }
+     if (ret && D.on) {
+         D.on = false;
+         bf_log("kms: FBNeo dual commit failed (%s); keeping the top panel",strerror(-ret));
+@@ -1295,6 +1428,7 @@
+         K.mode0_blob = 0;
+     }
+     // (the buffers go with the fd; closing it ends master or hands the lease back to banana-ui, which draws again)
++    duo_gpu_retire(true);
+     for (int i = 0; i < NBUF; i++) freebuf(&K.b[i]);
+     for (int i = 0; i < 2; i++) freebuf(&K.canvas[i]);
+     for (int i = 0; i < NBUF; i++) freebuf(&K.out[i]);

@@ -466,3 +466,8 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ## 2026-12-25 19:30 KST — Independent SM retry work copy completed
 - Actual ordinary private SM v4 working copy construction completed; independent full byte/metadata/hardlink separation verification now running. Original previous work remains untouched, five actual named linked witnesses retained. No namespace/legal/compile retry yet.
 - Lite integrated B root and Stage2 prerequisite proof unchanged; owner backup/disposable SD confirmation still pending. Scheduled user status delivered.
+
+## 2026-12-25 19:40 KST — Private Lite OTA-capable root finalized
+- Owner explicitly acknowledged expendable test SD/data-loss waiver; no actual backup assertion, no physical SD write requested. Actual private owner profile produced only three public profile leaves; private key stays protected and outside root. Actual Stage2 root-only finalizer passed full packed readback: all 9293 B entries and prior xattrs unchanged, exactly three root-owned 0444 public profile additions, valid LZ4 396,640,256B. Public OTA and physical verification remain false.
+- Separate source-only profiled-root regular-file SD assembly/controller verification is underway. No actual SD image/device or public release yet; prior disabled image cannot use same-version update package.
+- SM independent copy byte/meta verification remains active; no compile retry until exact new legal review.

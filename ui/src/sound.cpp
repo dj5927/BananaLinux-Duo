@@ -368,7 +368,7 @@ namespace banana
 	void Sound::runDuo()
 	{
 #ifdef BANANA_ALSA
-		// Only SM6125 Duo Lite calls this worker. Bounded silence starts
+		// Duo family menu worker. Bounded silence starts
 		// the PCM before interactive playback and keeps the mixer format
 		// stable across ordinary mono/stereo cues; no driver gain changes.
 		const auto QUIET = std::chrono::seconds(60);

@@ -3453,14 +3453,15 @@ int main(int argc, char** argv)
 	if (!speakereq::applySaved(o.data, speakereq::shareDir(o.assets)))
 		logf("speaker EQ: %s can't be written", speakereq::livePath().c_str());
 
-	const bool duoMenuAudio = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
-	                                             "/proc/cmdline", false) == "duolite";
-	const bool duoUiPacing = duoMenuAudio;
-    const bool duoDisplayTrace=duoUiPacing && envOr("BANANA_DUO_DISPLAY_TRACE","1") != "0";
+	const auto homeBoard = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
+	                                             "/proc/cmdline", false);
+    const bool duoMenuAudio = homeBoard == "duolite" || sm7750caps::board(homeBoard);
+    const bool duoUiPacing = homeBoard == "duolite";
+    const bool duoDisplayTrace=duoUiPacing && envOr("BANANA_DUO_DISPLAY_TRACE","0") != "0";
 	disp.enableDuoDisplayTrace(duoDisplayTrace);
 	const bool duoIndependent = duoUiPacing && envOr("BANANA_DUO_HOME_INDEPENDENT","1") != "0";
 	const bool duoPartialCopy = duoUiPacing && envOr("BANANA_DUO_HOME_PARTIAL_COPY","1") != "0";
-	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio);
+	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio && envOr("BANANA_DUO_AUDIO_TRACE","0") == "1");
 	FrameStats fstat;
 	ClockBoost boost;
 	sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;

@@ -48,7 +48,7 @@ struct Input {
     int fds(int*, int) {return 0;}
     template <typename F> void read(int,F) {}
 };
-bool originalGameMenu(Display&,SoftBackend&,Input&,pid_t,int,int,const std::string&,const volatile sig_atomic_t*,int,bool);
+bool originalGameMenu(Display&,SoftBackend&,Input&,pid_t,int,int,const std::string&,const volatile sig_atomic_t*,int,bool,bool);
 }
 ''')
  (t/'src/test.cpp').write_text(r'''
@@ -130,7 +130,7 @@ int main() {
         assert(pfd>=0);
         Display display; SoftBackend soft; Input input; disp=&display; opened=0;
         auto start=std::chrono::steady_clock::now();
-        bool ok=originalGameMenu(display,soft,input,pid,commands[1],replies[0],"test.rom",nullptr,pfd,true);
+        bool ok=originalGameMenu(display,soft,input,pid,commands[1],replies[0],"test.rom",nullptr,pfd,true,true);
         auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count();
         close(commands[1]);close(replies[0]);close(pfd);
         const bool on=scenario==0 || scenario==4;

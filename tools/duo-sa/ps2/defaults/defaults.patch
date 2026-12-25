@@ -25,3 +25,12 @@
              }
              if(boardEmulatorSystem("saturn") && liteOwnerGpuName("saturn")) {
                  page("saturn","Sega Saturn");
+@@ -2436,7 +2451,7 @@
+ 				v.push_back({raButtonsKey(sys),raButtonsSection(sys)});
+ 				v.push_back({emulatorDefaultsKey(sys.id),emulatorDefaultsSection(sys.label)});
+ 			}
+-			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"saturn","Sega Saturn"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"},{"ports","Ports"}})
++			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"ps2","PlayStation 2"},{"dreamcast","Dreamcast"},{"saturn","Sega Saturn"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"},{"ports","Ports"}})
+ 				v.push_back({emulatorDefaultsKey(p.first),emulatorDefaultsSection(p.second)});
+ 			return v;
+ 		}();

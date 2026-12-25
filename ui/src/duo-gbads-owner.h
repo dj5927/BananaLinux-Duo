@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstdint>
+#include <cerrno>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -36,6 +37,20 @@ public:
             read(fd,text,sizeof text)==sizeof marker-1&&!memcmp(text,marker,sizeof marker-1);
         close(fd);
         return good&&immutableExecutable(launcher)&&immutableExecutable(executable);
+#else
+        return false;
+#endif
+    }
+    // Separate immutable private SD owner-test admission, never qualified().
+    static bool ownerTest() {
+#ifdef BANANA_DUO_GBADS_OWNER
+        struct stat st{};
+        return ::lstat("/etc/banana/update-enabled",&st)<0&&errno==ENOENT&&
+            ::lstat("/etc/banana/duolite-gbads-owner-qualified",&st)<0&&errno==ENOENT&&
+            exactMarker("/etc/banana/board","duolite\n")&&
+            exactMarker("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n")&&
+            exactMarker("/etc/banana/duolite-gbads-owner-test","duolite-gbads-owner-test-v1\n")&&
+            immutableExecutable(launcher)&&immutableExecutable(executable);
 #else
         return false;
 #endif
@@ -156,6 +171,16 @@ public:
 #endif
     }
 private:
+    static bool exactMarker(const char* path,const char* value) {
+        int fd=::open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+        if(fd<0)return false;
+        struct stat st{};struct statvfs v{};char text[128]{};
+        size_t n=std::strlen(value);
+        bool good=n<sizeof text&&!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==0&&!(st.st_mode&022)&&
+            !fstatvfs(fd,&v)&&(v.f_flag&ST_RDONLY)&&st.st_size==static_cast<off_t>(n)&&
+            read(fd,text,sizeof text)==static_cast<ssize_t>(n)&&!memcmp(text,value,n);
+        close(fd);return good;
+    }
     static bool immutableExecutable(const char* path) {
         int fd=::open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
         if(fd<0)return false;

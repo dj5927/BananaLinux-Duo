@@ -34,6 +34,53 @@ def run(cmd,env=None,timeout=120):
     return subprocess.check_output([str(x) for x in cmd],env=env,text=True,stderr=subprocess.STDOUT,timeout=timeout)
 
 
+def exact_config(build,plan,model,kind):
+    cfg=build/".config";lines=cfg.read_text().splitlines();digest=sha(cfg)
+    need([l for l in lines if l.startswith("BR2_aarch64=")]==["BR2_aarch64=y"] and
+         [l for l in lines if l.startswith("BR2_TOOLCHAIN_EXTERNAL_PREFIX=")]==['BR2_TOOLCHAIN_EXTERNAL_PREFIX="$(ARCH)-linux"'],
+         "actual resolved pinned AArch64 SDK prefix mismatch")
+    if kind=="weston":
+        graph=build/"weston-show-info.json"
+        need(plan["config_sha256"]==digest,"actual Weston resolved config drift")
+    else:
+        graph=build/"qt-runtime-show-info-clean-origins.json"
+        observed=read(build/"qt-runtime-graph-observation-clean-origins.json")["config"]
+        need(observed["model"]==model and observed["resolved_config_sha256"]==digest,
+             "actual Qt resolved config observation drift")
+    need(sha(graph)==plan["graph_file_sha256"],"actual named SDK show-info drift")
+    return digest
+
+
+def exact_toolchain(build,host):
+    # Actual named package builds use the externally pinned Bootlin prefix,
+    # not Buildroot's target tuple as the executable prefix. No PATH or
+    # alternate-prefix search and no manufactured staging symlink.
+    wrapper=host/"bin/toolchain-wrapper"
+    need(wrapper.resolve(strict=True)==wrapper and wrapper.is_file() and os.access(wrapper,os.X_OK),
+         "actual pinned SDK wrapper missing")
+    root=ordinary(host/"aarch64-buildroot-linux-gnu/sysroot")
+    compilers=[];evidence={"wrapper_sha256":sha(wrapper),"real_compilers":{}}
+    for suffix in ("gcc","g++"):
+        n="aarch64-linux-"+suffix
+        p=tool(host,n)
+        real_alias=host/"bin"/(n+".br_real")
+        ext=host/"opt/ext-toolchain/bin"
+        ext_alias=ext/(n+".br_real")
+        actual=ext/("aarch64-buildroot-linux-gnu-"+suffix+".br_real")
+        need(p.is_symlink() and os.readlink(p)=="toolchain-wrapper" and p.resolve(strict=True)==wrapper and
+             real_alias.is_symlink() and os.readlink(real_alias)=="../opt/ext-toolchain/bin/"+n+".br_real" and
+             ext_alias.is_symlink() and os.readlink(ext_alias)==actual.name and
+             real_alias.resolve(strict=True)==actual and actual.resolve(strict=True)==actual and
+             actual.is_file() and os.access(actual,os.X_OK),"actual SDK compiler alias chain mismatch "+n)
+        need(run([p,"-dumpmachine"]).strip()=="aarch64-buildroot-linux-gnu" and
+             Path(run([p,"-print-sysroot"]).strip())==root,"actual compiler target/sysroot drift "+n)
+        compilers.append(p);evidence["real_compilers"][n]={"path":actual.relative_to(host).as_posix(),"sha256":sha(actual)}
+    if os.path.lexists(build/"staging"):
+        need((build/"staging").resolve(strict=True)==root,"unexpected actual staging alias")
+    evidence["sysroot"]=root.relative_to(host).as_posix()
+    return (*compilers,root,evidence)
+
+
 def build_evidence(build,model,kind,legalsha):
     build=ordinary(build)
     need(build.name==model and re.fullmatch(r"[0-9a-f]{64}",legalsha),"wrong exact model/legal SHA")
@@ -48,11 +95,9 @@ def build_evidence(build,model,kind,legalsha):
          "actual prior build evidence drift")
     pin="toolchain-external-bootlin/aarch64--glibc--stable-2025.08-1.tar.xz"
     need(arc["archives"][pin]["sha256"]==BOOTLIN_SHA==sha(build/"dl"/pin),"wrong actual model toolchain")
+    configsha=exact_config(build,plan,model,kind)
     host=ordinary(build/"host")
-    gcc=tool(host,"aarch64-buildroot-linux-gnu-gcc")
-    gxx=tool(host,"aarch64-buildroot-linux-gnu-g++")
-    sysroot=Path(run([gcc,"-print-sysroot"]).strip()).resolve(strict=True)
-    need(sysroot.is_relative_to(host) and sysroot==(build/"staging").resolve(strict=True),"actual SDK sysroot escaped")
+    gcc,gxx,sysroot,compiler_evidence=exact_toolchain(build,host)
     target=ordinary(build/"target")
     pc=tool(host,"pkg-config")
     env={"PATH":"/usr/bin:/bin","HOME":str(build/"home"),"LC_ALL":"C.UTF-8","TZ":"UTC","CCACHE_DISABLE":"1",
@@ -62,6 +107,8 @@ def build_evidence(build,model,kind,legalsha):
             "evidence":{"legal_sha256":legalsha,"source_plan_sha256":sha(build/(stem+"-source-plan.json")),
                 "archive_receipt_sha256":sha(build/(stem+"-archive-receipt.json")),
                 "compile_log_sha256":sha(build/(stem+"-compile.log")),"compiler_version":run([gcc,"--version"]).splitlines()[0],
+                "resolved_config_sha256":configsha,"graph_file_sha256":plan["graph_file_sha256"],
+                "actual_sdk":compiler_evidence,
                 "toolchain_archive_sha256":BOOTLIN_SHA}}
 
 

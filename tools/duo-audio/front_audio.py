@@ -79,6 +79,30 @@ def sink_ready(env):
     return nodes == [SINK]
 
 
+def route_snapshot():
+    try:
+        route = ROUTE.read_text()
+    except OSError:
+        return '', None
+    try:
+        cards = Path('/proc/asound/cards').read_text()
+    except OSError:
+        cards = ''
+    return route, client_route(route, cards)
+
+
+def transition(previous, snapshot, children, failures):
+    # An empty child list is not a healthy server. Retry only while clients
+    # are muted. Once direct playback is published, leave its owner alone.
+    if previous != snapshot:
+        return 'change'
+    if children:
+        return 'stay' if all(c.poll() is None for c in children) else 'restart'
+    if snapshot[1] and failures < 2:
+        return 'retry'
+    return 'stay'
+
+
 def main():
     if (Path('/etc/banana/board').read_text().strip() != 'duolite' or
             Path('/etc/banana/update-family').read_text().strip() != 'duolite-rgds-v1'):
@@ -104,32 +128,39 @@ def main():
                ALSA_CONFIG_PATH='/usr/share/banana/front-audio/server.conf')
     children = []
     current = None
+    failures = 0
+    ready_since = 0.0
     try:
         while not stopping:
-            time.sleep(0.20)
-            try:
-                route = ROUTE.read_text()
-                candidate = client_route(route, Path('/proc/asound/cards').read_text())
-            except OSError:
-                route, candidate = '', None
-            if current == route and all(p.poll() is None for p in children):
+            snapshot = route_snapshot()
+            route, candidate = snapshot
+            action = transition(current, snapshot, children, failures)
+            if action == 'stay':
+                time.sleep(.20)
                 continue
+            if action == 'restart':
+                failures = 1 if time.monotonic() - ready_since >= 10 else failures + 1
+            if action == 'change':
+                failures = 0
             READY.unlink(missing_ok=True)
-            publish(CLIENT, MUTE)
+            if action != 'retry':
+                publish(CLIENT, MUTE)
             terminate(children)
-            current = route
-            if not candidate:
+            current = snapshot
+            if not candidate or failures >= 2:
                 publish(CLIENT, route or MUTE)
                 continue
             publish(ROOT / 'physical.conf', route)
             try:
                 children.append(sp.Popen(['/usr/bin/pipewire', '-c', 'front.conf'], env=env))
                 for _ in range(40):
-                    if (ROOT / SERVER).is_socket() or stopping:
+                    if (ROOT / SERVER).is_socket() or stopping or children[0].poll() is not None:
                         break
                     time.sleep(.05)
                 if stopping:
                     break
+                if children[0].poll() is not None or not (ROOT / SERVER).is_socket():
+                    raise RuntimeError('no PipeWire server socket')
                 children.append(sp.Popen(['/usr/bin/wireplumber', '--profile=main-embedded'], env=env))
                 for _ in range(30):
                     if stopping or any(c.poll() is not None for c in children):
@@ -138,15 +169,23 @@ def main():
                         # Wait for session policy before allowing clients.
                         q = sp.run(['/usr/bin/wpctl', 'inspect', '@DEFAULT_AUDIO_SINK@'],
                                    env=env, capture_output=True, timeout=3)
-                        if q.returncode == 0 and SINK.encode() in q.stdout and ROUTE.read_text()==route:
+                        if q.returncode == 0 and SINK.encode() in q.stdout and route_snapshot() == snapshot:
+                            ready_since = time.monotonic()
                             publish(CLIENT, candidate)
                             publish(READY, '1\n')
                             break
                     time.sleep(.1)
-            except (OSError, sp.TimeoutExpired, ValueError, KeyError) as e:
+            except (OSError, sp.TimeoutExpired, ValueError, KeyError, RuntimeError) as e:
                 print('front audio startup:', e, flush=True)
             if not READY.exists():
                 terminate(children)
+                if stopping or route_snapshot() != snapshot:
+                    current = None
+                    continue
+                failures += 1
+                if failures < 2:
+                    time.sleep(.20)
+                    continue
                 publish(CLIENT, route)
                 print('front audio: retaining direct route', flush=True)
     finally:

@@ -2095,6 +2095,9 @@ namespace banana
 
 	void Settings::close()
 	{
+		// No generic close/navigation may discard an owned live writer.
+		if (privateOtaMode && applying) return;
+		privateOtaMode = false;
         homeDefaultsSection.clear();
         homeDefaultsRa = false;
 		fileHub = fileHubLocal = false;
@@ -2121,6 +2124,8 @@ namespace banana
 
 	void Settings::open()
 	{
+		if (privateOtaMode && applying) return;
+		privateOtaMode = false;
         homeDefaultsSection.clear();
         homeDefaultsRa = false;
 		pageReturns.clear();
@@ -5788,6 +5793,7 @@ namespace banana
 	// ---- updates: the packages on the card, one applied by the update script ---------------------------------------
 	void Settings::openUpdates()
 	{
+		if (privateOtaMode && applying) return;
 		page = UPDATES;
 		privateOtaMode = false;
 		usel = 0; utop = 0; armed = -1;
@@ -5895,6 +5901,7 @@ namespace banana
 	// readOnline(), the beta/check/download jobs, or a configurable update tool.
 	void Settings::openPrivateUpdates()
 	{
+		if (privateOtaMode && applying) return;
 		privateOtaMode = true; page = UPDATES;
 		usel = utop = 0; armed = -1;
 		applying = updated = installView = emmcMode = sdFormatMode = userdataMode = storageSubmitted = reinstallMode = false;
@@ -5932,8 +5939,10 @@ namespace banana
 			!private_ota_settings::directory("/run",0,0) || !private_ota_settings::directory("/run/banana",0,0)) {
 			message="The signed local package or immutable test profile is no longer available."; return;
 		}
-		if (::unlink("/run/banana/update-status")!=0 && errno!=ENOENT) {
-			message="Could not start the local update status safely."; return;
+		// Never unlink a possibly active SSH writer's shared status. An exact
+		// child exit and a fresh root-owned status record are required instead.
+		if (!private_ota_settings::captureStatus("/run/banana/update-status",privateOtaPreviousStatus)) {
+			message="Untrusted local update status; no update started."; return;
 		}
 		const std::string path=pkgs[i].path;
 		installVersion=pkgs[i].version;
@@ -5949,18 +5958,31 @@ namespace banana
 		ustatus="starting"; applying=true; updated=false; installView=true; nextStatus2=now+500;
 	}
 
+	std::string Settings::privateUpdateStatus() const
+	{
+		if (!private_ota_settings::directory("/run",0,0) || !private_ota_settings::directory("/run/banana",0,0)) return {};
+		return trim(private_ota_settings::freshStatus("/run/banana/update-status",privateOtaPreviousStatus));
+	}
+
 	void Settings::pollPrivateUpdate()
 	{
 		if (privateOtaPid<=0) { applying=false; return; }
-		std::string state=readLine("/run/banana/update-status");
+		std::string state=privateUpdateStatus();
 		int status=0;
 		pid_t child=waitpid(privateOtaPid,&status,WNOHANG);
 		if (child<0 && errno==EINTR) return;
 		if (child==0) {
-			if (state=="checking" || state=="verifying" || state.compare(0,8,"writing ")==0) ustatus=state;
+			// Only display another status while our actual writer owns the
+			// same live awake PID, not a concurrent/previous updater's line.
+			const auto owner=trim(private_ota_settings::ownedFile("/run/banana/awake.pid",64,-1,0,0));
+			if (owner==std::to_string(privateOtaPid) &&
+			    (state=="checking" || state=="verifying" || state.compare(0,8,"writing ")==0)) ustatus=state;
 			return; // never unlock while the actual writer is still running
 		}
 		privateOtaPid=-1; applying=false;
+		// Re-read after wait: the child may have committed the final status
+		// between the first read and its exit.
+		state=privateUpdateStatus();
 		if (child>0 && WIFEXITED(status) && WEXITSTATUS(status)==0 && state=="done "+installVersion) {
 			ustatus=state; updated=true;
 		} else {

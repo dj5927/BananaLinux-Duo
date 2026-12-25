@@ -1,0 +1,60 @@
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -405,7 +405,11 @@
+  * environment does not grant a DRM lease; it merely opts into stricter errors. */
+ static struct banana_test_flip bp_exact_test;
++static int bp_mkxp(void) {
++    const char *v=SDL_getenv("BANANA_MKXP_LITE_SESSION");
++    return v && !SDL_strcmp(v,"duolite-mkxp-test-v1");
++}
+ static int bp_test_mode(void) {
+     const char *g=SDL_getenv("BANANA_GBADS_OWNER_TEST"),*d=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
+-    return bp_compact||(g&&!SDL_strcmp(g,"1"))||(d&&!SDL_strcmp(d,"1"))||(sa&&!SDL_strcmp(sa,"1"));
++    return bp_mkxp()||bp_compact||(g&&!SDL_strcmp(g,"1"))||(d&&!SDL_strcmp(d,"1"))||(sa&&!SDL_strcmp(sa,"1"));
+ }
+ static int bp_test_ack(uint64_t token,uint32_t crtc) {
+@@ -439,7 +443,8 @@
+     Uint64 begin, rotated;
+     const char *saturn=SDL_getenv("BANANA_SATURN_OWNER_TEST");
++    const int rpg=bp_mkxp() && gl && !bp_compact && w>0 && h>0 && w<=1920 && h<=1080;
+     const int half=gl && !bp_compact && w==960 && h==540 && saturn && !SDL_strcmp(saturn,"1");
+     if(!bp_single||bp_rotation!=270||pn->w!=1080||pn->h!=1920||
+-       (bp_compact?(gl||w!=640||h!=480):(!half&&(w!=1920||h!=1080)))||
++       (bp_compact?(gl||w!=640||h!=480):(!rpg&&!half&&(w!=1920||h!=1080)))||
+        !pixels||pitch<w*4||!pn->buf[back].map||
+        !banana_test_flip_next(&bp_exact_test,&token)) {
+@@ -518,5 +523,5 @@
+     if (!bp_on) return 0;
+ #ifdef SDL_BANANA_DUOLITE
+-    if(bp_test_mode())return bp_test_present(pixels,(w==1920||w==960)?w*4:0,w,h,1);
++    if(bp_test_mode())return bp_test_present(pixels,(w>0&&w<=1920)?w*4:0,w,h,1);
+ #endif
+     bp_wait_flips();
+--- a/src/video/offscreen/SDL_offscreenopengles.c
++++ b/src/video/offscreen/SDL_offscreenopengles.c
+@@ -122,5 +122,10 @@
+             static size_t bufsize;
+             static int checked;
+-            size_t need = (size_t)window->w * window->h * 4;
++            const char *rpg=SDL_getenv("BANANA_MKXP_LITE_SESSION");
++            const int mkxp=rpg && !SDL_strcmp(rpg,"duolite-mkxp-test-v1");
++            size_t need;
++            if(mkxp && (window->w<1 || window->h<1 || window->w>1920 || window->h>1080))
++                return SDL_SetError("MKXP surface outside top display bounds");
++            need = (size_t)window->w * window->h * 4;
+             if (!readPixels) {
+                 readPixels = (void (*)(int, int, int, int, unsigned int, unsigned int, void *))SDL_GL_GetProcAddress("glReadPixels");
+@@ -139,5 +144,5 @@
+ #ifdef SDL_BANANA_DUOLITE
+                 const char *owner=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
+-                const int strict=(owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1"));
++                const int strict=mkxp||(owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1"));
+                 unsigned int (*getError)(void) = strict ? (unsigned int (*)(void))SDL_GL_GetProcAddress("glGetError") : NULL;
+                 Uint64 read_start=SDL_GetPerformanceCounter();
+@@ -157,5 +162,5 @@
+             else {
+                 const char *owner=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
+-                if((owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1")))return SDL_SetError("Duo owner-test: GL readback unavailable");
++                if(mkxp||(owner&&!SDL_strcmp(owner,"1"))||(sa&&!SDL_strcmp(sa,"1")))return SDL_SetError("Duo owner-test: GL readback unavailable");
+             }
+ #endif

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Independent Lite test image only. Preserve the parent's lease across restart.
+set -eu
+if [ "$#" -eq 2 ] && [ "$1" = mkxp ] && [ "${BANANA_SA_RESTARTING:-}" = 1 ]; then shift; fi
+[ "$#" = 1 ] || exit 2
+case "$1" in /data/roms/*) ;; *) exit 2;; esac
+[ -f "$1" ] && [ ! -L "$1" ] && [ "$(readlink -f "$1")" = "$1" ] || exit 2
+. /usr/libexec/banana/duolite-launch-hardware
+duo_owner_sa_test && duo_top_lease &&
+[ "${BANANA_SYSTEM:-}" = mkxp ] &&
+[ "${BANANA_MKXP_LITE_SESSION:-}" = duolite-mkxp-test-v1 ] &&
+[ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+[ "${BANANA_SA_PAUSE_FILE:-}" = "/run/banana/rpg-pause-$$" ] &&
+[ "${BANANA_TOUCH_TOP:-}" = 4a88000.i2c ] && [ "${BANANA_TOUCH:-}" = 4c80000.i2c ] &&
+[ -f /etc/banana/mkxp-lite-test ] && [ ! -L /etc/banana/mkxp-lite-test ] &&
+[ "$(cat /etc/banana/mkxp-lite-test)" = duolite-mkxp-test-v1 ] || exit 4
+runtime=/usr/lib/banana/duolite-mkxp
+[ -x "$runtime/mkxp/mkxp-z" ] && [ -f "$runtime/common/lib/libSDL2-2.0.so.0" ] || exit 3
+unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST
+unset SDL_BANANA_TOP_LOGICAL SDL_BANANA_READBACK SDL_RENDER_DRIVER
+BANANAFRONT_DUOLITE_PORTRAIT=1 /usr/bin/bananafront --duo-display-probe >&2 || exit 4
+export BANANA_RPG_RUNTIME="$runtime" BANANA_RPG_DATA=/data
+export BANANA_SA_LAUNCHER=/usr/libexec/banana/run-mkxp-lite
+export SDL_VIDEODRIVER=offscreen SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1
+export SDL_VIDEO_EGL_DRIVER=libEGL.so.1 SDL_VIDEO_GL_DRIVER=libGLESv2.so.2
+export SDL_AUDIODRIVER=alsa ALSOFT_DRIVERS=alsa
+export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
+exec /usr/libexec/banana/run-rpg mkxp "$1"

@@ -374,3 +374,9 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Corrected Lite actual target Qt6Base6.12.1 configure completed; actual target build now76/1561. Prior Mesa target installed and Wayland1.49 accepted. SM Qt actual Mesa1395/1490, near completion of that dependency only.
 - SM full A53 named compile actual target Mesa1349/1462, no engine terminal yet. Both headless Weston-only builds active: Lite GLib413/701, SM host-CMake81%. All five exact processes running, no terminal failure. Native RAM12GiB available, disk188GiB free.
 - Parent AArch64 UI candidate already verified; actual Qt/Weston target providers, fixed artifact links, nondevice capture/closure and final packed root remain pending. No physical or final image/OTA claim. Next actual16:20, next regular user16:30.
+
+## 2026-12-25 16:20 KST — Target compilation progress
+- Actual corrected Lite Qt6Base target 520/1561; SM Qt host/target GLib dependency488/701 after successful corrected Mesa/Vulkan installation. All current builds running, no terminal failure reported.
+- Full SM named A53 target Mesa built/installed; SDL3/SDL3_ttf, Vulkan and graphics/font dependencies progressed, host ICU78.2 compiling. No named engine terminal yet. Separate Lite Weston target OpenSSL dependency, SM Weston host dependencies compiling.
+- Final Qt projection source-only guard b6b7f44 records exact excluded non-Wayland QPA plugin hashes and rejects them in final root, retains required Wayland integration. Actual fixed Qt client/display path still requires provider exits, links and real nondevice/physical separate checks. No rebuild of current corrected graph. RAM13GiB available, disk185GiB free.
+- Next actual and regular user report 16:30.

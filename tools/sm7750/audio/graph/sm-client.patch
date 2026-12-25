@@ -2,11 +2,23 @@
 +++ b/src/sound.cpp
 @@ -6,0 +7 @@
 +#include <cstdlib>
-@@ -410 +411,6 @@
+@@ -410 +411,11 @@
 -		constexpr const char* routePath = "/run/banana/asound.conf";
-+		const char* routePath = "/run/banana/asound.conf";
++		unsigned latencyUs = 30000;
++        const char* routePath = "/run/banana/asound.conf";
 +#ifdef BANANA_SM7750_OWNER_TEST
 +        const char* client = std::getenv("ALSA_CONFIG_PATH");
 +        if (client && !std::strcmp(client, "/usr/share/banana/front-audio/client.conf"))
++        {
 +            routePath = "/run/banana/front-audio/playback.conf";
++            // Two complete 20 ms graph quanta at 48 kHz.
++            latencyUs = 40000;
++        }
 +#endif
+@@ -412 +423,2 @@
+-		constexpr const char* routePath = BANANA_MENU_AUDIO_TEST_ROUTE;
++		constexpr unsigned latencyUs = 30000;
++        constexpr const char* routePath = BANANA_MENU_AUDIO_TEST_ROUTE;
+@@ -460 +472 @@
+-				snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, c.channels, c.rate, 1, 30000);
++				snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, c.channels, c.rate, 1, latencyUs);

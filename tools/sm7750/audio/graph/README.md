@@ -90,3 +90,13 @@ play. The first cue is scroll and the second is select after release and
 reacquisition. Each gets 700 ms to finish before release. This tests
 client startup and complete stereo waveforms, not cold boot or speaker
 latency. The regular --menu mode retains its warmup and legacy route.
+
+The shared front-audio client now requests a 40 ms buffer, two periods of
+the aligned 48 kHz graph. The legacy and test-route paths retain 30 ms.
+In a Lab53 file-sink readback, the original 30 ms request lost samples in
+the 32-bit select cue. Four subsequent alternating rounds at each setting
+gave 7/8 exact format runs at 30 ms and 8/8 at 40 ms. The 30 ms failure in
+those rounds had the expected active frame count but differed in sample
+values. Keep the sample-by-sample comparison. QEMU scheduling can vary.
+The 40 ms result is for a separately linked candidate, not the original
+Lab53 image. It does not establish a hardware latency bound.

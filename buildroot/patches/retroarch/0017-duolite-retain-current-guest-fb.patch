@@ -1,0 +1,285 @@
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -27,6 +27,10 @@
+ #include <sys/time.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <limits.h>
++#include <errno.h>
++#include <stdlib.h>
+ #include <fcntl.h>
+ #include <poll.h>
+ 
+@@ -44,6 +48,7 @@
+ #include "../../verbosity.h"
+ #include "../../frontend/frontend_driver.h"
+ #include "../common/drm_common.h"
++#include "../common/banana-retain-fb.h"
+ 
+ #ifdef HAVE_EGL
+ #include "../common/egl_common.h"
+@@ -82,6 +87,8 @@
+ 
+ static gfx_ctx_drm_data_t *banana_menu_drm;
+ static bool banana_menu_active;
++static bool banana_resume_waiting;
++static bool banana_lite_top_lease(int fd,uint32_t crtc_id,uint32_t conn_id);
+ 
+ struct drm_fb
+ {
+@@ -526,11 +533,56 @@
+ /* The OS menu borrows the primary plane through the lessor. Finish our
+  * pending flip before acknowledging PAUSE, and leave that plane alone until
+  * the OS has finished its own final flip and sends RESUME/ADVANCED. */
+-void gfx_ctx_drm_banana_menu(bool active)
+-{
+-   if (banana_menu_drm && active)
+-      gfx_ctx_drm_wait_flip(banana_menu_drm, true);
+-   banana_menu_active = active;
++bool gfx_ctx_drm_banana_menu(bool active)
++{
++   gfx_ctx_drm_data_t *drm=banana_menu_drm;
++   if(drm && active)
++   {
++      gfx_ctx_drm_wait_flip(drm,true);
++      if(banana_lite_top_lease(drm->fd,g_crtc_id,g_connector_id) && (drm->waiting_for_flip || banana_resume_waiting))
++         return false;
++   }
++   if(drm && !active && banana_menu_active &&
++         banana_lite_top_lease(drm->fd,g_crtc_id,g_connector_id))
++   {
++      struct drm_fb *fb=drm->bo?(struct drm_fb*)gbm_bo_get_user_data(drm->bo):NULL;
++      drmModeCrtcPtr crtc=drmModeGetCrtc(drm->fd,g_crtc_id);
++      uint32_t live=crtc?crtc->buffer_id:0,guest=fb?fb->fb_id:0;
++      unsigned tries=0;
++      if(crtc)drmModeFreeCrtc(crtc);
++      if(!guest || !live || drm->waiting_for_flip || banana_resume_waiting)
++         return false;
++      if(live!=guest)
++      {
++         /* Restore the last valid guest image, not the OS shadow/menu or
++          * the pre-launch framebuffer. This BO stays locked; no release/
++          * swapchain-front change occurs for this restoration. */
++         banana_resume_waiting=true;
++         if(drmModePageFlip(drm->fd,g_crtc_id,guest,
++               DRM_MODE_PAGE_FLIP_EVENT,&banana_resume_waiting)!=0)
++         {
++            banana_resume_waiting=false;
++            RARCH_WARN("[KMS] Duo Lite guest resume flip refused errno=%d\n",errno);
++            return false;
++         }
++         while(banana_resume_waiting && tries++<30)
++            (void)drm_wait_flip(20);
++         if(banana_resume_waiting)
++         {
++            /* Late event data is static, never a dead stack or recycled
++             * buffer. Leave video paused; host may request a safe quit. */
++            RARCH_WARN("[KMS] Duo Lite guest resume flip not acknowledged\n");
++            return false;
++         }
++         crtc=drmModeGetCrtc(drm->fd,g_crtc_id);
++         live=crtc?crtc->buffer_id:0;
++         if(crtc)drmModeFreeCrtc(crtc);
++         if(live!=guest)return false;
++         RARCH_LOG("[KMS] Duo Lite guest resume framebuffer acknowledged fb=%u\n",guest);
++      }
++   }
++   banana_menu_active=active;
++   return true;
+ }
+ 
+ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+@@ -652,13 +704,129 @@
+ 
+ }
+ 
++
++/* A leased Lite owner-local context must never restore a pre-game menu
++ * framebuffer on video reinitialization. Validate the inherited lease
++ * independently, including the live CRTC and the private root identity.
++ * CLOSEFB keeps a valid guest scanout alive until a newer frame replaces
++ * it; neither a blanking modeset nor a second DRM owner is necessary. */
++static bool banana_lite_marker(const char *path,const char *value)
++{
++   struct stat st;
++   struct statvfs fs;
++   char buf[96];
++   size_t n=strlen(value);
++   int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
++   bool ok=false;
++   if(fd<0)return false;
++   ok=n<sizeof(buf) && fstat(fd,&st)==0 && S_ISREG(st.st_mode) &&
++         st.st_uid==0 && st.st_gid==0 && (st.st_mode&0777)==0644 &&
++         fstatvfs(fd,&fs)==0 && (fs.f_flag&ST_RDONLY) &&
++         st.st_size==(off_t)n && read(fd,buf,sizeof(buf))==(ssize_t)n &&
++         memcmp(buf,value,n)==0;
++   close(fd);
++   return ok;
++}
++
++static bool banana_lite_top_lease(int fd,uint32_t crtc_id,uint32_t conn_id)
++{
++   const char *host=getenv("BANANA_DUO_MENU_HOST"),*env=getenv("BANANA_DRM_LEASE_FD");
++   char *end=NULL;
++   long inherited;
++   struct stat a,b,denied;
++   drmModeResPtr res=NULL;
++   drmModeObjectListPtr lease=NULL,original=NULL;
++   drmModeConnectorPtr conn=NULL;
++   drmModeCrtcPtr crtc=NULL;
++   bool ok=false;
++   unsigned i,j,found_c=0,found_r=0;
++   if(fd<0 || !host || strcmp(host,"1") || !env || !*env ||
++         *env<'1' || *env>'9' || strspn(env,"0123456789")!=strlen(env))return false;
++   errno=0;inherited=strtol(env,&end,10);
++   if(errno || !end || *end || inherited<3 || inherited>INT_MAX ||
++         fstat(fd,&a) || fstat((int)inherited,&b) || !S_ISCHR(a.st_mode) ||
++         !S_ISCHR(b.st_mode) || a.st_rdev!=b.st_rdev)return false;
++   if(lstat("/etc/banana/update-enabled",&denied)==0 || errno!=ENOENT ||
++         !banana_lite_marker("/etc/banana/board","duolite\n") ||
++         !banana_lite_marker("/etc/banana/update-family","duolite-rgds-v1\n") ||
++         !banana_lite_marker("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n"))
++      return false;
++   res=drmModeGetResources(fd);
++   lease=drmModeGetLease(fd);
++   original=drmModeGetLease((int)inherited);
++   if(!res || res->count_connectors!=1 || res->count_crtcs!=1 ||
++         !res->connectors || !res->crtcs || res->connectors[0]!=conn_id || res->crtcs[0]!=crtc_id ||
++         !lease || !original || (lease->count!=3 && lease->count!=4) || original->count!=lease->count ||
++         drmIsMaster(fd)!=1)goto done;
++   for(i=0;i<lease->count;i++)
++   {
++      unsigned matches=0;
++      if(lease->objects[i]==conn_id)found_c++;
++      if(lease->objects[i]==crtc_id)found_r++;
++      for(j=0;j<original->count;j++)if(lease->objects[i]==original->objects[j])matches++;
++      if(matches!=1)goto done;
++   }
++   if(found_c!=1 || found_r!=1)goto done;
++   conn=drmModeGetConnectorCurrent(fd,conn_id);
++   crtc=drmModeGetCrtc(fd,crtc_id);
++   ok=conn && crtc && conn->connector_type==DRM_MODE_CONNECTOR_DSI &&
++      conn->connector_type_id==1 && conn->connection==DRM_MODE_CONNECTED &&
++      crtc->mode_valid && crtc->mode.hdisplay==1080 && crtc->mode.vdisplay==1920 &&
++      !(crtc->mode.flags&(DRM_MODE_FLAG_INTERLACE|DRM_MODE_FLAG_DBLSCAN)) &&
++      crtc->mode.vscan<=1 && crtc->mode.htotal>=1080 && crtc->mode.vtotal>=1920 &&
++      (uint64_t)crtc->mode.clock*1000000 >= (uint64_t)59500*crtc->mode.htotal*crtc->mode.vtotal &&
++      (uint64_t)crtc->mode.clock*1000000 <= (uint64_t)60500*crtc->mode.htotal*crtc->mode.vtotal;
++done:
++   if(crtc)drmModeFreeCrtc(crtc);
++   if(conn)drmModeFreeConnector(conn);
++   if(original)drmFree(original);
++   if(lease)drmFree(lease);
++   if(res)drmModeFreeResources(res);
++   return ok;
++}
++
++static bool banana_lite_retain_guest(gfx_ctx_drm_data_t *drm)
++{
++   drmModeCrtcPtr crtc;
++   struct drm_fb *fb=NULL;
++   uint32_t live=0,guest=0;
++   enum banana_retain_action action;
++   if(!g_orig_crtc || !banana_lite_top_lease(drm->fd,g_crtc_id,g_connector_id))
++      return false; /* All original board/non-owner restore semantics. */
++   crtc=drmModeGetCrtc(drm->fd,g_crtc_id);
++   if(crtc){live=crtc->buffer_id;drmModeFreeCrtc(crtc);}
++   if(drm->bo)fb=(struct drm_fb*)gbm_bo_get_user_data(drm->bo);
++   if(fb)guest=fb->fb_id;
++   action=banana_retain_decide(true,drm->waiting_for_flip || banana_resume_waiting,live,guest);
++   if(action==BANANA_RETAIN_CLOSE)
++   {
++      if(drmModeCloseFB(drm->fd,guest)==0)
++      {
++         /* GBM destroy callback must not RMFB a now-closed live framebuffer. */
++         fb->fb_id=0;
++         RARCH_LOG("[KMS] Duo Lite retain-scanout-closefb fb=%u\n",guest);
++      }
++      else
++         RARCH_WARN("[KMS] Duo Lite retain-closefb refused errno=%d; no stale launcher restore\n",errno);
++   }
++   else
++      RARCH_LOG("[KMS] Duo Lite retain-scanout leave-current action=%d pending=%d live=%u guest=%u\n",
++            (int)action,(int)drm->waiting_for_flip,live,guest);
++   /* Never modeset the pre-launch UI from an admitted private lease,
++    * including an uncertain/failed close. Callback cleanup remains bounded. */
++   drmModeFreeCrtc(g_orig_crtc);
++   g_orig_crtc=NULL;
++   return true;
++}
++
+ static void free_drm_resources(gfx_ctx_drm_data_t *drm)
+ {
+    if (!drm)
+       return;
+ 
+-   /* Restore original CRTC. */
+-   drm_restore_crtc();
++   /* Private exact Lite lease retains guest scanout, never stale launcher. */
++   if(!banana_lite_retain_guest(drm))
++      drm_restore_crtc();
+ 
+    if (drm->gbm_surface)
+       gbm_surface_destroy(drm->gbm_surface);
+--- /dev/null
++++ b/gfx/common/banana-retain-fb.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#ifndef BANANA_RA_RETAIN_FB_H
++#define BANANA_RA_RETAIN_FB_H
++#include <stdint.h>
++#include <stdbool.h>
++enum banana_retain_action {
++   BANANA_RETAIN_STOCK=0,
++   BANANA_RETAIN_UNCERTAIN=1,
++   BANANA_RETAIN_FOREIGN=2,
++   BANANA_RETAIN_CLOSE=3
++};
++static inline enum banana_retain_action banana_retain_decide(
++      bool exact,bool pending,uint32_t live,uint32_t guest)
++{
++   if(!exact)return BANANA_RETAIN_STOCK;
++   if(pending || !live || !guest)return BANANA_RETAIN_UNCERTAIN;
++   if(live!=guest)return BANANA_RETAIN_FOREIGN;
++   return BANANA_RETAIN_CLOSE;
++}
++#endif
+--- a/command.c
++++ b/command.c
+@@ -741,7 +741,7 @@
+  * returned, so reset/load cannot reenter a core's input callback. Replies use
+  * the stdin transport's stdout, independent of driver reinitialization. */
+ #ifdef HAVE_KMS
+-void gfx_ctx_drm_banana_menu(bool active);
++bool gfx_ctx_drm_banana_menu(bool active);
+ #endif
+ static int banana_menu_pending;
+ static int banana_menu_slot;
+@@ -829,7 +829,7 @@
+       case BM_CMD_PAUSE:
+          name = "PAUSE";
+ #ifdef HAVE_KMS
+-         gfx_ctx_drm_banana_menu(true);
++         if(!gfx_ctx_drm_banana_menu(true)){ok=false;break;}
+ #endif
+ #ifdef HAVE_MENU
+          if (menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE)
+@@ -841,7 +841,7 @@
+       case BM_CMD_RESUME:
+          name = "RESUME";
+ #ifdef HAVE_KMS
+-         gfx_ctx_drm_banana_menu(false);
++         if(!gfx_ctx_drm_banana_menu(false)){ok=false;break;}
+ #endif
+          command_event(CMD_EVENT_UNPAUSE, NULL);
+          break;
+@@ -854,7 +854,7 @@
+          name = "ADVANCED";
+          if (banana_kairo98_no_states()) {ok=false;break;}
+ #ifdef HAVE_KMS
+-         gfx_ctx_drm_banana_menu(false);
++         if(!gfx_ctx_drm_banana_menu(false)){ok=false;break;}
+ #endif
+          command_event(CMD_EVENT_UNPAUSE, NULL);
+          command_event(CMD_EVENT_MENU_TOGGLE, NULL);

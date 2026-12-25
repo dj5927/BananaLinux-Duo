@@ -22,6 +22,7 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 #include "duolite-qualified.h"
 #include "duo-gbads-owner.h"
 #include "duo-duck-owner-test.h"
+#include "duo-superdrastic-owner-test.h"
 #include "sm7750-game-caps.h"
 #include "sm7750-owner-brightness.h"
 #include "settings_storage.h"
@@ -537,7 +538,12 @@ namespace banana
 	}
 	std::string Settings::gameCoreOverride(const std::string& system,const std::string& path)
 	{
-		if(path.empty() || !boardEmulatorSystem(system) || !gameCoreSystem(system)) return {};
+		if(path.empty() || !boardEmulatorSystem(system)) return {};
+        if(system=="nds" && board_()=="duolite") {
+            auto choice=perGame("ra-game-cores.conf",gameCoreKey(system,path));
+            return choice=="superdrastic_test"?choice:"";
+        }
+        if(!gameCoreSystem(system)) return {};
 		auto chosen=perGame("ra-game-cores.conf",gameCoreKey(system,path));
         // Preserve an explicit stale PC-98 engine choice so the private
         // Kairo launcher can refuse it rather than silently start another.
@@ -8675,7 +8681,7 @@ namespace banana
 		if (!pgRunning && !rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
 		if (!pgRunning && boardEmulatorSystem(system) && (system=="pcenginecd" || system=="pc98") && !path.empty()) pgRows.insert(pgRows.begin(),PG_PCE_CARD);
 		pgCoreNames.clear(); pgCoreValues.clear(); pgCore=0;
-		if (!pgRunning && !path.empty() && boardEmulatorSystem(system) && gameCoreSystem(system)) {
+		if (!pgRunning && !path.empty() && boardEmulatorSystem(system) && (gameCoreSystem(system) || (system=="nds" && duo_superdrastic_test::ready()))) {
 			for (const auto& sys:RA_SYSTEMS) if(system==sys.id) coreChoices(sys,pgCoreNames,pgCoreValues);
             if(system=="gba") {
                 if(gbaGameChoice(path)=="banana") {
@@ -8689,6 +8695,9 @@ namespace banana
                 }
             }
 
+            if(system=="nds" && duo_superdrastic_test::ready()) {
+                pgCoreNames.push_back("SuperDrastic SA (TEST)");pgCoreValues.push_back("superdrastic_test");
+            }
             if(system=="psx" && liteEmulatorQualification() && duo_duck_test::ready()) {
                 pgCoreNames.push_back("DuckStation SA (TEST)");pgCoreValues.push_back("duckstation_test");
             }
@@ -8699,7 +8708,7 @@ namespace banana
             } else if(system=="saturn" && yabadabadooAvailable()) {
                 pgCoreNames={"Yaba Sanshiro (Pirry)","Yabadabadoo"}; pgCoreValues={"pirry","yabadabadoo"};
             }
-			if(pgCoreValues.size()>1 || (system=="gba" && !pgCoreValues.empty())) {
+			if(pgCoreValues.size()>1 || ((system=="gba" || system=="nds") && !pgCoreValues.empty())) {
 				pgCoreNames.insert(pgCoreNames.begin(),system=="pc98" && lang::current().code=="ko"?"설정 따름":"As in Settings");
 				pgCoreValues.insert(pgCoreValues.begin(),"");
 				const auto picked=system=="gba"?gbaGameChoice(path):gameCoreOverride(system,path);

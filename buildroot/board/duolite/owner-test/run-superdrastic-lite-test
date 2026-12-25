@@ -1,0 +1,127 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Private native dual-lease DraStic pilot; no stock migration or save access."""
+import ctypes, fcntl, hashlib, os, signal, stat, subprocess, sys, tempfile, time
+from pathlib import Path
+BASE=Path("/usr/lib/banana/superdrastic/owner-test")
+REL=Path("banana/owner-sa-test/superdrastic")
+FILES=("config/drastic.cfg","system/drastic_bios_arm7.bin","system/drastic_bios_arm9.bin","system/drastic_bios_readme.txt")
+def require(ok,msg):
+    if not ok: raise ValueError(msg)
+def absent(p):
+    try:p.lstat();return False
+    except FileNotFoundError:return True
+def safe(p,kind):
+    s=p.lstat();require(kind(s.st_mode),"Unsafe path "+str(p))
+    if stat.S_ISREG(s.st_mode):require(s.st_nlink==1,"Aliased file")
+    return s
+def parents(p):
+    for f in reversed(p.parents):safe(f,stat.S_ISDIR)
+def immutable(p,exact=None):
+    parents(p);s=safe(p,stat.S_ISREG)
+    require(s.st_uid==0 and s.st_gid==0 and not s.st_mode&0o22 and os.statvfs(p).f_flag&os.ST_RDONLY,"Nonimmutable payload")
+    if exact is not None:require(p.read_bytes()==exact,"Wrong payload identity")
+def mk(p):
+    if absent(p):p.mkdir(mode=0o700)
+    safe(p,stat.S_ISDIR)
+def tree(p):
+    n=0
+    for d,dirs,files in os.walk(p,followlinks=False):
+        for a in dirs:safe(Path(d)/a,stat.S_ISDIR)
+        for a in files:
+            n+=1;require(n<65536,"Private tree bound");safe(Path(d)/a,stat.S_ISREG)
+def admit(data,rom):
+    shelf=data/"roms/nds"
+    require(rom.is_absolute() and rom.is_relative_to(shelf) and ".." not in rom.parts and rom.suffix.casefold()==".nds" and rom.stem and not rom.stem.startswith(".") and len(os.fsencode(str(rom)))<1000 and not any(c in str(rom) for c in "\r\n"),"Select an uncompressed local DS game")
+    parents(rom);require(safe(rom,stat.S_ISREG).st_size>=512,"Incomplete DS ROM")
+    with rom.open("rb") as f:f.seek(0x12);require(f.read(1) in (b"\0",b"\2"),"DSi-only ROM not admitted")
+    matches=[];n=0
+    for d,dirs,files in os.walk(shelf,followlinks=False):
+        for a in dirs:safe(Path(d)/a,stat.S_ISDIR)
+        for a in files:
+            n+=1;require(n<65536,"DS shelf bound");p=Path(d)/a
+            if p.stem.casefold()==rom.stem.casefold() and p.suffix.casefold() in (".nds",".zip",".7z",".dsi"):
+                safe(p,stat.S_ISREG);matches.append(p)
+    require(matches==[rom],"Ambiguous DS basename")
+def prepare(data,rom,base=BASE):
+    admit(data,rom);root=data/REL
+    for p in (data/"banana",data/"banana/owner-sa-test",root):mk(p)
+    tree(root)
+    key=hashlib.sha256(os.fsencode(str(rom.relative_to(data/"roms/nds")))).hexdigest()
+    user=root/key;mk(user)
+    for a in ("config","system","backup","savestates","screenshots"):mk(user/a)
+    for a in FILES:
+        p=user/a
+        if absent(p):
+            body=(base/a).read_bytes()
+            if a=="config/drastic.cfg":
+                import re
+                for k,v in (("enable_cheats",0),("hires_3d",0),("screen_swap",0),("screen_orientation",1)):
+                    body,n=re.subn(rb"(?m)^"+k.encode()+rb" = .*?$",k.encode()+b" = "+str(v).encode(),body)
+                    require(n==1,"Missing default config key")
+            with p.open("xb") as f:f.write(body)
+    return user
+def namespace(user,rom):
+    # A separate mount namespace: root remains read-only and /data is a
+    # private empty tmpfs, with only this ROM and disposable data rebound.
+    libc=ctypes.CDLL(None,use_errno=True)
+    if libc.prctl(1,signal.SIGKILL,0,0,0):raise OSError(ctypes.get_errno(),"Parent death guard refused")
+    libc.mount.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_ulong,ctypes.c_char_p]
+    def m(src,dst,fs=None,flags=0,opt=None):
+        if libc.mount(os.fsencode(src) if src else None,os.fsencode(dst),os.fsencode(fs) if fs else None,flags,os.fsencode(opt) if opt else None):raise OSError(ctypes.get_errno(),"Mount namespace refused")
+    if libc.unshare(0x00020000|0x40000000):raise OSError(ctypes.get_errno(),"Unshare refused")
+    m(None,"/",flags=1<<18|16384) # MS_PRIVATE|MS_REC
+    m("tmpfs","/dev/dri","tmpfs",2|4|8,"size=64k,mode=000")
+    m(str(user),"/tmp",flags=4096)
+    # Bind target's source ROM to a temporary path before hiding /data.
+    target=Path("/tmp/owner-game.nds")
+    if absent(target):target.touch(exist_ok=False)
+    safe(target,stat.S_ISREG)
+    m(str(rom),str(target),flags=4096)
+    m(None,str(target),flags=4096|32|1)
+    m("tmpfs","/data","tmpfs",2|4,"size=64k,mode=0700")
+    if Path("/storage").is_dir() and not Path("/storage").is_symlink():m("tmpfs","/storage","tmpfs",2|4,"size=64k,mode=0700")
+    m("/sys","/sys",flags=4096)
+    m(None,"/sys",flags=4096|32|1)
+    os.chdir("/tmp")
+def run(rom):
+    require(os.environ.get("BANANA_NDS_NATIVE_LEASE")=="1","Missing UI parent session")
+    p=Path("/etc/banana")
+    immutable(p/"board",b"duolite\n");immutable(p/"owner-local-test-only",b"duolite-owner-local-sd-test-not-ota-v1.0\n")
+    immutable(p/"duolite-superdrastic-owner-test",b"duolite-superdrastic-owner-test-v1\n")
+    require(absent(p/"update-enabled"),"OTA marker forbidden")
+    for a in ("drastic","libsuperdrastic-owner-test.so",*FILES):immutable(BASE/a)
+    require(hashlib.sha256((BASE/"drastic").read_bytes()).hexdigest()=="1a08d96a099ba9c0c90a099f49ecb5a32a096709db49c28f7a367c12dfc05ef2","Unexpected original engine")
+    lease=int(os.environ.get("BANANA_DRM_LEASE_FD","-1"));require(lease>=3 and stat.S_ISCHR(os.fstat(lease).st_mode),"Missing exact lease")
+    user=prepare(Path("/data"),rom)
+    lock=os.open(user/".session-lock",os.O_CREAT|os.O_NOFOLLOW|os.O_RDWR|os.O_CLOEXEC,0o600)
+    try:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        marker=user/".owner-ready";marker.unlink(missing_ok=True)
+        env={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","HOME":"/tmp","XDG_RUNTIME_DIR":"/run","SDL_VIDEODRIVER":"dummy","SDL_AUDIODRIVER":"alsa","SDL_GAMECONTROLLERCONFIG_FILE":"/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt","ALSA_CONFIG_PATH":"/run/banana/asound.conf","BANANA_NDS_NATIVE_LEASE":"1","BANANA_SUPERDRASTIC_OWNER_TEST":"1","BANANA_DRM_LEASE_FD":str(lease),"DSFLIP_STATE":"/tmp/.owner-ready","LD_PRELOAD":str(BASE/"libsuperdrastic-owner-test.so")}
+        proc=subprocess.Popen([str(BASE/"drastic"),"/tmp/owner-game.nds"],env=env,pass_fds=(lease,),preexec_fn=lambda:namespace(user,rom))
+        os.close(lease)
+        stop_at=[None]
+        def stop(sig,frame):
+            if proc.poll() is None:proc.terminate()
+            stop_at[0]=time.monotonic()+3
+        signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
+        deadline=time.monotonic()+45
+        while proc.poll() is None and time.monotonic()<deadline:
+            if not absent(marker) and safe(marker,stat.S_ISREG) and marker.read_bytes()==b"ready\n":break
+            if stop_at[0] and time.monotonic()>=stop_at[0]:proc.kill();proc.wait();return 69
+            time.sleep(.05)
+        else:
+            if proc.poll() is None:
+                proc.terminate()
+                try:proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:proc.kill();proc.wait()
+            return 69
+        while proc.poll() is None:
+            if stop_at[0] and time.monotonic()>=stop_at[0]:proc.kill();proc.wait();return 69
+            time.sleep(.1)
+        return proc.returncode
+    finally:os.close(lock)
+if __name__=="__main__":
+    try:sys.exit(run(Path(sys.argv[1])) if len(sys.argv)==2 else 64)
+    except (ValueError,OSError,subprocess.SubprocessError) as e:print("SuperDrastic owner test:",e,file=sys.stderr);sys.exit(69)

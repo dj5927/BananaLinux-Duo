@@ -1,0 +1,320 @@
+--- a/src/dsflip.c
++++ b/src/dsflip.c
+@@ -58,6 +58,7 @@
+ #include <sys/syscall.h>
+ #include <math.h>
+ #include <sys/stat.h>
++#include <sys/statvfs.h>
+ #include <xf86drm.h>
+ #include <xf86drmMode.h>
+ #include <drm_fourcc.h>
+@@ -98,6 +99,9 @@
+ } panel;
+ 
+ static int fd = -1, efd = -1, ok;
++#ifdef SUPERDRASTIC_OWNER_TEST
++static __attribute__((noreturn)) void owner_fail(const char *why);
++#endif
+ static FILE *lg;
+ static panel P[2];                      /* [0] = top, [1] = bottom */
+ static stex T[6]; static int nt;
+@@ -1108,6 +1112,9 @@
+     lock(&tmu);
+     int n = (tq_head + 1) % QN;
+     if (n != tq_tail) { tq[tq_head] = *e; tq_head = n; }
++#ifdef SUPERDRASTIC_OWNER_TEST
++    else owner_fail("touch queue overflow");
++#endif
+     unlock(&tmu);
+ }
+ 
+@@ -1156,7 +1163,9 @@
+     int rx = x, ry = y;
+     if (touch_inv_x) x = xmax - x;      /* raw touch is already aligned with the panel on the RG DS */
+     if (touch_inv_y) y = ymax - y;
+-    if (panel == 1 && menu_touch_event(down_change, down, x, y, xmax, ymax)) return;   /* the in-game menu is up (menu.c) */
++#ifndef SUPERDRASTIC_OWNER_TEST
++    if (panel == 1 && menu_touch_event(down_change, down, x, y, xmax, ymax)) return;
++#endif   /* the in-game menu is up (menu.c) */
+     /* the stylus is the DS's bottom screen's: the bottom panel's touch, or the top panel's while the screens are swapped
+      * and there is one (touchroute.h; DraStic's menu, on the bottom panel, takes none either way). A touch held across
+      * a swap is let go. */
+@@ -1261,6 +1270,9 @@
+         char path[64];
+         int tfd = (panel ? touch_find(want, path, sizeof path) : touch_find_other(want, path, sizeof path)) ? -1 : open(path, O_RDONLY | O_CLOEXEC);
+         if (tfd < 0) {
++#ifdef SUPERDRASTIC_OWNER_TEST
++            owner_fail("touch open refused");
++#endif
+             if (!panel) { if (!missing_logged++) LOG("[dsflip] no top touchscreen: swapped screens take the bottom panel's touch\n"); if (missing_logged > 20) return 0; sleep(1); continue; }
+             if (!missing_logged++) LOG("[dsflip] no touchscreen matching %s (still looking)\n", want);
+             usleep(500000); continue;
+@@ -1268,7 +1280,12 @@
+         missing_logged = 0;
+         if (!panel) top_touch = 1;
+         int ax[6] = { 0 }, ay[6] = { 0 };
+-        ioctl(tfd, 0x80184540 + 0x35, ax); ioctl(tfd, 0x80184540 + 0x36, ay);   /* EVIOCGABS(ABS_MT_POSITION_X/Y) */
++        int axr=ioctl(tfd, 0x80184540 + 0x35, ax), ayr=ioctl(tfd, 0x80184540 + 0x36, ay);
++#ifdef SUPERDRASTIC_OWNER_TEST
++        if(axr<0||ayr<0||ax[1]||ay[1]||ax[2]<=0||ay[2]<=0)owner_fail("touch calibration refused");
++#else
++        (void)axr; (void)ayr;
++#endif   /* EVIOCGABS(ABS_MT_POSITION_X/Y) */
+         int xmax = ax[2] > 0 ? ax[2] : 639, ymax = ay[2] > 0 ? ay[2] : 479;
+         LOG("[dsflip] touch %s (%s panel) range %dx%d\n", path, panel ? "bottom" : "top", xmax + 1, ymax + 1);
+         struct { long s, us; uint16_t type, code; int32_t value; } ev[32];
+@@ -1301,8 +1318,10 @@
+ void lid_poll(void);
+ int SDL_PollEvent(void *e) {
+     REAL(int, SDL_PollEvent, void *);
++#ifndef SUPERDRASTIC_OWNER_TEST
+     if (ok) lid_poll();                              /* the lid and HOME (lid.c) */
+-    if (ok && e && resume_poll(e)) return 1;         /* a save/load state control press (resume.c) */
++    if (ok && e && resume_poll(e)) return 1;
++#endif         /* a save/load state control press (resume.c) */
+     if (tq_head != tq_tail) {
+         lock(&tmu);
+         if (tq_head != tq_tail) {
+@@ -1314,11 +1333,13 @@
+         unlock(&tmu);
+     }
+     int r = real(e);
++#ifndef SUPERDRASTIC_OWNER_TEST
+     if (r && e && ok) {
+         resume_saw_event(e);                         /* a save/load state press: CPU boost (resume.c, cpugov.c) */
+         if (pacing_lowlat) lowlat_saw_event(e);      /* DraStic's fast-forward on or off (low latency) */
+         if (menu_event(e)) return 0;                 /* the menu button: the in-game menu (menu.c), not DraStic's */
+     }
++    #endif
+     return r;
+ }
+ 
+@@ -1373,7 +1394,13 @@
+     return found >= 0 ? found : open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+ }
+ 
++#ifdef SUPERDRASTIC_OWNER_TEST
++#include "owner-test.inc"
++#endif
+ __attribute__((constructor)) static void init(void) {
++#ifdef SUPERDRASTIC_OWNER_TEST
++    owner_init(); return;
++#endif
+     /* Only the process that was actually exec'd with LD_PRELOAD may take the display.
+        Its children inherit the preload (DraStic starts `sh -c pactl subscribe` for the volume
+        keys). Those shells were rotating this log out from under the game and, after failing
+@@ -1621,6 +1648,9 @@
+     unsigned short samples, padding; uint32_t size; void (*callback)(void *, unsigned char *, int); void *userdata; };
+ int SDL_OpenAudio(struct SDL_AudioSpec_ *want, struct SDL_AudioSpec_ *have) {
+     REAL(int, SDL_OpenAudio, struct SDL_AudioSpec_ *, struct SDL_AudioSpec_ *);
++#ifdef SUPERDRASTIC_OWNER_TEST
++    int result=real(want,have); if(result)owner_fail("ALSA audio open failed"); return result;
++#endif
+     if (!ok || !want) return real(want, have);
+     int r;
+     if (audio_pump_enabled()) { pump_on = 1; r = audio_pump_open(want, have, real); }   /* audio.c */
+@@ -1679,6 +1709,11 @@
+         s->nb = screen ? NBUF : 3;
+         int bw = w, bh = h;
+         if (!screen && !menu_hw) { bw = P[1].mode.hdisplay; bh = P[1].mode.vdisplay; }
++#ifdef SUPERDRASTIC_OWNER_TEST
++        if(w<=0||h<=0||w>2048||h>2048)owner_fail("texture dimension");
++        for(int k=0;k<s->nb;k++){dbuf *b=&s->b[k];memset(b,0,sizeof *b);b->w=w;b->h=h;b->pitch=w*(screen?4:2);b->size=(uint64_t)b->pitch*h;b->map=calloc(1,b->size);b->fence=-1;if(!b->map)owner_fail("texture allocation");}
++        unlock(&mu);return t;
++#endif
+         int mem = screen && shader_on && shader_copy_mode;
+         for (int k = 0; k < s->nb; k++)
+             if (mem ? mkmem(&s->b[k], bw, bh) : mkbuf(&s->b[k], bw, bh, screen ? DRM_FORMAT_XRGB8888 : DRM_FORMAT_RGB565, screen ? 32 : 16)) {
+@@ -1701,14 +1736,23 @@
+ 
+ static int take_free(stex *s) {        /* with mu held */
+     for (int k = 0; k < s->nb; k++) if (s->b[k].state == FREE) return k;
++#ifdef SUPERDRASTIC_OWNER_TEST
++    owner_fail("texture pool exhausted");
++#endif
+     return s->written >= 0 ? s->written : 0;   /* can't happen with enough buffers */
+ }
+ 
+ int SDL_LockTexture(void *t, const SDL_Rect *rc, void **px, int *pitch) {
+     REAL(int, SDL_LockTexture, void *, const SDL_Rect *, void **, int *);
+     stex *s = ok ? find(t) : 0;
++#ifdef SUPERDRASTIC_OWNER_TEST
++    if(s && (s->kind!=K_SCREEN||rc||!px||!pitch))owner_fail("unexpected texture lock");
++#endif
+     if (!s || s->kind != K_SCREEN || rc) return real(t, rc, px, pitch);
+     lock(&mu);
++#ifdef SUPERDRASTIC_OWNER_TEST
++    if(s->writing>=0)owner_fail("overlapping texture write");
++#endif
+     int k = take_free(s);
+     s->b[k].state = WRITING; s->writing = k;
+     unlock(&mu);
+@@ -1731,8 +1775,14 @@
+ int SDL_UpdateTexture(void *t, const SDL_Rect *rc, const void *pixels, int pitch) {
+     REAL(int, SDL_UpdateTexture, void *, const SDL_Rect *, const void *, int);
+     stex *s = ok ? find(t) : 0;
++#ifdef SUPERDRASTIC_OWNER_TEST
++    if(s && (s->kind!=K_MENU||rc||!pixels||pitch<s->w*2))owner_fail("unexpected texture update");
++#endif
+     if (!s || s->kind != K_MENU || rc) return real(t, rc, pixels, pitch);
+     lock(&mu);
++#ifdef SUPERDRASTIC_OWNER_TEST
++    if(s->writing>=0)owner_fail("overlapping texture write");
++#endif
+     int k = take_free(s);
+     s->b[k].state = WRITING; s->writing = k;
+     unlock(&mu);
+@@ -1847,6 +1897,10 @@
+ 
+ void SDL_RenderPresent(void *rn) {
+     REAL(void, SDL_RenderPresent, void *);
++#ifdef SUPERDRASTIC_OWNER_TEST
++    if(!ok)owner_fail("present before initialization");
++    owner_present();return;
++#endif
+     if (!ok) { real(rn); return; }
+     int held = 0;                       /* this present waited on a full queue */
+     if (queue_wait_us && queue_depth && pacing_latch) {
+--- a/src/rast/rast.c
++++ b/src/rast/rast.c
+@@ -336,6 +336,9 @@
+ int rast_active_scale(void) { return mode == 1 && orig_render_bins ? rast_scale : 0; }
+ 
+ __attribute__((constructor)) static void rast_init(void) {
++#ifdef SUPERDRASTIC_OWNER_TEST
++    return;
++#endif
+     /* DSFLIP_RAST=1 (the handheld) or RAST=ours|diff (the simulator); off otherwise */
+     const char *e = getenv("RAST"), *d = getenv("DSFLIP_RAST");
+     mode = e ? (!strcmp(e, "ours") ? 1 : !strcmp(e, "diff") ? 2 : 0) : (d && *d == '1');
+--- /dev/null
++++ b/src/owner-test.inc
+@@ -0,0 +1,128 @@
++/* Owner-only native Lite adapter: no modeset, master acquisition, async fallback or shader. */
++static int owner_front[2]={-1,-1};
++static uintptr_t owner_token;
++static __attribute__((noreturn)) void owner_fail(const char *why) { dprintf(2,"SuperDrastic owner test: %s\n",why); _exit(69); }
++static int owner_exact(const char *path,const char *want) {
++    char buf[128]; struct stat st; struct statvfs fs; int f=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
++    if(f<0) return 0;
++    ssize_t n=read(f,buf,sizeof buf); int good=!fstat(f,&st)&&S_ISREG(st.st_mode)&&!st.st_uid&&!st.st_gid&&!(st.st_mode&022)&&!fstatvfs(f,&fs)&&(fs.f_flag&ST_RDONLY)&&n==(ssize_t)strlen(want)&&!memcmp(buf,want,n);
++    close(f); return good;
++}
++static void owner_ack(unsigned mask) {
++    unsigned seen=0; long long deadline=now_us()+500000;
++    while(seen!=mask) {
++        long long remain=deadline-now_us(); if(remain<=0) owner_fail("flip timeout");
++        struct pollfd q={fd,POLLIN,0}; int n=poll(&q,1,(remain+999)/1000);
++        if(n<0&&errno==EINTR) continue;
++        if(n!=1||q.revents!=POLLIN) owner_fail("flip poll refused");
++        struct drm_event_vblank ev[8]; ssize_t bytes=read(fd,ev,sizeof ev);
++        if(bytes<=0||bytes%sizeof ev[0]) owner_fail("invalid flip bytes");
++        for(int k=0;k<bytes/(ssize_t)sizeof ev[0];k++) {
++            unsigned bit=ev[k].crtc_id==P[0].crtc?1:ev[k].crtc_id==P[1].crtc?2:0;
++            if(ev[k].base.type!=DRM_EVENT_FLIP_COMPLETE||ev[k].base.length!=sizeof ev[k]||ev[k].user_data!=owner_token||!(mask&bit)||(seen&bit)) owner_fail("unexpected flip event");
++            seen|=bit;
++        }
++    }
++}
++static void owner_commit(unsigned mask) {
++    drmModeAtomicReq *r=drmModeAtomicAlloc(); if(!r) owner_fail("atomic allocation");
++    for(int i=0;i<2;i++) if(mask&(1u<<i)) {
++        panel *p=&P[i]; dbuf *b=&p->out[owner_front[i]==0?1:0];
++        uint32_t ids[]={p->p_fb,p->p_crtc,p->p_sx,p->p_sy,p->p_sw,p->p_sh,p->p_cx,p->p_cy,p->p_cw,p->p_ch};
++        uint64_t vals[]={b->fb,p->crtc,0,0,(uint64_t)b->w<<16,(uint64_t)b->h<<16,0,0,b->w,b->h};
++        for(unsigned k=0;k<10;k++) if(!ids[k]||drmModeAtomicAddProperty(r,p->plane,ids[k],vals[k])<0) owner_fail("atomic property");
++    }
++    if(++owner_token==0) owner_fail("flip sequence exhausted");
++    if(drmModeAtomicCommit(fd,r,DRM_MODE_ATOMIC_NONBLOCK|DRM_MODE_PAGE_FLIP_EVENT,(void*)owner_token)) owner_fail("flip ioctl refused");
++    drmModeAtomicFree(r); owner_ack(mask);
++    for(int i=0;i<2;i++) if(mask&(1u<<i)) owner_front[i]=owner_front[i]==0?1:0;
++}
++static void owner_scale(dbuf *out,const dbuf *in,int menu,int top) {
++    int lw=top?out->h:out->w,lh=top?out->w:out->h;
++    int dw=lw,dh=(int)((long long)lw*in->h/in->w);
++    if(dh>lh){dh=lh;dw=(int)((long long)lh*in->w/in->h);}
++    int x0=(lw-dw)/2,y0=(lh-dh)/2, xm[1920],ym[1080];
++    if(dw<1||dh<1||dw>1920||dh>1080) owner_fail("invalid scale");
++    for(int x=0;x<dw;x++)xm[x]=(long long)x*in->w/dw;
++    for(int y=0;y<dh;y++)ym[y]=(long long)y*in->h/dh;
++    memset(out->map,0,out->size);
++    /* Iterate native scanout rows, including rotated upper scanout, for contiguous memory writes. */
++    if(top) for(int x=0;x<dw;x++) {
++        uint32_t *dst=(uint32_t*)((char*)out->map+(lw-1-x-x0)*out->pitch)+y0;
++        for(int y=0;y<dh;y++) dst[y]=((const uint32_t*)((const char*)in->map+ym[y]*in->pitch))[xm[x]]&0xffffff;
++    } else for(int y=0;y<dh;y++) {
++        uint32_t *dst=(uint32_t*)((char*)out->map+(y+y0)*out->pitch)+x0;
++        const char *src=(const char*)in->map+ym[y]*in->pitch;
++        for(int x=0;x<dw;x++) if(menu) {uint16_t p=((const uint16_t*)src)[xm[x]];dst[x]=((p&0xf800)<<8)|((p&0x07e0)<<5)|((p&0x1f)<<3);} else dst[x]=((const uint32_t*)src)[xm[x]]&0xffffff;
++    }
++}
++static void owner_present(void) {
++    unsigned mask=0,screen=0;
++    lock(&mu);
++    for(int i=0;i<2;i++) {
++        stex *s=pending_route[i]; pending_route[i]=0; if(!s) continue;
++        if(s->written<0||s->b[s->written].state!=WRITTEN) continue;
++        owner_scale(&P[i].out[owner_front[i]==0?1:0],&s->b[s->written],s->kind==K_MENU,i==0);
++        mask|=1u<<i; if(s->kind==K_SCREEN)screen|=1u<<i;
++    }
++    if(mask) owner_commit(mask);
++    if(mask&2){touch_rect_ok=!!(screen&2);menu_touch=!touch_rect_ok;}
++    unlock(&mu);
++    static int announced; if(screen==3&&!announced){announced=1;verdict("ready");}
++}
++static void owner_init(void) {
++    char exe[PATH_MAX]; ssize_t n=readlink("/proc/self/exe",exe,sizeof exe-1);
++    if(n<=0||n==sizeof exe-1)owner_fail("no executable");
++    exe[n]=0;
++    const char *a=getenv("BANANA_SUPERDRASTIC_OWNER_TEST"),*b=getenv("BANANA_NDS_NATIVE_LEASE"),*lf=getenv("BANANA_DRM_LEASE_FD");
++    struct stat st;
++    if(strcmp(exe,"/usr/lib/banana/superdrastic/owner-test/drastic")||!a||strcmp(a,"1")||!b||strcmp(b,"1")||
++       !owner_exact("/etc/banana/board","duolite\n")||
++       !owner_exact("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n")||
++       !owner_exact("/etc/banana/duolite-superdrastic-owner-test","duolite-superdrastic-owner-test-v1\n")||
++       !lstat("/etc/banana/update-enabled",&st)||errno!=ENOENT||!lf||!*lf)owner_fail("owner identity refused");
++    char *end;long supplied=strtol(lf,&end,10);
++    if(*end||supplied<3||supplied>INT_MAX||fstat(supplied,&st)||!S_ISCHR(st.st_mode))owner_fail("lease descriptor refused");
++    fd=fcntl(supplied,F_DUPFD_CLOEXEC,3); close(supplied); unsetenv("BANANA_DRM_LEASE_FD");unsetenv("LD_PRELOAD");
++    drmVersionPtr v=fd>=0?drmGetVersion(fd):0;
++    if(!v||strcmp(v->name,"msm"))owner_fail("not MSM");
++    drmFreeVersion(v);
++    if(drmSetClientCap(fd,DRM_CLIENT_CAP_UNIVERSAL_PLANES,1)||drmSetClientCap(fd,DRM_CLIENT_CAP_ATOMIC,1))owner_fail("atomic caps");
++    drmModeRes *res=drmModeGetResources(fd);drmModePlaneRes *pr=drmModeGetPlaneResources(fd);
++    if(!res||!pr||res->count_connectors!=2||res->count_crtcs!=2)owner_fail("dual lease resources");
++    for(int j=0;j<2;j++){
++        drmModeConnector *c=drmModeGetConnector(fd,res->connectors[j]);
++        if(!c||c->connection!=DRM_MODE_CONNECTED||c->connector_type_id!=1||!c->encoder_id)owner_fail("connector unavailable");
++        int i=c->connector_type==DRM_MODE_CONNECTOR_DSI?0:c->connector_type==DRM_MODE_CONNECTOR_DisplayPort?1:-1;
++        if(i<0||P[i].conn)owner_fail("connector role");
++        panel *p=&P[i];p->conn=c->connector_id;
++        drmModeEncoder *e=drmModeGetEncoder(fd,c->encoder_id);if(!e||!e->crtc_id)owner_fail("encoder unavailable");
++        p->crtc=e->crtc_id;int ix=-1;for(int k=0;k<2;k++)if(res->crtcs[k]==p->crtc)ix=k;
++        if(ix<0)owner_fail("CRTC absent");
++        p->crtc_idx=ix;
++        drmModeCrtc *cr=drmModeGetCrtc(fd,p->crtc);
++        if(!cr||!cr->mode_valid||cr->mode.hdisplay!=(i?1280:1080)||cr->mode.vdisplay!=(i?960:1920))owner_fail("unexpected current mode");
++        p->mode=cr->mode;drmModeFreeCrtc(cr);drmModeFreeEncoder(e);drmModeFreeConnector(c);
++        for(unsigned k=0;k<pr->count_planes;k++){
++            drmModePlane *pl=drmModeGetPlane(fd,pr->planes[k]);if(!pl)owner_fail("plane unavailable");
++            if(pl->crtc_id==p->crtc&&propval(pl->plane_id,DRM_MODE_OBJECT_PLANE,"type")==1){
++                int fmt=0;for(unsigned z=0;z<pl->count_formats;z++)fmt|=pl->formats[z]==DRM_FORMAT_XRGB8888;
++                if(!fmt||p->plane)owner_fail("ambiguous primary plane");
++                p->plane=pl->plane_id;
++            }drmModeFreePlane(pl);
++        }
++        if(!p->plane)owner_fail("missing primary");
++        plane_props(p);
++    }
++    drmModeObjectListPtr list=drmModeGetLease(fd);
++    uint32_t ids[]={P[0].conn,P[0].crtc,P[0].plane,P[1].conn,P[1].crtc,P[1].plane};
++    if(!list||list->count!=6)owner_fail("lease roster size");
++    for(int i=0;i<6;i++){int count=0;for(int j=0;j<6;j++)count+=list->objects[j]==ids[i];if(count!=1)owner_fail("lease roster mismatch");for(int j=0;j<i;j++)if(ids[j]==ids[i])owner_fail("duplicate object");}
++    drmFree(list);drmModeFreeResources(res);drmModeFreePlaneResources(pr);
++    for(int i=0;i<2;i++)for(int k=0;k<2;k++)if(mkbuf(&P[i].out[k],P[i].mode.hdisplay,P[i].mode.vdisplay,DRM_FORMAT_XRGB8888,32))owner_fail("scanout allocation");
++    owner_commit(3);
++    touch_bottom="4c80000.i2c";char path[64];if(touch_find(touch_bottom,path,sizeof path))owner_fail("bottom touch absent");
++    int tfd=open(path,O_RDONLY|O_CLOEXEC);struct input_absinfo ax,ay;
++    if(tfd<0||ioctl(tfd,EVIOCGABS(ABS_MT_POSITION_X),&ax)<0||ioctl(tfd,EVIOCGABS(ABS_MT_POSITION_Y),&ay)<0||ax.minimum||ay.minimum||ax.maximum<=0||ay.maximum<=0)owner_fail("touch calibration refused");
++    close(tfd);menu_hw=1;ok=1;pthread_t thread;if(pthread_create(&thread,0,touch_thread,0))owner_fail("touch startup");pthread_detach(thread);
++}

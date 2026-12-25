@@ -8,6 +8,7 @@
 #include "duo-fbneo-owner.h"
 #include "duo-gbads-owner.h"
 #include "duo-duck-owner-test.h"
+#include "duo-superdrastic-owner-test.h"
 #include "original_game_menu.h"
 #include "psp_icon.h"
 // banana-ui: Banana's frontend. ROCKNIXDS Pixel's engine (ui/rnds, imported unchanged) drawn in software straight
@@ -4827,7 +4828,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             dirty=true;
             return false;
         }
-        const std::string run = nativeKyuhachi ? "/usr/libexec/banana/run-kyuhachi %ROM%" :
+        const bool superdrasticTest=banana::detectBoard()=="duolite" && sd.id=="nds" && gameCore=="superdrastic_test";
+        const std::string run = superdrasticTest ? "/usr/libexec/banana/run-superdrastic-lite-test %ROM%" : nativeKyuhachi ? "/usr/libexec/banana/run-kyuhachi %ROM%" :
             peelGame ? "/usr/libexec/banana/peel-3ds direct %ROM%" :
             sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
         const bool nativeGbads=banana::detectBoard()=="duolite" && sd.id=="gba" && DuoGbadsOwner::exactRoute(run);
@@ -4871,7 +4873,12 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             return false;
         }
         const bool nativeNds=banana::detectBoard()=="duolite" && sd.id=="nds";
-        if(nativeNds) {
+        if(superdrasticTest && (!duo_superdrastic_test::ready() || !disp.duoEasyRpgReady() || !input.hasTouch(1))) {
+            std::lock_guard<std::mutex> l(worker.uiLock);
+            events.show("The game couldn't start","SuperDrastic private dual lease unavailable.",2,0xffb340,nowMs());
+            dirty=true;return false;
+        }
+        if(nativeNds && !superdrasticTest) {
             std::ifstream mark("/usr/share/banana/duolite/bananads-native-pilot");
             std::string line,extra;
             if(run!="/usr/libexec/banana/run-nds %ROM%" || !std::getline(mark,line) ||
@@ -5440,6 +5447,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				if (gameLogFd > 2) ::close(gameLogFd);
 			}
             // Keep the same PID in the marker, game supervisor and restart.
+            if(superdrasticTest) {
+                execl("/usr/libexec/banana/run-superdrastic-lite-test","run-superdrastic-lite-test",rom.c_str(),(char*)nullptr);
+                _exit(126);
+            }
             if(nativeGbads) {
                 execl(DuoGbadsOwner::launcher,DuoGbadsOwner::launcher,rom.c_str(),(char*)nullptr);
                 _exit(126); // never execute a fallback stock or DRM-master route

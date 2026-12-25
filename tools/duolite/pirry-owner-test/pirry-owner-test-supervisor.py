@@ -8,13 +8,13 @@ RUNTIME=Path("/usr/lib/banana/owner-saturn-test")
 OWNER_SESSION="duolite-pirry-owner-test-v1"
 def require(ok,message):
     if not ok:raise ValueError(message)
-def immutable_file(path):
+def immutable_file(path,limit=2*1024*1024):
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
     try:
         st=os.fstat(fd)
         require(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_gid==0 and not (st.st_mode&0o022) and
                 os.fstatvfs(fd).f_flag&os.ST_RDONLY,"private owner file is not immutable "+str(path))
-        require(0<st.st_size<=2*1024*1024,"private immutable file size out of bounds "+str(path))
+        require(0<st.st_size<=limit,"private immutable file size out of bounds "+str(path))
         with os.fdopen(fd,"rb",closefd=False) as stream:
             return stream.read(st.st_size+1)
     finally:os.close(fd)
@@ -26,6 +26,8 @@ def preflight_files():
         p=Path("/etc/banana")/denied
         require(not p.exists() and not p.is_symlink(),"public/OTA marker forbidden")
     require(os.access(RUNTIME/"yabasanshiro",os.X_OK) and not (RUNTIME/"yabasanshiro").is_symlink(),"missing private Pirry binary")
+    require(hashlib.sha256(immutable_file(RUNTIME/"yabasanshiro",4*1024*1024)).hexdigest()==
+            "3964f56ab91517cfb465229da7770037e0bfa44fbabc702cb2836ccdd9ecd310","private exact Pirry binary mismatch")
     expected={RUNTIME/"libSDL2-2.0.so.0":"1d6249c3e1cea0d456b9df0f234b33da58fd53ebc61972f8a1a2d9a580662209",
         Path("/usr/share/banana/pirry/fonts/Roboto-Regular.ttf"):"b2efabca5ea4bc56eea829713706b5cd0788b82aca153bd4adde9b1573933b4f",
         Path("/usr/share/banana/pirry/fonts/Roboto-Bold.ttf"):"9287925cae90ac480804094ff0876832065e2db116470da1f524d79ed9c18b70",

@@ -36,7 +36,7 @@ EXACT={
  "bananads-native":{"usr/bin/bananads"},
  "pce-native":{"usr/lib/libretro/mednafen_pce_fast_libretro.so"},
  "pc98-profile":{"usr/libexec/banana/sa-settings-kyuhachi.py"},
- "frontend-latency":{"usr/bin/bananafront","usr/sbin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront",
+ "frontend-latency":{"usr/bin/bananafront","usr/sbin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront","usr/libexec/banana/duolite-shared-ra-audio.py",
      "usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json","usr/libexec/banana/duolite-audio-evidence"},
 }
 PREFIX={
@@ -131,7 +131,7 @@ REQUIRED={
  "bananads-native":set(EXACT["bananads-native"]),
  "pce-native":set(EXACT["pce-native"]),
  "pc98-profile":set(EXACT["pc98-profile"]),
- "frontend-latency":{"usr/bin/bananafront","usr/sbin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront","usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json"}
+ "frontend-latency":{"usr/bin/bananafront","usr/sbin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront","usr/libexec/banana/duolite-shared-ra-audio.py","usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json"}
 }
 REQUIRED["duckstation"]|=DUCK_RESOURCES
 REQUIRED["superdrastic"]|=SUPER_PAYLOAD
@@ -251,7 +251,16 @@ def transform(old,changed,version,manifest,components):
                 if nxt["kind"]=="file":break
                 target=safe_link(target,nxt["target"])
             else:
-                need(old.entries.get(target,("",))[0]=="R","expanded symlink unapproved target")
+                existing=old.entries.get(target,("",))
+                if existing[0]=="S":
+                    need(existing[3:5]==(0,0),"old provider alias not root-owned")
+                    target=safe_link(target,existing[5]);continue
+                need(existing[0]=="R" and existing[3:5]==(0,0),"expanded symlink unapproved target")
+                if path.startswith("usr/lib/") and re.search(r"\.so(?:\.|$)",path):
+                    with old.path.open("rb") as f:
+                        f.seek(old.data_start+existing[6]);eh=f.read(min(20,existing[5]))
+                    need(len(eh)==20 and eh[:6]==b"\x7fELF\x02\x01" and int.from_bytes(eh[18:20],"little")==183,
+                         "old provider link target not actual native ELF")
                 break
         else:need(False,"expanded symlink chain too long")
     registry,hidden=replace_registry(old.read(SA["REGISTRY"],128*1024),old.read(SA["WITHHELD"],128*1024))

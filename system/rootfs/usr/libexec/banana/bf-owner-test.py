@@ -148,6 +148,7 @@ def launch_process(pid):
 
 def immutable_snapshot(root,system,core):
     # Same actual immutable root, not a writable bind mount or /data provider.
+    need(system in SYSTEMS and core==CORE_PREFIX+SYSTEMS[system][0]+"_libretro.so","wrong scoped BF snapshot core/system")
     need(os.statvfs(root).f_flag&os.ST_RDONLY,'private BF test needs read-only root')
     paths={MARK,OWNER,'etc/banana/board','etc/banana/update-family','usr/bin/bananafront',core.lstrip('/')}
     paths.update(PINS[SYSTEMS[system][0]][2])

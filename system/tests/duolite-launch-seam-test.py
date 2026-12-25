@@ -16,7 +16,7 @@ class DuoLaunch(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory(prefix='duo-launch-')
         self.addCleanup(self.temp.cleanup)
         self.r=Path(self.temp.name)
-        for p in ('data/banana','data/retroarch','data/retroarch/cores','data/roms/nes','data/saves','run/banana','etc/banana','cores','lib','bin','usr/share/banana'):
+        for p in ('data/banana','data/retroarch','data/retroarch/cores','data/roms/nes','data/saves','data/saves/psx','run/banana','etc/banana','cores','lib','bin','usr/share/banana'):
             (self.r/p).mkdir(parents=True)
         self.rom=self.r/'data/roms/nes/local.nes'
         self.rom.write_bytes(b'portable launch fixture')
@@ -29,7 +29,7 @@ class DuoLaunch(unittest.TestCase):
         for c in ('banananes','fceumm'):
             self.put(f'cores/{c}_libretro.so','fixture core')
         self.put('data/retroarch/cores/foreign_libretro.so','foreign core')
-        for f in ('run-retroarch','run-bananafront','emulator-defaults','duolite-launch-hardware','raw-console-saves.py','ps1-lite-storage.py','kairo98-lite-storage.py'):
+        for f in ('run-retroarch','run-bananafront','emulator-defaults','duolite-launch-hardware','raw-console-saves.py','ps1-lite-storage.py','ps1-save-lock.py','kairo98-lite-storage.py'):
             self.put('lib/'+f,self.localize((LIB/f).read_text()))
         self.put('lib/board','#!/bin/sh\ncat "$TEST_ROOT/etc/banana/board"\n')
         self.put('lib/ra-secrets','#!/bin/sh\nexit 0\n')

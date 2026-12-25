@@ -589,7 +589,7 @@ def state_scope(data,system,core,frontend,overrides=()):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("policy", "select", "guard", "recover", "gba", "states"))
+    p.add_argument("action", choices=("policy", "select", "select-guard", "guard", "recover", "gba", "states"))
     p.add_argument("--data", type=Path, default=Path("/data"))
     p.add_argument("--run", type=Path, default=Path("/run/banana"))
     p.add_argument("--template", type=Path, default=Path("/etc/banana/retroarch.cfg"))
@@ -608,9 +608,15 @@ def main():
         if args.action == "policy":
             # Read the untouched config before the legacy sort normalizer.
             print(policy(d, args.system, args.core, args.rom, cfg, args.template))
-        elif args.action == "select":
+        elif args.action in ("select", "select-guard"):
+            combined = args.action == "select-guard"
+            if combined and board_name() != "duolite":
+                raise Unsafe("combined save setup requires Duo Lite")
             selected = select(d, args.run, args.system, args.core, args.rom, cfg, args.override, args.template)
             if selected:
+                # Publish the path only after the existing recovery journal is durable.
+                if combined:
+                    guard(d, cfg, selected)
                 print(selected)
         elif args.action == "gba":
             gba_guard(d,args.rom,args.core)

@@ -856,10 +856,14 @@ esac
 # if RetroArch writes an append setting on shutdown or the unit loses power.
 RAW=
 if [ "$RAW_POLICY" = candidate ]; then
-    RAW=$(/usr/bin/python3 "$RAW_HELPER" select --system "${BANANA_SYSTEM:-}" --core="$CORE" --rom="$ROM" \
+    raw_action=select
+    if [ "$DUO" = 1 ]; then raw_action=select-guard; fi
+    RAW=$(/usr/bin/python3 "$RAW_HELPER" "$raw_action" --system "${BANANA_SYSTEM:-}" --core="$CORE" --rom="$ROM" \
         --override "${BANANA_RA_PROFILE_CONFIG:-}" --override "${BANANA_RA_PROFILE_APPEND:-}") || exit 1
     if [ -n "$RAW" ]; then
-        /usr/bin/python3 "$RAW_HELPER" guard --folder "$RAW" || exit 1
+        if [ "$raw_action" = select ]; then
+            /usr/bin/python3 "$RAW_HELPER" guard --folder "$RAW" || exit 1
+        fi
         printf 'savefile_directory = "%s"\n' "$RAW" >> "$SCFG"
     fi
 fi

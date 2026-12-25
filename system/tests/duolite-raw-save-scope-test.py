@@ -25,6 +25,33 @@ class Lite(unittest.TestCase):
         p=self.d/"roms"/s/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b"fixture ROM "+s.encode());return p
     def select(self,s,c,p):
         return raw.select(self.d,self.run,s,"/usr/lib/libretro/"+c+"_libretro.so",p,self.cfg,[])
+    def test_combined_guard_and_recovery(self):
+        import io
+        rom=self.rom("nes","한글 test.nes")
+        initial=self.cfg.read_bytes()
+        args=["raw","select-guard","--system","nes","--rom",str(rom),
+              "--core","/usr/lib/libretro/banananes_libretro.so",
+              "--data",str(self.d),"--run",str(self.run)]
+        marker=self.cfg.parent/".banana-console-save-dir.keep"
+        def execute(board):
+            with patch.object(raw,"board_name",return_value=board), patch("sys.argv",args), \
+                    patch("sys.stdout",new_callable=io.StringIO) as out, patch("sys.stderr",new_callable=io.StringIO):
+                return raw.main(),out.getvalue()
+        self.assertEqual(execute("rgds"),(1,""))
+        self.assertFalse(marker.exists())
+        folder=self.d/"saves/nes"
+        self.assertEqual(execute("duolite"),(0,str(folder)+"\n"))
+        journal=marker.read_bytes()
+        self.assertEqual(execute("duolite"),(1,""))
+        self.assertEqual(marker.read_bytes(),journal)
+        self.cfg.write_bytes(initial.replace(str(self.d/"saves").encode(),str(folder).encode()))
+        raw.guard(self.d,self.cfg)
+        self.assertEqual(self.cfg.read_bytes(),initial)
+        self.assertFalse(marker.exists())
+        with patch.object(raw,"select",return_value=None), patch.object(raw,"guard") as guard:
+            self.assertEqual(execute("duolite"),(0,""))
+            guard.assert_not_called()
+
     def test_default_nes_cross_core_and_no_state_mixing(self):
         rom=self.rom("nes","same.nes")
         f=self.select("nes","banananes",rom)/"same.srm";f.write_bytes(b"old")

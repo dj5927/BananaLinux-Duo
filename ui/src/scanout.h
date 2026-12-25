@@ -12,7 +12,7 @@ namespace banana
 
 	// Fit a logical canvas into a native panel, with clockwise rotation and black borders.
 	inline size_t fitScanout(uint8_t* dst, size_t pitch, int width, int height, int rotation,
-		const uint32_t* src, int sw, int sh, const ScanoutRect* changed = nullptr)
+		const uint32_t* src, int sw, int sh, const ScanoutRect* changed = nullptr, bool liteVector = false)
 	{
 		bool sideways = rotation == 90 || rotation == 270;
 		int ow = sideways ? height : width, oh = sideways ? width : height;
@@ -81,7 +81,33 @@ namespace banana
             band.resize(size_t(span) * bandH);
             for (int by = y0; by < y1; by += bandH) {
                 const int ny = std::min(bandH, y1-by);
-                for (int bx = x0; bx < x1; bx += tileW) {
+                int firstScalar=x0;
+                if(liteVector && ny==4){
+                    // Four source-column samples by four source rows, then
+                    // transpose into four contiguous cached physical rows.
+                    // The exact nearest-neighbor indices (including duplicated
+                    // 8:9 samples) are shared with the scalar path below.
+                    using V=uint32_t __attribute__((vector_size(16)));
+                    const int r0=rows[by], r1=rows[by+1], r2=rows[by+2], r3=rows[by+3];
+                    const bool contiguous=r1==r0-1 && r2==r0-2 && r3==r0-3;
+                    auto gather=[&](int x){
+                        const uint32_t* row=src+columns[x];
+                        if(contiguous){V v;std::memcpy(&v,row+r3,sizeof v);return __builtin_shufflevector(v,v,3,2,1,0);}
+                        return V{row[r0],row[r1],row[r2],row[r3]};
+                    };
+                    int prev=-1;V prior{};
+                    auto take=[&](int x){int at=columns[x];if(at!=prev){prior=gather(x);prev=at;}return prior;};
+                    for(int x=x0;x+4<=x1;x+=4){
+                        V a=take(x),b=take(x+1),c=take(x+2),d=take(x+3);
+                        V ab0=__builtin_shufflevector(a,b,0,4,1,5),ab1=__builtin_shufflevector(a,b,2,6,3,7);
+                        V cd0=__builtin_shufflevector(c,d,0,4,1,5),cd1=__builtin_shufflevector(c,d,2,6,3,7);
+                        V out[4]={__builtin_shufflevector(ab0,cd0,0,1,4,5),__builtin_shufflevector(ab0,cd0,2,3,6,7),
+                                  __builtin_shufflevector(ab1,cd1,0,1,4,5),__builtin_shufflevector(ab1,cd1,2,3,6,7)};
+                        for(int y=0;y<4;y++)std::memcpy(band.data()+size_t(y)*span+x-x0,&out[y],sizeof(V));
+                        firstScalar=x+4;
+                    }
+                }
+                for (int bx = firstScalar; bx < x1; bx += tileW) {
                     const int nx = std::min(tileW, x1-bx);
                     for (int x = bx; x < bx+nx; ++x) {
                         const int col = columns[x];

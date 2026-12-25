@@ -36,6 +36,7 @@ namespace banana
 		// BANANA_BOTTOM selects an explicit second connector, including a different type and native size.
 		bool open(const std::string& top, std::string& err, bool deferDuoModeset = false);
         bool duoLiteGeometry() const;
+        void enableLiteVectorScanout(bool enabled) { liteVectorScanout=enabled; }
         bool beginQtDiagnostic();
         bool qtDiagnosticActive() const{return qtDiagnostic;}
         bool presentQtDiagnostic(const uint32_t* pixels,uint64_t sequence);
@@ -135,6 +136,7 @@ namespace banana
 
 	private:
         bool homeActive = false, homeDisabled = false;
+        bool liteVectorScanout = false; // explicit Lite board/geometry opt-in only
         DuoDisplayTrace duoTrace;
         DuoFirstPresentTrace firstPresentTrace;
         void traceFirstAccepted(unsigned lane,uint64_t cookie);

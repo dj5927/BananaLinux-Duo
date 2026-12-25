@@ -90,6 +90,37 @@ the old 8cd target, and remains hidden without the marker.
    and both within unchanged A/B budget. B remains OTA-unprofiled; actual
    QEMU positive proof is nonphysical. Only B after full gates may proceed
    to separately approved private signed local profile/final SD procedure.
+7. With explicit owner acknowledgement of a disposable external SD and its
+   data-loss/backup scope, independently approve the actual B root/profile
+   preparation. Prepare and finalize the private signed local OTA profile
+   using the separate reviewed tools in DUOLITE-PRIVATE-LOCAL-OTA.md. The
+   finalizer must show exact B plus only three root:root 0444 public profile
+   files. The private signing key is kept separately owner-only and is
+   never an image/assembly input, output or delivery file.
+8. Use assemble-private-ota-owner-sd.py review-template with the original
+   witness, sealed manifest, clean boot assets, owner firmware policy/bytes,
+   seven-SA review, exact packed B and its receipt, actual A/B marker proof
+   and Qt probe, finalized profiled root and exact finalizer/review receipts,
+   pinned host-tools manifest, disposable SD acknowledgement and fresh output
+   file. Review its exact SHA independently before build. The build command
+   accepts the same actual inputs plus --review/--review-sha and a fresh
+   ordinary output directory. It rechecks every B and final packed inode,
+   only three public profile additions, current kernel/modules and public
+   Ed25519 identity. It uses the existing fresh GPT/FAT16/BLS and identical
+   profiled A/B roots, unchanged one-GiB slots, zero tails and exact gzip
+   readback. The three-partition initial layout still creates the exFAT
+   user-data area at first boot; no physical disk or existing data is touched.
+9. Run the same controller's verify command against exact reviewed inputs,
+   actual image and image receipt+approved SHA, and fresh replay receipt.
+   It independently decodes the entire actual gzip, validates GPT mirror,
+   FAT16 files, BLS root-A PARTUUID, raw SHA, both exact packed A/B roots and
+   zero slot tails. Deliver only the exact independently verified regular
+   image, receipt/checksum, owner-only notice, and instructions to the
+   owner's local drive. No key, firmware archive, loose root, or public
+   upload. Signed private local updates are a separate strictly newer
+   release workflow; an older installed disabled image cannot accept this
+   same-version profile as an update. Physical boot and rollback still
+   require the owner's supervised test.
 
 No actual stage/compose/profile/key executes merely by reading or committing
 this source procedure. Every real output needs the independent exact review.

@@ -7,13 +7,21 @@ ifneq ($(BR2_BANANA_SM7750_BETA3_CANDIDATE):$(BR2_PACKAGE_QT6BASE_BANANA_WAYLAND
 $(error SM7750 Qt runtime requires exact opt-in candidate configuration)
 endif
 # GNU Make 4.3 hit a parser segfault expanding .VARIABLES/foreach across the
-# much larger Qt/Wayland graph. Inspect the exact command-line assignments
-# instead, and refuse mechanisms that could conceal those assignments.
+# much larger Qt/Wayland graph. Buildroot intentionally clears MAKEOVERRIDES
+# before parsing external packages. GNU Make 4.3's automatic original
+# command-variable roster is still present: require it and inspect its literal
+# assignments (never evaluate their contents or scan all package variables).
 ifneq ($(filter command line override,$(origin MAKEOVERRIDES) $(origin MAKEFLAGS)),)
 $(error SM7750 Qt runtime rejects overridden Make command-line controls)
 endif
-SM7750_QT_ALLOWED_ARGS := O=% BR_ORIG_UMASK=% BR2_EXTERNAL=% BR2_DL_DIR=% BR2_CCACHE_DIR=% BR2_PRIMARY_SITE=% BR2_BACKUP_SITE=% BR2_CMAKE_CANDIDATES=% BR2_JLEVEL=% SM7750_QT_RUNTIME_OPT_IN=% SM7750_QT_REVIEWED_LEGAL_SHA256=%
-ifneq ($(filter-out $(SM7750_QT_ALLOWED_ARGS),$(MAKEOVERRIDES)),)
+ifneq ($(MAKE_VERSION):$(origin -*-command-variables-*-),4.3:automatic)
+$(error SM7750 Qt runtime requires reviewed GNU Make command-variable roster)
+endif
+ifeq ($(strip $(value -*-command-variables-*-)),)
+$(error SM7750 Qt runtime requires nonempty original command-variable roster)
+endif
+override SM7750_QT_ALLOWED_ARGS := O=% BR_ORIG_UMASK=% BR2_EXTERNAL=% BR2_DL_DIR=% BR2_CCACHE_DIR=% BR2_PRIMARY_SITE=% BR2_BACKUP_SITE=% BR2_CMAKE_CANDIDATES=% BR2_JLEVEL=% SM7750_QT_RUNTIME_OPT_IN=% SM7750_QT_REVIEWED_LEGAL_SHA256=%
+ifneq ($(filter-out $(SM7750_QT_ALLOWED_ARGS),$(value -*-command-variables-*-)),)
 $(error SM7750 Qt runtime rejects command line target/source overrides)
 endif
 ifneq ($(origin BR2_PRIMARY_SITE):$(origin BR2_BACKUP_SITE):$(strip $(BR2_PRIMARY_SITE)$(BR2_BACKUP_SITE)),command line:command line:)

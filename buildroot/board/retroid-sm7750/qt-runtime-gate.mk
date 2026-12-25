@@ -14,7 +14,9 @@ endif
 ifneq ($(filter command line override,$(origin MAKEOVERRIDES) $(origin MAKEFLAGS)),)
 $(error SM7750 Qt runtime rejects overridden Make command-line controls)
 endif
-ifneq ($(MAKE_VERSION):$(origin -*-command-variables-*-),4.3:automatic)
+# Buildroot preserves the actual Make version in RUNNING_MAKE_VERSION before
+# the separately named target/host make package clobbers MAKE_VERSION.
+ifneq ($(RUNNING_MAKE_VERSION):$(origin -*-command-variables-*-),4.3:automatic)
 $(error SM7750 Qt runtime requires reviewed GNU Make command-variable roster)
 endif
 ifeq ($(strip $(value -*-command-variables-*-)),)

@@ -83,6 +83,9 @@ def exercise(args,t,bits):
         (t/'wpctl.log').write_bytes(q.stderr)
         return q.returncode==0 and b'banana-local' in q.stdout
     frames=[960,11520,480]
+    if args.nes:
+        import nes_tone
+        reference=nes_tone.direct(cmd,env,root,t,args.nes)
     try:
         start('pipewire','-c',str(t/'sink.conf'))
         wait(lambda:(rt/'banana-front').is_socket())
@@ -97,7 +100,7 @@ def exercise(args,t,bits):
                 time.sleep(.2)
         if args.handoff:
             import handoff
-            handoff.run(cmd,env,root,t)
+            handoff.run(cmd,env,root,t,args.nes)
             time.sleep(.2)
         elif args.menu:
             q=sp.run(cmd(Path('menu-cold' if args.cold else 'menu').resolve(),str(root/'usr/share/banana/rnds/sounds')),env=dict(env,ALSA_CONFIG_PATH='/usr/share/banana/front-audio/client.conf' if args.cold else str(t/'client.conf')),capture_output=True,timeout=12)
@@ -138,7 +141,12 @@ def exercise(args,t,bits):
             blocks[-1].append(i)
         print('menu active frames',list(map(len,blocks)))
         if args.handoff:
-            blocks=handoff.verify(buf,blocks)
+            if args.nes:
+                if len(blocks)!=5:raise ValueError("expected five audio groups")
+                nes_tone.compare(buf,blocks[2][0],reference)
+                blocks=nes_tone.verify(buf,blocks)
+            else:
+                blocks=handoff.verify(buf,blocks)
             marker=[i for b in blocks for i in b]
         if len(blocks)!=(4 if args.handoff else 2) or not all(len(b)>100 for b in blocks):raise ValueError('missing menu cue')
         if any(abs(buf[i]-buf[i+1])>8 for i in marker):raise ValueError('mono routing')
@@ -155,7 +163,9 @@ if __name__=='__main__':
     parser.add_argument("--prime",action="store_true")
     mode.add_argument('--cold',type=Path,metavar='CLIENT_CONF')
     parser.add_argument('--handoff',action='store_true')
+    parser.add_argument('--nes', choices=('fceumm','banananes'))
     args=parser.parse_args()
+    if args.nes:args.handoff=True
     if args.handoff and not args.cold:parser.error('--handoff requires --cold CLIENT_CONF')
     if args.cold:
         if args.prime or Path('/run/banana/asound.conf').exists():

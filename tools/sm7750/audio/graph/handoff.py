@@ -3,11 +3,14 @@ import subprocess as sp
 import select
 
 
-def run(cmd, env, root, t):
+def run(cmd, env, root, t, core=None):
     client = dict(env, ALSA_CONFIG_PATH='/usr/share/banana/front-audio/client.conf')
     menu = cmd(Path('menu-handoff').resolve(), str(root/'usr/share/banana/rnds/sounds'))
     game = cmd(root/'usr/bin/retroarch', '-v', '-c', str(Path('test.cfg').resolve()),
                '-L', str(Path('cue_libretro.so').resolve()), '--max-frames=48')
+    if core:
+        import nes_tone
+        game = nes_tone.command(cmd, root, t, core)
     with (t/'home.log').open('wb') as log, sp.Popen(
             menu, env=client, stdin=sp.PIPE, stdout=sp.PIPE, stderr=log) as ui:
         try:

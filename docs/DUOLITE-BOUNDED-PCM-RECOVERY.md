@@ -29,3 +29,17 @@ official supported SM7750 architecture also uses shared PipeWire. Do
 not blindly reduce hardware buffer size or alter speaker power/EQ;
 a broker requires independent physical route, stereo, jack and power
 qualification first.
+
+The Lite-only reopen path refreshes ALSA's global config after joining
+the previous opener and confirming the old PCM is absent. If refresh
+fails, it refuses the new open instead of accessing stale shared/direct
+routing. Stock other models do not change. Actual audio mock covers both
+successful refresh and failing refresh with no attempted PCM open.
+
+Private Lite timing labels BANANA_DUOLITE_BF_FIRST_GAME_PRESENT and
+BANANA_DUOLITE_BF_RESUME_GAME_PRESENT carry the absolute CLOCK_MONOTONIC
+milliseconds observed by the existing completed DRM event path. A new
+actual core frame must submit and change pending to complete; partial
+dual-panel completion, rejected submits, duplicates, old menu frames,
+changed DRM route and stale/no pending events are not counted. No wait,
+new rendering, or synthetic display latency result is added.

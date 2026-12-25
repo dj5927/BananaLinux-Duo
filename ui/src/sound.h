@@ -34,7 +34,10 @@ namespace banana
 		// Request close on the sound worker. Legacy wait is bounded; a
 		// Duo game must check waitReleased before opening another owner.
 		void release(bool wait = true);
-		bool waitReleased(int timeout_ms); // true only after hardware close completes
+		// Exact shared anchor can remain only after private guest admission.
+		// allowShared=false forces ordinary direct route for isolated SAs.
+		void releaseForGuest(bool wait, bool allowShared);
+		bool waitReleased(int timeout_ms); // true after client release and validated route
 		std::atomic<bool> enabled{true};
 		std::atomic<float> gain{ 1.0f };	// Settings > Look & sound > Sound > Menu sounds: 1 Normal, less Quiet
 
@@ -48,6 +51,8 @@ namespace banana
 		bool stop = false, closeNow = false, closeAfterQueued = false;
 		const bool duoWarm, trace;
 		bool duoOwned = true; // Under m. Only prime() after an explicit handoff can reclaim it.
+		bool guestAudio = false, guestShared = false; // Under m, cleared after guest reap.
+		void releaseImpl(bool wait,bool guest,bool allowShared);
 		std::shared_ptr<const Clip> priming;
 		bool primingRetried = false; // one recovery for an actual route change during setup
 		std::chrono::steady_clock::time_point queuedAt;

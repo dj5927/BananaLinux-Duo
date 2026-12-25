@@ -38,6 +38,9 @@ int __wrap_access(const char *p, int mode)
 int __real_unlink(const char *);
 int __wrap_unlink(const char *p)
 { char q[1024]; return __real_unlink(redirect(p,q,sizeof q)); }
+int __real_lstat(const char *, struct stat *);
+int __wrap_lstat(const char *p, struct stat *st)
+{ char q[1024]; return __real_lstat(redirect(p,q,sizeof q),st); }
 
 static void fixture(const char *path, const char *s)
 {
@@ -145,5 +148,30 @@ int main(int argc, char **argv)
 	assert(duo_audio_pid == 0 && !sound_ready && route_has("playback.pcm \"null\""));
 	puts("PASS hung UCM process group terminated without publishing the proposed route");
 	unlink("/force-ucm-hang");
+	unlink("/run/banana/bt/hold");
+	fixture("/etc/banana/board","duolite\n");
+	fixture("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n");
+	fixture("/etc/banana/duolite-owner-shared-audio-test","duolite-shared-audio-owner-test-v1\n");
+	assert(duo_shared_allowed());
+	struct duo_route shared=duo_audio_target();
+	assert(shared.shared&&(shared.output==DUO_SPEAKER||shared.output==DUO_HEADPHONES));
+	assert(!duo_publish_audio(&shared));
+	assert(route_has("pcm.banana_lite_shared { type dmix")&&route_has("period_size 960 buffer_size 2880"));
+	char reservation[64];snprintf(reservation,sizeof reservation,"%d 1\n",(int)getpid());
+	fixture(DUO_SHARED_OWNER,reservation);
+	fixture(DUO_SHARED_EXCLUSIVE,"");
+	duo_audio_due=mono();duo_audio_poll(mono());
+	assert(duo_active.shared&&!duo_audio_pid&&duo_shared_exists(DUO_SHARED_QUIESCE));
+	unlink(DUO_SHARED_OWNER);duo_audio_poll(mono()+0.1);
+	assert(!duo_active.shared&&!duo_audio_pid&&!duo_shared_exists(DUO_SHARED_QUIESCE)&&!route_has("banana_lite_shared"));
+	unlink(DUO_SHARED_EXCLUSIVE);
+	duo_audio_poll(mono()+0.2);
+	assert(duo_active.shared&&!duo_audio_pid&&route_has("banana_lite_shared"));
+	fixture(DUO_SHARED_OWNER,"2147483647 1\n");
+	assert(!duo_shared_owner()&&!duo_shared_exists(DUO_SHARED_OWNER));
+	fixture(DUO_SHARED_REFUSED,"");duo_audio_poll(mono()+0.3);
+	assert(!duo_active.shared&&!duo_audio_pid&&!route_has("banana_lite_shared"));
+	fixture("/etc/banana/update-enabled","");assert(!duo_shared_allowed());
+	puts("PASS private shared route quiesce blocks live reservation, exclusive/failure direct fallback without UCM, OTA denied");
 	return 0;
 }

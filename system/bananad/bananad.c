@@ -55,6 +55,7 @@
 #include <linux/netlink.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <syslog.h>
 #include <time.h>
@@ -99,6 +100,7 @@ static void leds_update(void);
 static void audio_route(void);
 static void duo_audio_request(void);
 static void duo_audio_stop(void);
+static int duo_shared_sleep_quiesce(void);
 static pid_t sound_child;	/* (the sound's setup at start, sound_start) */
 static void undim(void);
 static void find_bottom_bl(void);
@@ -1244,7 +1246,13 @@ static void suspend_now(const char *why)
 {
 	/* (stopping: a TERM the loop took while it was busy, the stop next: no sleep before it) */
 	if (powering_off() || stopping) { static int told; if (!told++) say("no sleep (%s): shutting down", why); return; }
-	if (duolite) duo_volume_cancel(&duo_volume_hold);
+	if (duolite) {
+		duo_volume_cancel(&duo_volume_hold);
+		if (duo_shared_sleep_quiesce() < 0) {
+			sleep_log("sleep cancelled: private shared audio owner still closing");
+			return;
+		}
+	}
 	term_to_loop = 0;	/* (a TERM while asleep or dark: gone at once, see on_term) */
 	double t0 = mono();
 	/* the panels dark first: the pre-sleep hooks (Wi-Fi down and its driver unloaded, Bluetooth down) take ~2 s on the
@@ -1259,6 +1267,7 @@ static void suspend_now(const char *why)
 	if (game && sleep_tree_stop(&paused_tree,game,0)) {
 		sleep_tree_resume(&paused_tree);
 		backlights_power(!lid_closed);
+		if(duolite) duo_audio_request();
 		sleep_log("sleep cancelled: could not pause the complete game process tree");
 		return;
 	}
@@ -1589,6 +1598,100 @@ static int duo_audio_published, duo_audio_killed;
 #define DUOLITE_ROUTE_HELPER "/usr/libexec/banana/duolite-audio"
 #endif
 
+#define DUO_SHARED_OWNER "/run/banana/duolite-shared-audio-owner"
+#define DUO_SHARED_QUIESCE "/run/banana/duolite-shared-audio-quiesce"
+#define DUO_SHARED_REFUSED "/run/banana/duolite-shared-audio-refused"
+#define DUO_SHARED_EXCLUSIVE "/run/banana/duolite-shared-audio-exclusive"
+static int duo_shared_file(const char *path,const char *bytes)
+{
+	int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+	if(fd<0)return 0;
+	struct stat st;
+	char b[128];
+	ssize_t n=read(fd,b,sizeof b);
+	#ifdef BANANA_DUOLITE_SHARED_AUDIO_TEST
+	const uid_t uid=geteuid();const gid_t gid=getegid();
+#else
+	const uid_t uid=0;const gid_t gid=0;
+#endif
+	int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==uid&&st.st_gid==gid&&
+		(st.st_mode&07777)==0644&&n==(ssize_t)strlen(bytes)&&!memcmp(b,bytes,(size_t)n);
+	close(fd);
+	return ok;
+}
+static int duo_shared_exists(const char *path)
+{
+	struct stat st;
+	return lstat(path,&st)==0;
+}
+static int duo_shared_allowed(void)
+{
+	#ifndef BANANA_DUOLITE_SHARED_AUDIO_TEST
+	struct statvfs st;
+	if(statvfs("/",&st)||!(st.f_flag&ST_RDONLY))return 0;
+#endif
+	return duo_shared_file("/etc/banana/board","duolite\n")&&
+		duo_shared_file("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n")&&
+		duo_shared_file("/etc/banana/duolite-owner-shared-audio-test","duolite-shared-audio-owner-test-v1\n")&&
+		!duo_shared_exists("/etc/banana/update-enabled");
+}
+static int duo_shared_requested(const struct duo_route *r)
+{
+	return (r->output==DUO_SPEAKER||r->output==DUO_HEADPHONES)&&duo_shared_allowed()&&
+		!duo_shared_exists(DUO_SHARED_REFUSED)&&!duo_shared_exists(DUO_SHARED_EXCLUSIVE);
+}
+static int duo_shared_owner(void)
+{
+	/* Reservation is written before snd_pcm_open, and removed only after
+	 * close. Invalid/malformed live marker must not be treated as permission. */
+	if(!duo_shared_exists(DUO_SHARED_OWNER))return 0;
+	if(pid_of(DUO_SHARED_OWNER))return 1;
+	/* A vanished process has no retained fd; a malformed marker remains
+	 * fail-closed instead of racing a just-created reservation. */
+	FILE *f=fopen(DUO_SHARED_OWNER,"r");
+	int pid=0;unsigned long long started=0;
+	int got=f?fscanf(f,"%d %llu",&pid,&started):0;
+	if(f)fclose(f);
+	if(got==2&&pid>0&&started) {
+		int live=kill(pid,0);
+		if(live<0&&errno==ESRCH){unlink(DUO_SHARED_OWNER);return 0;}
+		if(live==0){
+			char path[32],buf[1024];
+			snprintf(path,sizeof path,"/proc/%d/stat",pid);
+			FILE *stat=fopen(path,"r");
+			if(stat&&fgets(buf,sizeof buf,stat)){
+				char *q=strrchr(buf,')');
+				if(q){q+=2;for(int i=0;i<19&&*q;i++){while(*q&&*q!=' ')q++;while(*q==' ')q++;}
+					unsigned long long actual=strtoull(q,NULL,10);
+					if(actual&&actual!=started){fclose(stat);unlink(DUO_SHARED_OWNER);return 0;}
+				}
+			}
+			if(stat)fclose(stat);
+		}
+	}
+	return 1;
+}
+static int duo_shared_quiesce(void)
+{
+	if(!duo_shared_exists(DUO_SHARED_QUIESCE)) {
+		int fd=open(DUO_SHARED_QUIESCE,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0644);
+		if(fd<0)return -1;
+		if(close(fd))return -1;
+	}
+	return duo_shared_owner()?-1:0;
+}
+static int duo_shared_sleep_quiesce(void)
+{
+	if(!duo_audio_published||!duo_active.shared)return 0;
+	const double deadline=mono()+3.5;
+	do {
+		if(duo_shared_quiesce()==0)return 0;
+		usleep(20000);
+	} while(mono()<deadline);
+	/* Cancel sleep rather than suspend with an extra retained owner. */
+	unlink(DUO_SHARED_QUIESCE);
+	return -1;
+}
 static void duo_audio_request(void) { duo_audio_due = mono(); }
 
 static struct duo_route duo_audio_target(void)
@@ -1605,6 +1708,7 @@ static struct duo_route duo_audio_target(void)
 	} else if (access(BT_AUDIO_DIR "/hold", F_OK) == 0) r.output = DUO_HOLD;
 	else if (headphones_in()) r.output = DUO_HEADPHONES;
 	else { r.output = DUO_SPEAKER; r.eq = access(duo_eq_library, R_OK) == 0; }
+	r.shared=duo_shared_requested(&r);
 	return r;
 }
 
@@ -1638,6 +1742,7 @@ static int duo_publish_audio(const struct duo_route *r)
 	if (c < 0 || duo_atomic_text("/run/banana/mixer", mixer) < 0) return -1;
 	duo_active = *r;
 	duo_audio_published = 1;
+	if(r->output!=DUO_NO_CARD)unlink(DUO_SHARED_QUIESCE);
 	/* On incomplete/neutral transitions do not force a running game onto
 	 * ALSA null. A successful switch uses the established RetroArch protocol. */
 	if (c > 0 && r->output != DUO_NO_CARD) {
@@ -1698,11 +1803,25 @@ static void duo_audio_poll(double now)
 			say("Duo audio: route failed, retrying while the safe null route remains");
 		}
 	}
+	if(duo_audio_published && duo_active.shared!=duo_shared_requested(&duo_active))duo_audio_due=now;
 	if (now < duo_audio_due) return;
 	struct duo_route r = duo_audio_target();
 	if (duo_audio_published && duo_select_route(&r, &duo_active)) {
+		/* Resume from private audio quiesce without a stale route. */
+		if(!duo_shared_owner())unlink(DUO_SHARED_QUIESCE);
 		duo_audio_due = now + (r.output == DUO_NO_CARD ? 1 : 4);
 		return;
+	}
+	if(duo_audio_published && duo_active.shared && duo_shared_quiesce()<0) {
+		duo_audio_due=now+0.05;return; // no UCM/route publication until retained fd gone
+	}
+	if(duo_audio_published && duo_active.shared!=r.shared) {
+		struct duo_route same=duo_active;same.shared=r.shared;
+		if(duo_select_route(&r,&same)) {
+			/* Ownership policy only, no amp/mixer/UCM transition. */
+			if(duo_publish_audio(&r)<0){duo_audio_due=now+0.25;return;}
+			sound_ready=1;duo_audio_due=now+4;return;
+		}
 	}
 	if (r.output == DUO_NO_CARD) {
 		sound_ready = 0;

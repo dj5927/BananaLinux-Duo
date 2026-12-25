@@ -4,7 +4,7 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT HUP INT TERM
-mkdir -p "$w"/run/banana/bt "$w"/proc/asound "$w"/sys/class/hwmon/hwmon0 "$w"/sys/bus/i2c/drivers/aw86927-haptics/3-005a
+mkdir -p "$w"/etc/banana "$w"/run/banana/bt "$w"/proc/asound "$w"/sys/class/hwmon/hwmon0 "$w"/sys/bus/i2c/drivers/aw86927-haptics/3-005a
 printf '%s\n' pwmfan > "$w"/sys/class/hwmon/hwmon0/name
 printf %s original > "$w"/sys/class/hwmon/hwmon0/pwm1_floor
 printf %s 'do not change' > "$w"/sys/class/hwmon/hwmon0/pwm1
@@ -16,9 +16,9 @@ if [ -e "$w/force-ucm-hang" ]; then sleep 30; else sleep .25; fi
 EOF
 chmod 700 "$w/helper"
 "${CC:-cc}" -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Werror -Wno-error=format-truncation \
-    -DDUOLITE_ROUTE_HELPER=\""$w/helper"\" \
+    -DBANANA_DUOLITE_SHARED_AUDIO_TEST -DDUOLITE_ROUTE_HELPER=\""$w/helper"\" \
     -Wl,--wrap=fopen -Wl,--wrap=opendir -Wl,--wrap=open \
-    -Wl,--wrap=access -Wl,--wrap=rename -Wl,--wrap=unlink \
+    -Wl,--wrap=access -Wl,--wrap=rename -Wl,--wrap=unlink -Wl,--wrap=lstat \
     "$here/duolite-hardware-test.c" -o "$w/test"
 "$w/test" "$w"
 # Exercise the actual shell transaction and independent saved volumes using

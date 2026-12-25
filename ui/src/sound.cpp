@@ -7,6 +7,7 @@
 #ifdef BANANA_ALSA
 #include <alsa/asoundlib.h>
 #include "menu_pcm_recovery.h"
+#include "duolite_shared_audio.h"
 #include <sys/stat.h>
 #endif
 
@@ -170,9 +171,10 @@ namespace banana
 	{
 #ifdef BANANA_ALSA
 		if (!duoWarm) return;
+		DuoSharedAnchor::setExclusive(false);
 		{
 			std::lock_guard<std::mutex> l(m);
-			duoOwned = true;
+			duoOwned = true; guestAudio = guestShared = false;
 			if (!enabled || stop || priming || queued) return;
 			auto it = clips.find("scroll");
 			if (it == clips.end()) it = clips.find("select");
@@ -185,13 +187,18 @@ namespace banana
 #endif
 	}
 
-	void Sound::release(bool wait)
+	void Sound::release(bool wait) { releaseImpl(wait,false,false); }
+	void Sound::releaseForGuest(bool wait,bool allowShared) { releaseImpl(wait,true,allowShared); }
+	void Sound::releaseImpl(bool wait,bool guest,bool allowShared)
 	{
+#ifdef BANANA_ALSA
+		if(duoWarm&&guest)DuoSharedAnchor::setExclusive(!allowShared);
+#endif
 		{
 			std::lock_guard<std::mutex> l(m);
 			closeNow = true;
 			queued.reset();
-			if (duoWarm) { duoOwned = false; priming.reset(); lastDuoCue.reset(); duoQueuedBehindCue = false; }
+			if (duoWarm) { duoOwned = false; guestAudio=guest; guestShared=guest&&allowShared; priming.reset(); lastDuoCue.reset(); duoQueuedBehindCue = false; }
 		}
 		cv.notify_all();
 		if (!wait) return;
@@ -380,6 +387,7 @@ namespace banana
 		bool warmOnly = false, markFirst = false;
 		std::chrono::steady_clock::time_point warmUntil, firstRequest;
 		constexpr auto PRIME_WINDOW = std::chrono::milliseconds(60000);
+		DuoSharedAnchor anchor(trace);
 		Clock::time_point lastCueEnd{};
 		auto closeDev = [&] {
 			lastCueEnd = {};
@@ -437,9 +445,12 @@ namespace banana
 		};
 		auto routeReady = [&] {
 			refreshRoute();
+			if(anchor.claimsShared(routeConf)&&!anchor.route(routeConf)){
+				anchor.fail();return false; // malformed candidate must never open mixed/direct concurrently
+			}
 			// No hardware until bananad has published a route. ALSA's null
 			// plugin does not pace silence writes and cannot play a real cue.
-			return !routeConf.empty() && routeConf.find("playback.pcm \"null\"") == std::string::npos;
+			return !anchor.pending() && !routeConf.empty() && routeConf.find("playback.pcm \"null\"") == std::string::npos;
 		};
 		auto cancelling = [&] {
 			std::lock_guard<std::mutex> l(m);
@@ -449,6 +460,7 @@ namespace banana
 		auto openDev = [&](const Clip& c, const char* reason) {
 			const auto config = Clock::now();
 			if (!routeReady() || cancelling()) return false;
+			if (anchor.route(routeConf) && !anchor.ensure(routeConf)) return false;
 			if (openedConf != routeConf) snd_config_update_free_global();
 			openedConf = routeConf;
 			const auto start = Clock::now();
@@ -465,6 +477,7 @@ namespace banana
 			if (rc < 0 || cancelling() || routeChanged())
 			{
 				if (opened >= 0) closeDev();
+				if(rc<0 && !cancelling() && !routeChanged() && anchor.active())anchor.fail();
 				pcm = nullptr;
 				return false;
 			}
@@ -484,15 +497,41 @@ namespace banana
 		auto lastSound = Clock::now();
 		auto notReadySince = Clock::time_point{};
 		std::shared_ptr<const Clip> format;
+		auto releaseShared = [&](bool guest,bool share) {
+			if(!anchor.allowed()||!guest){anchor.close();return true;}
+			if(!share && !anchor.setExclusive(true)){anchor.close();return false;}
+			if(anchor.pending()){anchor.close();return false;}
+			refreshRoute();
+			if(!share){
+				anchor.close();const bool ready=!anchor.route(routeConf)&&routeReady();
+				if(ready&&trace)std::fprintf(stderr,"menu-audio handoff route=direct-exclusive retained=0\n");
+				return ready;
+			}
+			if(anchor.route(routeConf)){if(!anchor.ensure(routeConf))return false;}
+			else anchor.close();
+			const bool ready=routeReady();
+			if(ready&&trace)std::fprintf(stderr,"menu-audio handoff route=%s retained=%d\n",anchor.active()?"private-dmix":"direct",anchor.active()?1:0);
+			return ready;
+		};
 		for (;;)
 		{
 			std::shared_ptr<const Clip> next, warm;
-			bool warmRetried = false;
+			bool warmRetried = false, guestHold=false, wantShared=false;
 			{
 				std::unique_lock<std::mutex> l(m);
-				if (!pcm) cv.wait(l, [this] { return stop || closeNow || queued || priming; });	// closed: nothing to do
+				if (!pcm) {
+					if(anchor.active()||anchor.allowed())cv.wait_for(l,std::chrono::milliseconds(100),[this]{return stop||closeNow||queued||priming;});
+					else cv.wait(l,[this]{return stop||closeNow||queued||priming;});
+				}
+				guestHold=guestAudio;wantShared=guestShared;	// closed: nothing to do
 				if (stop) break;
-				if (closeNow)	// a game is starting: the device closed, after the sound still playing (the chime)
+				if(anchor.pending()) {
+					l.unlock();closeDev();anchor.close();l.lock();
+					cur=format=nullptr;tail=-1;closeAfter=closing=false;
+					cv.wait_for(l,std::chrono::milliseconds(50));
+					continue;
+				}
+				if (closeNow)	// a game is starting: the client device closed after its cue
 				{
 					if (pcm && !cur && tail < 0 && lastCueEnd != Clock::time_point{}) {
 						const auto elapsed = millis(Clock::now() - lastCueEnd);
@@ -503,8 +542,10 @@ namespace banana
 					{
 						l.unlock();
 						closeDev();
+						const bool ready=releaseShared(guestHold,wantShared);
 						l.lock();
 						cur = format = nullptr;
+						if(!ready){tail=-1;closeAfter=closing=false;cv.wait_for(l,std::chrono::milliseconds(50));continue;}
 						tail = -1; closeAfter = closing = false; closeNow = false;
 						cv.notify_all();
 						continue;
@@ -537,29 +578,34 @@ namespace banana
 				closeDev();
 				tail = -1;
 				closeAfter = closing = false;
+				bool requested=false;
+				{std::lock_guard<std::mutex> l(m);requested=closeNow;guestHold=guestAudio;wantShared=guestShared;}
+				if(requested&&!releaseShared(guestHold,wantShared))continue;
 				std::lock_guard<std::mutex> l(m);
-				closeNow = false;
+				if(requested)closeNow = false;
 				cv.notify_all();
 				continue;
 			}
 			auto now = Clock::now();
 			if (!enabled && !closing)
 			{
-				closeDev(); cur = format = nullptr; tail = -1;
+				closeDev(); if(!guestHold)anchor.close(); cur = format = nullptr; tail = -1;
 				continue;
 			}
-			if (pcm && !closing && (next || now >= routePoll))
+			if ((pcm||anchor.active()) && !closing && (next || now >= routePoll))
 			{
 				routePoll = now + std::chrono::milliseconds(250);
-				if (routeChanged())
+				if ((pcm&&routeChanged()) || (anchor.active() && (refreshRoute(),!anchor.matches(routeConf))))
 				{
 					if (trace) std::fprintf(stderr, "menu-audio route-changed\n");
-					closeDev();
+					closeDev();anchor.close();
 					// Never replay a partially accepted cue on another output.
 					cur = nullptr;
 					if (!next && !warm) warm = format;
 				}
 			}
+			if(guestHold&&wantShared&&!anchor.active()&&!anchor.pending()&&routeReady()&&anchor.route(routeConf))
+				(void)anchor.ensure(routeConf); // reattach after real wake/route reinit
 			if (!pcm && (next || warm) && !routeReady())
 			{
 				if (notReadySince == Clock::time_point{}) notReadySince = now;
@@ -596,7 +642,7 @@ namespace banana
 				{
 					// A real route replacement may race hw_params. Preserve
 					// this not-yet-written cue only within its original budget.
-					if (routeChanged() && Clock::now() - firstRequest < std::chrono::milliseconds(1500))
+					if ((routeChanged()||anchor.disabled()) && Clock::now() - firstRequest < std::chrono::milliseconds(1500))
 					{
 						std::lock_guard<std::mutex> l(m);
 						if (!stop && !closeNow && !queued)
@@ -652,7 +698,7 @@ namespace banana
                         // bananad may publish a different route while hw_params
                         // blocks. Preserve one warm request (not stale audio)
                         // under the same owner/neutral-route wait checks.
-                        if (!warmRetried && routeChanged()) {
+                        if (!warmRetried && (routeChanged()||anchor.disabled())) {
                             std::lock_guard<std::mutex> l(m);
                             if (!stop && !closeNow && enabled && duoOwned && !queued && !priming) {
                                 priming = std::move(warm);
@@ -670,7 +716,7 @@ namespace banana
 			// A prime can finish after the iteration sampled "now"; the
 			// deadline is set after open, never shortened by clock setup.
 			if (!next && !cur && (warmOnly ? now >= warmUntil : now - lastSound >= QUIET))
-			{ closeDev(); continue; }
+			{ closeDev(); if(!guestHold)anchor.close(); continue; }
 			if (!pcm) continue;
 			// A game may have requested release while ALSA was opening.
 			// Before emitting any prime samples, return to the release path.
@@ -755,7 +801,7 @@ namespace banana
 				frames -= w; p += w * openCh; progress = std::chrono::steady_clock::now();
 			}
 		}
-		closeDev();
+		closeDev();anchor.close();
 #else
 		std::unique_lock<std::mutex> l(m);
 		for (;;)

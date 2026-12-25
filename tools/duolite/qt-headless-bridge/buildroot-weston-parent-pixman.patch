@@ -1,0 +1,134 @@
+--- a/package/weston/Config.in
++++ b/package/weston/Config.in
+@@ -16,9 +16,9 @@
+ 	select BR2_PACKAGE_CAIRO_PNG
+ 	select BR2_PACKAGE_LIBPNG
+ 	select BR2_PACKAGE_LIBINPUT
+-	select BR2_PACKAGE_LIBDISPLAY_INFO
++	select BR2_PACKAGE_LIBDISPLAY_INFO if !BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
+ 	select BR2_PACKAGE_LIBDRM
+-	select BR2_PACKAGE_SEATD
++	select BR2_PACKAGE_SEATD if !BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
+ 	# Runtime dependency
+ 	select BR2_PACKAGE_XKEYBOARD_CONFIG
+ 	select BR2_PACKAGE_WESTON_SHELL_DESKTOP if !BR2_PACKAGE_WESTON_HAS_SHELL
+@@ -170,6 +170,21 @@
+ 	default y
+ 	select BR2_PACKAGE_WESTON_HAS_SHELL
+ 
++config BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
++	bool "Banana private parent-owned headless Pixman"
++	depends on BR2_PACKAGE_QT6BASE_BANANA_WAYLAND_RUNTIME
++	depends on BR2_PACKAGE_WESTON_DEFAULT_HEADLESS
++	depends on BR2_PACKAGE_WESTON_SHELL_KIOSK
++	depends on !BR2_PACKAGE_WESTON_DRM && !BR2_PACKAGE_WESTON_RDP
++	depends on !BR2_PACKAGE_WESTON_X11 && !BR2_PACKAGE_WESTON_WAYLAND
++	depends on !BR2_PACKAGE_WESTON_XWAYLAND
++	depends on !BR2_PACKAGE_WESTON_SCREENSHARE
++	help
++	  Private owner-local software diagnostic only. Select the headless
++	  Pixman compositor and kiosk shell; no standalone DRM, seat takeover,
++	  network backend, debug helpers or persistent session activation.
++	  A separate trusted parent protocol and physical review are required.
++
+ config BR2_PACKAGE_WESTON_SCREENSHARE
+ 	bool "screenshare"
+ 	default y
+--- a/package/weston/weston.mk
++++ b/package/weston/weston.mk
+@@ -13,14 +13,22 @@
+ WESTON_INSTALL_STAGING = YES
+ 
+ WESTON_DEPENDENCIES = host-pkgconf wayland wayland-protocols \
+-	libxkbcommon pixman libpng udev cairo libinput libdisplay-info libdrm \
+-	seatd
++	libxkbcommon pixman libpng udev cairo libinput libdrm
++
++ifneq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_DEPENDENCIES += libdisplay-info seatd
++endif
+ 
+ WESTON_CONF_OPTS = \
+ 	-Ddoc=false \
+ 	-Dremoting=false \
+-	-Dbackend-vnc=false \
+-	-Dtools=calibrator,debug,info,terminal,touch-calibrator
++	-Dbackend-vnc=false
++
++ifeq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_CONF_OPTS += -Dtools= -Dtests=false -Dwcap-decode=false
++else
++WESTON_CONF_OPTS += -Dtools=calibrator,debug,info,terminal,touch-calibrator
++endif
+ 
+ ifeq ($(BR2_PACKAGE_WESTON_SIMPLE_CLIENTS),y)
+ # Note: some clients are conditional, see further for the others.
+@@ -36,6 +44,9 @@
+ endif
+ endif # BR2_PACKAGE_WESTON_SIMPLE_CLIENTS
+ 
++ifeq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_CONF_OPTS += -Dimage-jpeg=false -Dimage-webp=false
++else
+ # weston uses jpeg_read_icc_profile(), only provided by jpeg-turbo
+ ifeq ($(BR2_PACKAGE_JPEG_TURBO),y)
+ WESTON_CONF_OPTS += -Dimage-jpeg=true
+@@ -51,6 +62,11 @@
+ WESTON_CONF_OPTS += -Dimage-webp=false
+ endif
+ 
++endif # !BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
++
++ifeq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_CONF_OPTS += -Drenderer-gl=false -Dpipewire=false -Dbackend-pipewire=false
++else
+ ifeq ($(BR2_PACKAGE_HAS_LIBEGL)$(BR2_PACKAGE_HAS_LIBGBM)$(BR2_PACKAGE_HAS_LIBGLES),yyy)
+ WESTON_CONF_OPTS += -Drenderer-gl=true
+ WESTON_DEPENDENCIES += libegl libgbm libgles
+@@ -70,6 +86,8 @@
+ 	-Dbackend-pipewire=false
+ endif
+ 
++endif # !BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
++
+ WESTON_CONF_OPTS += -Dsimple-clients=$(subst $(space),$(comma),$(strip $(WESTON_SIMPLE_CLIENTS)))
+ 
+ ifeq ($(BR2_PACKAGE_WESTON_RDP),y)
+@@ -114,6 +132,9 @@
+ WESTON_CONF_OPTS += -Dxwayland=false
+ endif
+ 
++ifeq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_CONF_OPTS += -Dbackend-drm-screencast-vaapi=false -Dcolor-management-lcms=false
++else
+ ifeq ($(BR2_PACKAGE_LIBVA),y)
+ WESTON_CONF_OPTS += -Dbackend-drm-screencast-vaapi=true
+ WESTON_DEPENDENCIES += libva
+@@ -128,6 +149,8 @@
+ WESTON_CONF_OPTS += -Dcolor-management-lcms=false
+ endif
+ 
++endif # !BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
++
+ ifeq ($(BR2_PACKAGE_SYSTEMD),y)
+ WESTON_CONF_OPTS += -Dsystemd=true
+ WESTON_DEPENDENCIES += systemd
+@@ -135,6 +158,9 @@
+ WESTON_CONF_OPTS += -Dsystemd=false
+ endif
+ 
++ifeq ($(BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN),y)
++WESTON_CONF_OPTS += -Dtest-junit-xml=false
++else
+ ifeq ($(BR2_PACKAGE_LIBXML2),y)
+ WESTON_CONF_OPTS += -Dtest-junit-xml=true
+ WESTON_DEPENDENCIES += libxml2
+@@ -142,6 +168,8 @@
+ WESTON_CONF_OPTS += -Dtest-junit-xml=false
+ endif
+ 
++endif # !BR2_PACKAGE_WESTON_BANANA_PARENT_PIXMAN
++
+ ifeq ($(BR2_PACKAGE_WESTON_SHELL_DESKTOP),y)
+ WESTON_CONF_OPTS += -Dshell-desktop=true
+ else

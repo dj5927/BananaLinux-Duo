@@ -9,6 +9,16 @@ endif
 ifeq ($(strip $(MAKECMDGOALS)),)
 $(error SM7750 common userspace requires an explicit qualification goal)
 endif
+# Separate named Qt runtime targets retain every common-board guard above.
+# This does not enable the normal compile target, arbitrary package targets,
+# firmware or target-finalize; source/actual legal admission is independent.
+ifneq ($(filter sm7750-common-weston-headless-legal-info,$(MAKECMDGOALS)),)
+include $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/weston-headless-legal-gate.mk
+else ifneq ($(filter sm7750-common-weston-headless-compile,$(MAKECMDGOALS)),)
+include $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/weston-headless-compile-gate.mk
+else ifneq ($(filter sm7750-common-qt-runtime-legal-info sm7750-common-qt-runtime-compile,$(MAKECMDGOALS)),)
+include $(BR2_EXTERNAL_BANANA_PATH)/board/retroid-sm7750/qt-runtime-gate.mk
+else
 # The public common witness admits only the exact source-fetch and legal-info
 # aliases; the normal target-finalize compile gate below remains closed.
 ifneq ($(filter sm7750-common-source sm7750-common-legal-info,$(MAKECMDGOALS)),)
@@ -104,5 +114,6 @@ sm7750-userspace-stage: target-finalize
 else
 ifneq ($(filter-out defconfig olddefconfig show-info printvars banana_retroid_sm7750_userspace_defconfig banana_retroid_sm7750_beta3_public_common_candidate_defconfig,$(MAKECMDGOALS)),)
 $(error SM7750 common userspace refuses non-staging build and deployment targets)
+endif
 endif
 endif

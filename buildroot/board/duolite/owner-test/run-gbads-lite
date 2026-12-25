@@ -23,13 +23,16 @@ def main():
     if min(lease,lower)<3 or lease==lower or not stat.S_ISCHR(os.fstat(lease).st_mode) or not stat.S_ISREG(os.fstat(lower).st_mode):
         raise ValueError("Invalid inherited parent descriptors")
     mod.immutable(BIN, executable=True)
+    mapping=Path("/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt")
+    mod.immutable(mapping)
     if (os.environ.get("BANANA_TOP"),os.environ.get("BANANA_BOTTOM"),os.environ.get("BANANA_TOP_ROTATION")) != ("DSI-1","DP-1","270"):
         raise ValueError("Wrong native panel profile")
     mod.admit(Path("/data"),rom,ROOT/"saves"/(rom.stem+".srm"),True)
     env={k:v for k,v in os.environ.items() if k.startswith("BANANA_") or k in ("LANG","LC_ALL","TZ","SDL_GAMECONTROLLERCONFIG","SDL_GAMECONTROLLERCONFIG_FILE")}
     env.update({"HOME":str(ROOT),"GBADS_HOME":str(ROOT),"GBADS_CONFIG":"/dev/null","PATH":"/usr/bin:/bin",
                 "BANANA_GBADS_OWNER_TEST":"1","SDL_AUDIODRIVER":"alsa","SDL_VIDEODRIVER":"evdev",
-                "SDL_RENDER_DRIVER":"software","SDL_BANANA_PANELS":"top","SDL_BANANA_TOP":"DSI-1"})
+                "SDL_RENDER_DRIVER":"software","SDL_BANANA_PANELS":"top","SDL_BANANA_TOP":"DSI-1",
+                "SDL_GAMECONTROLLERCONFIG_FILE":str(mapping),"SDL_GAMECONTROLLERCONFIG":mapping.read_text(encoding="ascii").strip()})
     os.chdir(ROOT);os.execve(BIN,[str(BIN),str(rom)],env)
 if __name__=="__main__":
     try: main()

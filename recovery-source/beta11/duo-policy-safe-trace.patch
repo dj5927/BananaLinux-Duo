@@ -1,0 +1,428 @@
+diff --git a/system/rootfs/usr/bin/banana-perf b/system/rootfs/usr/bin/banana-perf
+index eae58a5..4752b2c 100755
+--- a/system/rootfs/usr/bin/banana-perf
++++ b/system/rootfs/usr/bin/banana-perf
+@@ -14,6 +14,86 @@
+ # BananaDS's port of it: the lowest clock at which the game drops no frames, per game, through scaling_max_freq,
+ # put back when the game ends); the GPU stays on demand.
+ # (no programs run, only the shell's builtins: it runs at every game's start and end, and each fork cost ~5 ms)
++# Duo family has multiple heterogeneous cpufreq policies. Retain the
++# explicit profile governors, but do not rewrite an existing policy ceiling
++# or invent minimum-frequency floors for newly discovered domains.
++# Only policy0's existing RG DS-derived floor is retained, under its actual
++# current ceiling. Other policies retain their kernel/owner minimums.
++board=
++if [ -r /etc/banana/board ]; then IFS= read -r board < /etc/banana/board; fi
++case "$board" in
++duolite|retroid-duo|retroid-duo-lite-plus)
++    profile=${1:-}
++    case "$profile" in
++        ui|powersave|balanced|steady|performance|superdrastic) ;;
++        *) echo "usage: banana-perf ui|powersave|balanced|steady|performance|superdrastic" >&2; exit 1 ;;
++    esac
++    # Positive bounded decimal kHz only. Avoid bad/overflowing sysfs
++    # values and shell octal parsing of malformed data.
++    positive_khz() {
++        case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac
++        [ "${#1}" -le 8 ] && [ "$1" -le 10000000 ]
++    }
++    for cpu in /sys/devices/system/cpu/cpufreq/policy[0-9]*; do
++        [ -d "$cpu" ] || continue
++        name=${cpu##*/}; id=${name#policy}
++        case "$id" in ''|*[!0-9]*) continue ;; esac
++        read -r lo 2>/dev/null < "$cpu/cpuinfo_min_freq" || continue
++        read -r hi 2>/dev/null < "$cpu/scaling_max_freq" || continue
++        read -r min 2>/dev/null < "$cpu/scaling_min_freq" || continue
++        positive_khz "$lo" && positive_khz "$hi" && positive_khz "$min" || continue
++        [ "$hi" -ge "$lo" ] && [ "$min" -ge "$lo" ] && [ "$min" -le "$hi" ] || continue
++        read -r governors 2>/dev/null < "$cpu/scaling_available_governors" || continue
++        gov=schedutil
++        case "$profile" in
++            performance|superdrastic) gov=performance ;;
++        esac
++        case " $governors " in *" $gov "*) ;; *) gov=schedutil ;; esac
++        case " $governors " in *" $gov "*) ;; *) continue ;; esac
++        # Preserve policy0's established profile floor, not the legacy
++        # script's max-frequency reset. A steady floor is the existing
++        # <=1104MHz OPP, also constrained by this policy's actual ceiling.
++        # No new floor is chosen for policy4/7/other domains.
++        if [ "$id" = 0 ]; then
++            floor=$lo
++            if [ "$profile" = steady ]; then
++                limit=1104000
++                [ "$hi" -lt "$limit" ] && limit=$hi
++                if [ -r "$cpu/scaling_available_frequencies" ]; then
++                    read -r freqs < "$cpu/scaling_available_frequencies" || freqs=
++                    for f in $freqs; do
++                        positive_khz "$f" || continue
++                        if [ "$f" -le "$limit" ] && [ "$f" -gt "$floor" ]; then floor=$f; fi
++                    done
++                fi
++            fi
++            if [ "$floor" -ne "$min" ]; then
++                # The ceiling may have changed since discovery. Do not
++                # ask the kernel for a minimum above the latest cap.
++                if read -r current_hi 2>/dev/null < "$cpu/scaling_max_freq" &&
++                   positive_khz "$current_hi" && [ "$floor" -le "$current_hi" ]; then
++                    printf '%s\n' "$floor" > "$cpu/scaling_min_freq" ||
++                        echo "banana-perf: $name minimum not applied" >&2
++                fi
++            fi
++        fi
++        printf '%s\n' "$gov" > "$cpu/scaling_governor" ||
++            echo "banana-perf: $name governor not applied" >&2
++    done
++    # The menu's GPU must remain able to ramp on demand for an admitted
++    # GLES/scanout path. Keep the existing explicit game performance choice.
++    for gpu in /sys/class/devfreq/*.gpu; do
++        [ -r "$gpu/available_governors" ] || continue
++        read -r governors < "$gpu/available_governors" || continue
++        gov=simple_ondemand
++        [ "$profile" = performance ] && gov=performance
++        case " $governors " in
++            *" $gov "*) printf '%s\n' "$gov" > "$gpu/governor" ||
++                echo "banana-perf: GPU governor not applied" >&2 ;;
++        esac
++    done
++    exit 0 ;;
++esac
+ CPU=/sys/devices/system/cpu/cpufreq/policy0
+ GPU=
+ for g in /sys/class/devfreq/*.gpu; do [ -e "$g" ] && { GPU=$g; break; }; done
+diff --git a/tools/tests/test-duo-policy-perf.py b/tools/tests/test-duo-policy-perf.py
+new file mode 100644
+index 0000000..9a3b15f
+--- /dev/null
++++ b/tools/tests/test-duo-policy-perf.py
+@@ -0,0 +1,73 @@
++"""Host fake-sysfs fixture; never touches real clocks or device."""
++from pathlib import Path
++import subprocess,tempfile,os,sys
++root=Path(__file__).resolve().parents[2]
++script=(root/'system/rootfs/usr/bin/banana-perf').read_text()
++legacy=script[:script.index('# Duo family has multiple')] + script[script.index('CPU=/sys/devices/system/cpu/cpufreq/policy0'):]
++def fixture(t,board,cap0=1500000):
++    cfg=t/'etc/banana/board';cfg.parent.mkdir(parents=True);cfg.write_text(board+'\n')
++    def policy(name,lo,min_,max_,govs,opps,governor='previous'):
++        p=t/'sys/devices/system/cpu/cpufreq'/name;p.mkdir(parents=True)
++        for k,v in dict(cpuinfo_min_freq=lo,cpuinfo_max_freq=2800000,
++          scaling_min_freq=min_,scaling_max_freq=max_,scaling_available_governors=govs,
++          scaling_available_frequencies=opps,scaling_governor=governor).items():
++            (p/k).write_text(str(v)+'\n')
++        return p
++    p0=policy('policy0',300000,300000,cap0,'performance powersave schedutil','1804800 1416000 998400 600000 300000')
++    p4=policy('policy4',300000,633600,1600000,'performance schedutil','2016000 1200000 633600 300000')
++    p7=policy('policy7',300000,499200,2304000,'schedutil','2600000 800000 499200 300000')
++    bad=policy('policy8',300000,300000,'not-a-cap','performance schedutil','300000')
++    malformed=policy('policy0bad',300000,300000,1500000,'performance schedutil','300000')
++    missing=policy('policy9',300000,300000,1200000,'performance schedutil','300000')
++    (missing/'scaling_max_freq').unlink()
++    def gpu(name,governors):
++        p=t/'sys/class/devfreq'/name;p.mkdir(parents=True)
++        for k,v in dict(available_governors=governors,governor='previous',min_freq=320000000,max_freq=950000000).items():
++            (p/k).write_text(str(v)+'\n')
++        return p
++    g=gpu('5900000.gpu','powersave simple_ondemand performance')
++    other=gpu('5900001.gpu','unsupported')
++    return p0,p4,p7,bad,malformed,missing,g,other
++def run(t,mode,src=script,expected=0):
++    s=src.replace('/sys/',str(t)+'/sys/').replace('/etc/banana/',str(t)+'/etc/banana/')
++    q=subprocess.run((sys.argv[1:] or ['sh'])+['-c',s,'perf',mode],text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
++    assert q.returncode==expected,(mode,q.returncode,q.stderr)
++def txt(p,n):return (p/n).read_text().strip()
++def snapshot(paths):return {str(p):(p.read_bytes(),p.stat().st_mtime_ns) for p in paths}
++for board in ['duolite','retroid-duo','retroid-duo-lite-plus']:
++    with tempfile.TemporaryDirectory() as tmp:
++        t=Path(tmp);p0,p4,p7,bad,malformed,missing,g,other=fixture(t,board)
++        protected=[p/'scaling_max_freq' for p in (p0,p4,p7,bad,malformed)]
++        protected += [p/'scaling_min_freq' for p in (p4,p7,bad,malformed,missing)]
++        protected += [p/'scaling_governor' for p in (bad,malformed,missing)]
++        protected += [p/n for p in (g,other) for n in ('min_freq','max_freq')]
++        protected += [other/'governor']
++        before=snapshot(protected)
++        for mode,gov,floor,gpu in [('steady','schedutil','998400','simple_ondemand'),
++              ('performance','performance','300000','performance'),
++              ('superdrastic','performance','300000','simple_ondemand'),
++              ('ui','schedutil','300000','simple_ondemand'),
++              ('balanced','schedutil','300000','simple_ondemand'),
++              ('powersave','schedutil','300000','simple_ondemand')]:
++            run(t,mode)
++            assert txt(p0,'scaling_governor')==txt(p4,'scaling_governor')==gov
++            assert txt(p7,'scaling_governor')=='schedutil' # unsupported performance: available fallback
++            assert txt(p0,'scaling_min_freq')==floor
++            assert txt(g,'governor')==gpu
++            assert snapshot(protected)==before # no cap/floor writes, even same bytes
++        after=snapshot([p/'scaling_governor' for p in (p0,p4,p7)] + protected+[p0/'scaling_min_freq',g/'governor'])
++        run(t,'garbage',expected=1)
++        assert snapshot([p/'scaling_governor' for p in (p0,p4,p7)] + protected+[p0/'scaling_min_freq',g/'governor'])==after
++        print(board,'matched governors, explicit performance, no max/extra floor mutations PASS')
++    with tempfile.TemporaryDirectory() as tmp:
++        t=Path(tmp);p0,*_=fixture(t,board,900000);run(t,'steady')
++        assert txt(p0,'scaling_min_freq')=='600000' and txt(p0,'scaling_max_freq')=='900000'
++# Non-Duo profile behavior unchanged: compare the new script dispatch against
++# the exact old legacy code for every profile, including legacy max writes.
++for mode in ['ui','powersave','balanced','steady','performance','superdrastic']:
++    with tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
++        x=Path(a);y=Path(b);fixture(x,'rgds');fixture(y,'rgds')
++        run(x,mode);run(y,mode,legacy)
++        def values(t):return {str(p.relative_to(t)):p.read_bytes() for p in t.rglob('*') if p.is_file()}
++        assert values(x)==values(y)
++print('PASS RGDS legacy unchanged and preserved current thermal ceilings')
+diff --git a/ui/src/duo-clock-trace.h b/ui/src/duo-clock-trace.h
+new file mode 100644
+index 0000000..38d08fa
+--- /dev/null
++++ b/ui/src/duo-clock-trace.h
+@@ -0,0 +1,119 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++#include <algorithm>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace banana {
++namespace duo_clock_trace {
++inline std::string token(const std::filesystem::path& path,bool numeric)
++{
++    std::ifstream f(path);
++    std::string v;
++    if(!(f>>v) || v.size()>(numeric?16u:32u))return "unknown";
++    const char* allowed=numeric?"0123456789":
++        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
++    if(v.empty() || v.find_first_not_of(allowed)!=std::string::npos)return "unknown";
++    return v;
++}
++inline std::string related(const std::filesystem::path& path)
++{
++    std::ifstream f(path);std::string s,out;
++    if(!std::getline(f,s) || s.empty() || s.size()>96 ||
++       s.find_first_not_of("0123456789 ,-\t")!=std::string::npos)return "unknown";
++    bool separator=false;
++    for(char c:s) {
++        if(c==' ' || c=='\t' || c==',') {if(!out.empty())separator=true;continue;}
++        if(separator){out+=',';separator=false;}
++        out+=c;
++    }
++    return out.empty()?"unknown":out;
++}
++struct Policy { unsigned id;std::filesystem::path path; };
++inline std::vector<Policy> cpuPolicies(const std::filesystem::path& base)
++{
++    namespace fs=std::filesystem;
++    std::error_code ec;
++    std::vector<Policy> result;
++    for(fs::directory_iterator i(base,ec),end;!ec && i!=end;i.increment(ec)) {
++        const auto n=i->path().filename().string();
++        if(n.size()<7 || n.size()>10 || n.compare(0,6,"policy") ||
++           n.find_first_not_of("0123456789",6)!=std::string::npos)continue;
++        // Exact kernel names: policy0, policy4, ... not policy00 aliases.
++        if(n.size()>7 && n[6]=='0')continue;
++        std::error_code e;
++        if(!i->is_directory(e) || e)continue;
++        unsigned id=0;for(size_t j=6;j<n.size();++j)id=id*10+unsigned(n[j]-'0');
++        if(id>4095)continue;
++        result.push_back({id,i->path()});
++    }
++    std::sort(result.begin(),result.end(),[](const Policy& a,const Policy& b){return a.id<b.id;});
++    if(result.size()>16)result.resize(16);
++    return result;
++}
++inline std::vector<std::filesystem::path> gpuPolicies(const std::filesystem::path& base)
++{
++    namespace fs=std::filesystem;
++    std::vector<fs::path> result;std::error_code ec;
++    for(fs::directory_iterator i(base,ec),end;!ec && i!=end;i.increment(ec)) {
++        const auto n=i->path().filename().string();
++        if(n.size()<=4 || n.compare(n.size()-4,4,".gpu"))continue;
++        std::error_code e;if(!i->is_directory(e) || e)continue;
++        result.push_back(i->path());
++    }
++    std::sort(result.begin(),result.end());
++    if(result.size()>8)result.resize(8);
++    return result;
++}
++class Trace {
++public:
++    Trace(bool enabled,bool active,
++          const std::filesystem::path& cpu="/sys/devices/system/cpu/cpufreq",
++          const std::filesystem::path& gpu="/sys/class/devfreq")
++        : enabled_(enabled),active_(active)
++    {
++        if(enabled_){cpus_=cpuPolicies(cpu);gpus_=gpuPolicies(gpu);}
++    }
++    // Read only. Default phase snapshots are outside the hot animation loop.
++    // Optional active sampling is strictly bounded and opt-in.
++    std::vector<std::string> sample(const std::string& phase,double now,bool active=false)
++    {
++        if(!enabled_)return {};
++        const bool game=phase=="game-active",home=phase=="home-active";
++        if(phase!="ui-profile" && phase!="game-profile" &&
++           phase!="ui-return" && !home && !game)return {};
++        if(active) {
++            if(!active_ || (!game && !home))return {};
++            auto& count=game?gameCount_:homeCount_;
++            auto& next=game?nextGame_:nextHome_;
++            if(count>=4 || now<next)return {};
++            ++count;next=now+2000;
++        } else {
++            if(game || home || eventCount_>=16)return {};
++            ++eventCount_;
++        }
++        std::vector<std::string> lines;
++        for(const auto& p:cpus_)lines.push_back("phase="+phase+" cpu_policy="+std::to_string(p.id)+
++            " cpus="+related(p.path/"related_cpus")+" governor="+token(p.path/"scaling_governor",false)+
++            " min_khz="+token(p.path/"scaling_min_freq",true)+
++            " max_khz="+token(p.path/"scaling_max_freq",true)+
++            " cur_khz="+token(p.path/"scaling_cur_freq",true));
++        for(size_t i=0;i<gpus_.size();++i) {
++            const auto& p=gpus_[i];
++            lines.push_back("phase="+phase+" gpu="+std::to_string(i)+
++                " governor="+token(p/"governor",false)+" min_hz="+token(p/"min_freq",true)+
++                " max_hz="+token(p/"max_freq",true)+" cur_hz="+token(p/"cur_freq",true));
++        }
++        return lines;
++    }
++private:
++    bool enabled_,active_;
++    unsigned eventCount_=0,homeCount_=0,gameCount_=0;
++    double nextHome_=0,nextGame_=0;
++    std::vector<Policy> cpus_;
++    std::vector<std::filesystem::path> gpus_;
++};
++}
++}
+diff --git a/ui/src/main.cpp b/ui/src/main.cpp
+index f0101c0..ad85712 100644
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -1,5 +1,6 @@
+ #include "duo-easyrpg-owner.h"
+ #include "duo-home-plane-trial.h"
++#include "duo-clock-trace.h"
+ #include "kyuhachirun.h"
+ #include "classic_menu.h"
+ #include "board.h"
+@@ -3512,6 +3513,15 @@ int main(int argc, char** argv)
+ 	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio && envOr("BANANA_DUO_AUDIO_TRACE", duoUiPacing ? "1" : "0") != "0");
+ 	FrameStats fstat;
+ 	ClockBoost boost;
++    // Keep the established policy0 interaction behavior. Discover all
++    // domains for evidence only; never extend the max-floor boost.
++    banana::duo_clock_trace::Trace clockTrace(
++        duoMenuAudio && envOr("BANANA_DUO_CLOCK_TRACE",duoUiPacing?"1":"0")!="0",
++        envOr("BANANA_DUO_CLOCK_TRACE_ACTIVE","0")=="1");
++    auto traceClocks=[&](const char* phase,bool active=false) {
++        for(const auto& line:clockTrace.sample(phase,nowMs(),active))
++            logf("duo-clock %s",line.c_str());
++    };
+ 	sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
+ 	if (duoMenuAudio) sound.prime(); // while the boot animation/library start
+ 	// The engine also emits non-launch cues such as folder selection and favourites.
+@@ -4306,6 +4316,7 @@ int main(int argc, char** argv)
+ 			if (w == pid) { reaped = true; if (duoDisplayTrace) duoActualReapAt=nowMs(); break; }
+ 			if (w < 0 && errno != EINTR) break;
+ 			double t = nowMs();
++            traceClocks("game-active",true);
+             if(kairoNoStates)
+                 kairoEvent(kairoSettings.tick(t,!reaped,duoGameStop!=0,[&](std::string_view c){
+                     return pipeWrite(cmdFd,c.data(),c.size());
+@@ -5488,6 +5499,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+ 		rep.key = Key::NONE;
+ 		const double launchCloseDone=nowMs();
+ 		if (system(("banana-perf " + shellQuote(nativeDuck?"performance":sd.perf.empty() ? "balanced" : sd.perf)).c_str()) != 0) {}
++        traceClocks("game-profile");
+ 		// a job of Files' (a download, an unpacking) stops while the game runs (the network, the card and the CPU are the
+ 		// game's), and goes on after it: banana-fetch's runner and its 7zz, stopped as a group
+ 		const fetch::Paths fetchPaths = fetch::Paths::fromEnv(o.data);
+@@ -6098,6 +6110,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+ 		// the menu's clocks only now: the panels opened again and the iris ran at the game's (~1.4 GHz at most on schedutil
+ 		// otherwise, from the game's end)
+ 		if (system("banana-perf ui") != 0) {}
++        traceClocks("ui-return");
+ 		if (duoUiPacing)
+ 			logf("duo-latency event=game-return clock_ms=%.0f since_exit_ms=%.0f open_ms=%.0f retained=%d confirmed=%d",
+ 			     gameEnded,gameEnded-ended,opened-ended,int(keepDuoDisplay),int(!duoFreshPending));
+@@ -6123,6 +6136,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+ 	};
+ 
+ 	if (system("banana-perf ui") != 0) {}
++    traceClocks("ui-profile");
+ 	// the launch hook (below) wakes the menu when it is written: an idle menu sleeps in poll() until a press otherwise,
+ 	// and a launch written then started its game only at the next press, in the middle of whatever came next
+ 	// the kernel's uevents for the charger (as bananad listens to them): the bolt on the battery icon as the cable goes in
+@@ -6557,7 +6571,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+             if (independent)
+                 homePacer.presented(disp.homePresentOutcome(),nowMs(),disp.independentPendingMask());
+             else if (!flipped) quietUntil=presentAt+1000./60;
+-            if (flipped) boost.frame(presentAt);
++            if (flipped) { boost.frame(presentAt); traceClocks("home-active",true); }
+ 			continue;
+ 		}
+ 
+diff --git a/ui/tests/duo-clock-trace-test.cpp b/ui/tests/duo-clock-trace-test.cpp
+new file mode 100644
+index 0000000..e6248a4
+--- /dev/null
++++ b/ui/tests/duo-clock-trace-test.cpp
+@@ -0,0 +1,59 @@
++#include "../src/duo-clock-trace.h"
++#include <cassert>
++#include <cstdio>
++#include <fstream>
++#include <filesystem>
++#include <unistd.h>
++namespace fs=std::filesystem;
++using banana::duo_clock_trace::Trace;
++static void put(const fs::path& p,const std::string& s){fs::create_directories(p.parent_path());std::ofstream(p)<<s;}
++int main(){
++    char tmp[]="/tmp/banana-cpu-trace-XXXXXX";assert(mkdtemp(tmp));
++    fs::path root(tmp),cpu=root/"cpufreq",gpu=root/"devfreq";
++    auto policy=[&](const std::string& n,const std::string& governor,const std::string& min,const std::string& max,const std::string& cur){
++        auto p=cpu/n;
++        put(p/"scaling_governor",governor+"\n");put(p/"scaling_min_freq",min+"\n");
++        put(p/"scaling_max_freq",max+"\n");put(p/"scaling_cur_freq",cur+"\n");
++        put(p/"related_cpus","0 1 2 3\n");
++    };
++    policy("policy4","schedutil","633600","2016000","300000");
++    policy("policy0","performance","300000","1500000","1500000");
++    policy("policy7","bad/private/path","300000","notnum","999");
++    policy("policy00","schedutil","300000","1200000","300000");
++    policy("policy0bad","schedutil","300000","1200000","300000");
++    put(gpu/"5900000.gpu/governor","simple_ondemand\n");put(gpu/"5900000.gpu/min_freq","320000000\n");
++    put(gpu/"5900000.gpu/max_freq","950000000\n");put(gpu/"5900000.gpu/cur_freq","320000000\n");
++    Trace off(false,true,cpu,gpu);assert(off.sample("ui-profile",0).empty());
++    Trace trace(true,false,cpu,gpu);
++    auto x=trace.sample("ui-profile",0);
++    assert(x.size()==4);
++    assert(x[0].find("cpu_policy=0 cpus=0,1,2,3 governor=performance min_khz=300000 max_khz=1500000 cur_khz=1500000")!=std::string::npos);
++    assert(x[1].find("cpu_policy=4")!=std::string::npos && x[2].find("cpu_policy=7 ")!=std::string::npos);
++    assert(x[2].find("governor=unknown")!=std::string::npos && x[2].find("max_khz=unknown")!=std::string::npos);
++    assert(x[3].find("gpu=0 governor=simple_ondemand")!=std::string::npos);
++    for(const auto& line:x)assert(line.find('/')==std::string::npos);
++    assert(trace.sample("home-active",0,true).empty());
++    Trace active(true,true,cpu,gpu);
++    for(int i=0;i<4;++i){
++        assert(active.sample("home-active",2000.*i,true).size()==4);
++        assert(active.sample("home-active",2000.*i+1,true).empty());
++    }
++    assert(active.sample("home-active",10000,true).empty());
++    for(int i=0;i<4;++i){
++        assert(active.sample("game-active",2000.*i,true).size()==4);
++        assert(active.sample("game-active",2000.*i+1,true).empty());
++    }
++    assert(active.sample("game-active",10000,true).empty());
++    assert(active.sample("game-active",10000,false).empty());
++
++    // Event snapshots reflect actual changes, not cached values.
++    put(gpu/"5900000.gpu/cur_freq","950000000\n");
++    auto game=trace.sample("game-profile",100);
++    assert(game.back().find("cur_hz=950000000")!=std::string::npos);
++    std::ifstream min(cpu/"policy4/scaling_min_freq"),max(cpu/"policy4/scaling_max_freq");
++    std::string m,h;min>>m;max>>h;assert(m=="633600" && h=="2016000");
++    for(int i=0;i<14;++i)assert(trace.sample("ui-return",i).size()==4);
++    assert(trace.sample("ui-return",100).empty());
++    fs::remove_all(root);
++    puts("PASS sorted exact CPU/GPU domains, current states, bounded optional active trace, malformed/privacy rejection, no writes");
++}

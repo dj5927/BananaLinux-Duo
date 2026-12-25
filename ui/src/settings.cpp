@@ -8691,15 +8691,15 @@ namespace banana
                     pgCoreNames.push_back("GBA DS"); pgCoreValues.push_back("gbads");
                 }
                 if(liteEmulatorQualification() && DuoGbadsOwner::ownerTest()) {
-                    pgCoreNames.push_back("GBA DS (TEST)"); pgCoreValues.push_back("gbads_test");
+                    pgCoreNames.push_back("GBA DS"); pgCoreValues.push_back("gbads_test");
                 }
             }
 
             if(system=="nds" && duo_superdrastic_test::ready()) {
-                pgCoreNames.push_back("SuperDrastic SA (TEST)");pgCoreValues.push_back("superdrastic_test");
+                pgCoreNames.push_back("SuperDrastic SA");pgCoreValues.push_back("superdrastic_test");
             }
             if(system=="psx" && liteEmulatorQualification() && duo_duck_test::ready()) {
-                pgCoreNames.push_back("DuckStation SA (TEST)");pgCoreValues.push_back("duckstation_test");
+                pgCoreNames.push_back("DuckStation SA");pgCoreValues.push_back("duckstation_test");
             }
             if(system=="n3ds") {
                 pgCoreNames={"Lizahar3DSEN","Peel 3DS"}; pgCoreValues={"lizahar","peel"};

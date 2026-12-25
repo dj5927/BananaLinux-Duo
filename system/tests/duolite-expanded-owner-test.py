@@ -29,7 +29,7 @@ class ExpandedFixture(unittest.TestCase):
             "etc/banana/board":(0o644,b"duolite\n"),"etc/banana/update-family":(0o644,(R.FAMILY+"\n").encode()),
             "etc/banana/release":(0o644,(VER+"\n").encode()),B["NEW"]:(0o644,B["NEW_CONTENT"]),
             SA["GPU_MARK"]:(0o644,SA["GPU_BYTES"]),SA["MARK"]:(0o644,SA["MARK_BYTES"]),SA["KYU_MARK"]:(0o644,SA["KYU_BYTES"]),
-            SA["REGISTRY"]:(0o644,b"[nds]\nname = Nintendo DS TEST\n\n[easyrpg]\nname = EasyRPG TEST\n\n[pc98]\nname = PC-98\n"),
+            SA["REGISTRY"]:(0o644,b"[nds]\nname = Nintendo DS (BananaDS TEST)\n\n[easyrpg]\nname = EasyRPG (TEST)\n\n[pc98]\nname = PC-98\n"),
             SA["WITHHELD"]:(0o644,b"psp\nsaturn\ndreamcast\nfbneo\nn3ds\n3ds_native\n"),
             "usr/bin/bananafront":(0o755,b"old-static-fixture"),"usr/share/banana/unrelated.txt":(0o644,b"preserve-me")
         }
@@ -69,6 +69,7 @@ class ExpandedFixture(unittest.TestCase):
         self.assertEqual(new.entries["usr/lib/libQt6Core.so.6"][-1],"libQt6Core.so.6.12.1")
         self.assertIn(b"run-owner-ppsspp",new.read(SA["REGISTRY"],128*1024))
         self.assertIn(b"[ps2]",new.read(SA["REGISTRY"],128*1024))
+        self.assertNotIn(b"TEST",new.read(SA["REGISTRY"],128*1024))
         self.assertEqual(new.read(SA["WITHHELD"]),b"n3ds\n3ds_native\n")
         self.assertNotIn("etc/banana/update-enabled",new.entries)
         self.assertEqual(new.read(B["NEW"]),B["NEW_CONTENT"])

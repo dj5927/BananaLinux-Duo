@@ -2327,13 +2327,15 @@ namespace banana
             const auto p=pal(light);
             gamePanelBegin(gScreen);box("screen",false,0,0,640,480);
             text(fit(gTitle,true,25,600),true,25,20,16,p.ink);
-            text("OWNER TEST - not a qualified release",true,20,20,64,p.muted);
+            const char* engine=gSysId=="psp"?"PPSSPP":gSysId=="ps2"?"ARMSX2":
+                gSysId=="saturn"?"Yaba Sanshiro":gSysId=="dreamcast"?"Flycast":"DuckStation";
+            text(engine,true,22,20,68,p.muted);
             text(fit(gSystem,false,20,600),false,20,20,110,p.ink);
-            text("Controller gameplay; no quick states or settings.",false,18,20,172,p.ink);
-            text("Quit: F + START or touch below",false,20,20,215,p.ink);
-            if(gRpgPhase=="failed")text("Launch failed - see test log",true,20,20,260,p.ink);
+            text("Controller gameplay",false,18,20,172,p.ink);
+            text("F + START",false,20,20,215,p.ink);
+            if(gRpgPhase=="failed")text("Launch failed - see game log",true,20,20,260,p.ink);
             box("slot",false,120,340,400,84);
-            text("Quit TEST",true,26,245,367,p.ink);
+            text(lang::tr("Quit"),true,26,292,367,p.ink);
             gamePanelEnd();return;
         }
 		if(swanMenuActive() && !(kyuhachiMenu && gRpgTopMenu)) { swanMenuFrame(gScreen); return; }

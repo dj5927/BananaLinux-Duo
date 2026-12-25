@@ -4830,7 +4830,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
            (!liteKyuhachiTest || !disp.duoEasyRpgReady() || !input.hasTouch(1))) {
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
-            settingsView.popup("Kyuhachi X TEST","Private top display and lower touch owner are required.");
+            settingsView.popup("Kyuhachi X","Private top display and lower touch owner are required.");
             dirty=true;drawn=false;return false;
         }
         if (nativeKyuhachi && !kyuhachi::supported(rom)) {
@@ -4853,7 +4853,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             !disp.duoEasyRpgReady() || !input.hasTouch(1))) {
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
-            settingsView.popup("Native SA TEST","Exact owner-test marker and native upper display/lower touch ownership required.");
+            settingsView.popup(sd.name,"Exact owner-test marker and native upper display/lower touch ownership required.");
             dirty=true;drawn=false;return false;
         }
         const bool nativeGbads=banana::detectBoard()=="duolite" && sd.id=="gba" && DuoGbadsOwner::exactRoute(run);
@@ -4941,40 +4941,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			}
 		}
 		const double letGo = nowMs();
-		if (duoMenuAudio) {
-			// Nonblocking release may already be finishing the launch cue.
-			// A 500 ms wait is not proof of a closed Qualcomm PCM; never
-			// start another owner while the prior close is still pending.
-			sound.release(false);
-			if (!sound.waitReleased(3500)) {
-				logf("menu-audio handoff refused: hardware close pending after 3500ms");
-				std::lock_guard<std::mutex> l(worker.uiLock);
-				if (!pspTool) ui->setLibrary(lib.currentShelf(),game);
-				events.show("The game couldn't start","Audio device is still closing. Try again.",2,0xffb340,nowMs());
-				sound.prime();
-				dirty=true;
-				return false;
-			}
-			logf("menu-audio handoff closed_ms=%.0f",nowMs()-letGo);
-		}
-		logf("starting %s: %s", sd.id.c_str(), cmd.c_str());
-		{
-			// the recorder: the game, its system, how it's run (the launcher's name: run-retroarch, run-nds...)
-			std::string how = run.substr(0, run.find(' '));
-			how = how.substr(how.rfind('/') + 1);
-			recordEvent("game", "start: %s (%s, %s)", gameTitle.c_str(), sd.id.c_str(), how.c_str());
-		}
-		{
-			if (!pspTool) {
-				std::ofstream f(o.data + "/last-system");
-				f << lib.homePlace(ui->systemIndex()) << "\n";
-			}
-		}
-		// everything the game wants goes back to the system: the panels, the buttons, the sound device. A RetroArch
-		// game with the game panel on (settings.conf retroarch_panel) gets only its own panel, through a DRM lease
-		// (Display::lease): the menu keeps the other for the game panel (Settings::gameRender) and reads its touch
-		if (!duoMenuAudio) sound.release();
-		const double soundMs = nowMs() - letGo;
+        // Begin the existing bounded nonblocking audio handoff before safe
+        // launcher/profile reads and UI memory preparation. No lease,
+        // guest process, or second audio client exists until the gate below.
+        if(duoMenuAudio)sound.release(false);
+        else sound.release();
 		boost.release();
 		forgetDecoded();
 		{
@@ -5008,7 +4979,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
         if(liteDuckTest&&(!duo_duck_test::ready()||!disp.duoEasyRpgReady()||!input.hasTouch(1))) {
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
-            settingsView.popup("DuckStation SA (TEST)","Private native display owner unavailable.");
+            settingsView.popup("DuckStation SA","Private native display owner unavailable.");
+            if(duoMenuAudio)sound.prime();
             dirty=true;drawn=false;return false;
         }
         const bool nativeDuck=liteDuckTest||(sd.id=="psx" && effectivePSCore=="duckstation_sa" &&
@@ -5090,6 +5062,36 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		bool panel = !fbneoDual && (dualFbneoRequested || (ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || wantsSwanPanel || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || ((nativeScumm || nativeKyuhachi) && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle && (!nativeDcDuo || dcBananaVmu))) && disp.isOpen();
         if(liteOwnerGpu || liteDuckTest || liteKyuhachiTest) panel=disp.isOpen(); // exact source-built top owner, no donor SDL
         if(nativeNds || nativeGbads) panel=false;
+        const double safePreflightDone=nowMs();
+        if(duoMenuAudio) {
+            // Total deadline is unchanged; immutable/preflight work overlaps
+            // the menu backend close, never the guest hardware ownership.
+            const int left=std::max(0,3500-int(safePreflightDone-letGo));
+            if(!sound.waitReleased(left)) {
+                logf("menu-audio handoff refused: close not acknowledged; preflight_ms=%.1f wait_ms=%.1f",
+                     safePreflightDone-letGo,nowMs()-safePreflightDone);
+                std::lock_guard<std::mutex> l(worker.uiLock);
+                if(!pspTool)ui->setLibrary(lib.currentShelf(),game);
+                events.show("The game couldn't start","Audio device is still closing. Try again.",2,0xffb340,nowMs());
+                sound.prime();dirty=true;drawn=false;return false;
+            }
+            logf("menu-audio handoff closed_by_ms=%.1f safe_preflight_ms=%.1f residual_wait_ms=%.1f",
+                 nowMs()-letGo,safePreflightDone-letGo,nowMs()-safePreflightDone);
+        }
+        const double soundMs=nowMs()-letGo;
+		logf("starting %s: %s", sd.id.c_str(), cmd.c_str());
+		{
+			// the recorder: the game, its system, how it's run (the launcher's name: run-retroarch, run-nds...)
+			std::string how = run.substr(0, run.find(' '));
+			how = how.substr(how.rfind('/') + 1);
+			recordEvent("game", "start: %s (%s, %s)", gameTitle.c_str(), sd.id.c_str(), how.c_str());
+		}
+		{
+			if (!pspTool) {
+				std::ofstream f(o.data + "/last-system");
+				f << lib.homePlace(ui->systemIndex()) << "\n";
+			}
+		}
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
         if(nativeGbads) {
             // Exactly the same three-object top lease verified by the
@@ -5149,14 +5151,14 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             unlink(FIFO);
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
-            settingsView.popup("Native SA TEST","Unable to hand off exact upper lease and lower command pipe.");
+            settingsView.popup(sd.name,"Unable to hand off exact upper lease and lower command pipe.");
             sound.prime();dirty=true;drawn=false;return false;
         }
         if ((liteEasyRpg || liteKyuhachiTest) && !panel) {
             unlink(FIFO);
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
-            settingsView.popup(liteKyuhachiTest?"Kyuhachi X TEST":"EasyRPG","Unable to hand off the upper panel or command pipe.");
+            settingsView.popup(liteKyuhachiTest?"Kyuhachi X":"EasyRPG","Unable to hand off the upper panel or command pipe.");
             sound.prime();
             dirty=true; drawn=false;
             return false;
@@ -5245,7 +5247,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             sound.prime();
             std::lock_guard<std::mutex> l(worker.uiLock);
             ui->setLibrary(lib.currentShelf(),game);
-            settingsView.popup("Kyuhachi X TEST","Lower keyboard/mouse response owner unavailable.");
+            settingsView.popup("Kyuhachi X","Lower keyboard/mouse response owner unavailable.");
             dirty=true;drawn=false;
             return false;
         }

@@ -88,22 +88,66 @@ struct Host {
         const Damage damage[2] = {{0, 0, backend.screenWidth(0), backend.height()}, {}};
         drawPending = !display.present(screens, damage);
     }
-    void finish() {
-        // Do not resume the lessee while our last top-screen flip is pending.
-        const auto until = now() + 1000;
-        while (display.flipPending() && now() < until) {
-            pollfd fd{display.pollFd(), POLLIN, 0};
-            if (poll(&fd, 1, 5) > 0) display.handleEvents();
+    bool resumeAck(const char* operation) {
+        const std::string command=std::string("BANANA_MENU ")+operation+"\n";
+        const std::string prefix=std::string("BANANA_MENU ")+operation+" ";
+        const auto until=now()+850;
+        // A full FIFO must not be mistaken for a delivered resume.
+        bool sent=false;
+        while(!sent && now()<until && !quitting() && !ended()) {
+            sent=write(command);
+            if(!sent) {pollfd out{commands,POLLOUT,0};poll(&out,1,10);}
         }
+        if(!sent)return false;
+        while(now()<until && !quitting() && !ended()) {
+            size_t at;
+            while((at=incoming.find('\n'))!=std::string::npos) {
+                std::string line=incoming.substr(0,at);incoming.erase(0,at+1);
+                if(line.compare(0,prefix.size(),prefix)==0)
+                    return line.substr(prefix.size())=="OK";
+            }
+            pollfd fds[]{{replies,POLLIN,0},{child,POLLIN,0}};
+            if(poll(fds,2,20)>0) {
+                if(fds[1].revents)break;
+                if(fds[0].revents&POLLIN) {
+                    char b[4096];ssize_t n=read(replies,b,sizeof(b));
+                    if(n>0)incoming.append(b,n);
+                    else if(n==0)break;
+                    if(incoming.size()>32768 && incoming.find('\n')==std::string::npos)incoming.clear();
+                } else if(fds[0].revents&(POLLHUP|POLLERR|POLLNVAL))break;
+            }
+        }
+        return false;
+    }
+    bool finish() {
+        // Do not submit another cached menu raster on close. Drain only
+        // the already accepted parent flip before any guest rendering.
+        drawPending=false;
+        const auto until=now()+1000;
+        while(display.flipPending() && now()<until) {
+            pollfd fd{display.pollFd(),POLLIN,0};
+            if(poll(&fd,1,5)>0 && (fd.revents&POLLIN))display.handleEvents();
+        }
+        const bool drained=!display.flipPending();
         display.originalMenu(false);
-        if (stopped) { kill(-game, SIGCONT); stopped = false; }
-        if (ended()) return;
-        if (quit) write(noSave ? "BANANA_MENU QUIT_NOSAVE\n" : "BANANA_MENU QUIT\n");
-        else {
-            // No synchronous wait on return: the normal game-panel loop drains replies.
-            write(advanced ? "BANANA_MENU ADVANCED\n" : "BANANA_MENU RESUME\n");
-            if (fast) write("FAST_FORWARD\n");
+        if(stopped) {kill(-game,SIGCONT);stopped=false;}
+        if(ended())return true;
+        if(quit)return write(noSave?"BANANA_MENU QUIT_NOSAVE\n":"BANANA_MENU QUIT\n");
+        if(!drained) {
+            // The child acknowledged PAUSE and remains paused, with its
+            // command loop alive. Never resume two competing owners across
+            // a missing page-flip acknowledgement. The lower panel can quit.
+            fprintf(stderr,"original menu: parent flip not acknowledged; guest remains paused\n");
+            return false;
         }
+        const auto start=now();
+        const bool resumed=resumeAck(advanced?"ADVANCED":"RESUME");
+        // Exact RA lease bridge acknowledges the first restored guest FB,
+        // not just a received command; no unacknowledged stale UI handback.
+        fprintf(stderr,"original menu: %s acknowledgement=%d elapsed_ms=%lld\n",
+                advanced?"advanced":"resume",int(resumed),now()-start);
+        if(resumed && fast)write("FAST_FORWARD\n");
+        return resumed;
     }
     void panelTap(float x, float y) {
         if (!statesAllowed || y < 300 || y >= 420) return; // Kairo keyboard/pointer stays safe while top menu owns input
@@ -227,7 +271,7 @@ bool originalGameMenu(Display& d, SoftBackend& b, Input& i, pid_t game,
     }
     if (!c.quitting() && !c.ended() && !d.flipPending()) d.originalMenu(true);
     if (!d.originalMenuActive()) {
-        c.finish();
+        (void)c.finish();
         return false;
     }
     bmenu_host h{}; h.ctx = &c; h.rom = c.rom.c_str(); h.resume_on = c.resume;
@@ -242,8 +286,8 @@ bool originalGameMenu(Display& d, SoftBackend& b, Input& i, pid_t game,
     if (previous != game) { bmenu_session_start(); previous = game; }
     int start = 0, ok;
     do { c.next = -1; ok = bmenu_run(start); start = c.next; } while (ok && start >= 0 && !c.quit);
-    c.finish();
+    const bool handedBack=c.finish();
     b.invalidate();
-    return ok != 0;
+    return ok != 0 && handedBack;
 }
 }

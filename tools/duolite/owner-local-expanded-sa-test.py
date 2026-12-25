@@ -197,11 +197,11 @@ def verify_review(w,base_sha,expanded_sha,manifest,review):
     expected=expected_review(w,base_sha,expanded_sha,manifest)
     need(type(review)is dict and review==expected and all(review[k] is v for k,v in expected.items() if type(v)is bool),"exact independent expanded test review required")
 REGISTRY_ROWS=(
-    "[psp]\nname = PlayStation Portable (PPSSPP TEST)\nmaker = Sony\next = iso cso chd pbp\nrun = /usr/libexec/banana/run-owner-ppsspp %ROM%\nperf = performance\nalways = yes\n\n"
-    "[ps2]\nname = PlayStation 2 (ARMSX2 TEST)\nmaker = Sony\next = iso chd bin mdf\nrun = /usr/libexec/banana/run-owner-armsx2 %ROM%\nperf = performance\nalways = yes\n\n"
-    "[saturn]\nname = Sega Saturn (Pirry TEST)\nmaker = Sega\next = chd cue iso m3u\nrun = /usr/libexec/banana/run-pirry-owner-test %ROM%\nperf = steady\nflat = yes\nalways = yes\n\n"
-    "[dreamcast]\nname = Dreamcast (Flycast TEST)\nmaker = Sega\next = chd gdi cdi cue\nrun = /usr/libexec/banana/run-easycast-owner-test %ROM%\nperf = performance\nalways = yes\n\n"
-    "[fbneo]\nname = FinalBurn Neo (TEST)\nmaker = Team FB Neo\next = zip 7z\nrun = /usr/libexec/banana/run-retroarch fbneo %ROM%\nperf = performance\naliases = fbneo, fbn, finalburn neo, finalburn, fba, arcade, neogeo, cps1, cps2, cps3\nalways = yes\n"
+    "[psp]\nname = PlayStation Portable\nmaker = Sony\next = iso cso chd pbp\nrun = /usr/libexec/banana/run-owner-ppsspp %ROM%\nperf = performance\nalways = yes\n\n"
+    "[ps2]\nname = PlayStation 2\nmaker = Sony\next = iso chd bin mdf\nrun = /usr/libexec/banana/run-owner-armsx2 %ROM%\nperf = performance\nalways = yes\n\n"
+    "[saturn]\nname = Sega Saturn\nmaker = Sega\next = chd cue iso m3u\nrun = /usr/libexec/banana/run-pirry-owner-test %ROM%\nperf = steady\nflat = yes\nalways = yes\n\n"
+    "[dreamcast]\nname = Dreamcast\nmaker = Sega\next = chd gdi cdi cue\nrun = /usr/libexec/banana/run-easycast-owner-test %ROM%\nperf = performance\nalways = yes\n\n"
+    "[fbneo]\nname = FinalBurn Neo\nmaker = Team FB Neo\next = zip 7z\nrun = /usr/libexec/banana/run-retroarch fbneo %ROM%\nperf = performance\naliases = fbneo, fbn, finalburn neo, finalburn, fba, arcade, neogeo, cps1, cps2, cps3\nalways = yes\n"
 ).encode()
 def replace_registry(registry,hidden):
     groups=[x.lower() for x in re.findall(r"(?m)^\[([^]\r\n]+)\]$",registry.decode("utf-8"))]
@@ -209,6 +209,12 @@ def replace_registry(registry,hidden):
     need(len(groups)==len(set(groups)) and not added&set(groups) and {"nds","easyrpg","pc98"}<=set(groups),"expanded exact base registry mismatch")
     denies=hidden.decode("ascii").splitlines()
     need(len(denies)==len(set(denies)) and withheld<=set(denies) and {"n3ds","3ds_native"}<=set(denies),"expanded exact withheld list mismatch")
+    # Historical three-SA review stays byte-exact. Only this newly reviewed
+    # expanded derivative renames its two existing visible system labels.
+    for old,new in ((b"[nds]\nname = Nintendo DS (BananaDS TEST)\n",b"[nds]\nname = Nintendo DS\n"),
+                    (b"[easyrpg]\nname = EasyRPG (TEST)\n",b"[easyrpg]\nname = EasyRPG\n")):
+        need(registry.count(old)==1,"expanded exact prior display label missing")
+        registry=registry.replace(old,new)
     prefix=registry if registry.endswith(b"\n\n") else registry+(b"\n" if registry.endswith(b"\n") else b"\n\n")
     return prefix+REGISTRY_ROWS,"".join(x+"\n" for x in denies if x not in withheld).encode()
 def transform(old,changed,version,manifest,components):

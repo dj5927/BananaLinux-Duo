@@ -4842,6 +4842,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				return false;
 			}
 		}
+		const double launchDrainDone=nowMs();
 		if (parental::on(o.data) && (pspTool || !parental::games(o.data).count(lib.gameKey(game))))
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
@@ -5163,7 +5164,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             logf("menu-audio handoff closed_by_ms=%.1f safe_preflight_ms=%.1f residual_wait_ms=%.1f",
                  nowMs()-letGo,safePreflightDone-letGo,nowMs()-safePreflightDone);
         }
-        const double soundMs=nowMs()-letGo;
+        const double launchAudioAck=nowMs();
+        const double soundMs=launchAudioAck-letGo;
 		logf("starting %s: %s", sd.id.c_str(), cmd.c_str());
 		{
 			// the recorder: the game, its system, how it's run (the launcher's name: run-retroarch, run-nds...)
@@ -5177,6 +5179,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				f << lib.homePlace(ui->systemIndex()) << "\n";
 			}
 		}
+		const double launchLeaseStart=nowMs();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
         if(nativeGbads) {
             // Exactly the same three-object top lease verified by the
@@ -5254,6 +5257,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			if(mkfifo(FIFO,0600)==0) cmdFd=::open(FIFO,O_RDWR|O_NONBLOCK|O_CLOEXEC);
 			if(cmdFd<0) logf("Port hotkey command pipe unavailable: %s",strerror(errno));
 		}
+		const double launchLeaseDone=nowMs();
 		// the idle dim is armed for a RetroArch game in Mode A with its panel on the bottom (the game on the top): the
 		// only case where the bottom screen is Banana's own while a game runs. A game drawing on the bottom, or on
 		// both, is never dimmed. Tell bananad, which leaves the bottom to us for the game's length.
@@ -5431,6 +5435,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		}
 		drawn = false;	// the menu is drawn afresh when the panels come back
 		rep.key = Key::NONE;
+		const double launchCloseDone=nowMs();
 		if (system(("banana-perf " + shellQuote(nativeDuck?"performance":sd.perf.empty() ? "balanced" : sd.perf)).c_str()) != 0) {}
 		// a job of Files' (a download, an unpacking) stops while the game runs (the network, the card and the CPU are the
 		// game's), and goes on after it: banana-fetch's runner and its 7zz, stopped as a group
@@ -5479,6 +5484,15 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                 const double forkAt=nowMs();
                 logf("duo-latency event=guest-fork clock_ms=%.0f select_to_fork_ms=%.1f request_to_fork_ms=%.1f",
                      forkAt,selectionAt>=0?forkAt-selectionAt:-1.,forkAt-requestAt);
+                // One bounded timing receipt per successful launch. Audio ACK
+                // remains before lease acquisition; no new waits/draws/ownership.
+                // Fork is not a guest display event; first-present proof belongs
+                // to the guest's own acknowledged display route, not this clock.
+                logf("duo-latency event=launch-phases select_to_request_ms=%.1f drm_drain_ms=%.1f route_read_ms=%.1f audio_preflight_ms=%.1f audio_residual_ack_wait_ms=%.1f post_audio_prelease_ms=%.1f lease_fifo_ms=%.1f companion_input_close_ms=%.1f perf_nas_ms=%.1f fork_prep_ms=%.1f request_to_fork_ms=%.1f guest_present=unmeasured_by_parent",
+                     selectionAt>=0?requestAt-selectionAt:-1.,launchDrainDone-requestAt,letGo-launchDrainDone,
+                     safePreflightDone-letGo,launchAudioAck-safePreflightDone,launchLeaseStart-launchAudioAck,
+                     launchLeaseDone-launchLeaseStart,launchCloseDone-launchLeaseDone,start-launchCloseDone,
+                     forkAt-start,forkAt-requestAt);
             }
         }
 		if (pid == 0)

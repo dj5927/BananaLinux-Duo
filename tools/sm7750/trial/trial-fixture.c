@@ -1,4 +1,4 @@
-/* Only accepts a private test directory on tmpfs. No device operations. */
+/* Only accepts a private test directory on tmpfs. Optional FAT test uses a private loop-backed subdirectory. */
 #define _GNU_SOURCE
 #include "trial.h"
 #include <fcntl.h>
@@ -9,21 +9,36 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <linux/magic.h>
+#include <sys/sysmacros.h>
 
 #define RECORD "banana-boot-trial"
 #define CHECK(x) do { if (!(x)) return 70; } while (0)
+static int flush_dir(int dir)
+{
+    return !fsync(dir) && !syncfs(dir);
+}
 static int save(int dir,const char *path,const char *data,size_t len,int interrupt)
 {
-    char stage[]=".stage.XXXXXX";
-    int fd=mkstemp(stage);
+    char stage[48];
+    int fd=-1;
+    for (int i=0;i<32;i++) {
+        snprintf(stage,sizeof(stage),"stage-%ld-%d.tmp",(long)getpid(),i);
+        fd=openat(dir,stage,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+        if (fd>=0 || errno!=EEXIST) break;
+    }
     if (fd<0) return 0;
     int ok=write(fd,data,len)==(ssize_t)len && !fsync(fd);
     if (close(fd) || !ok || interrupt) return 0;
-    return !rename(stage,path) && !fsync(dir);
+    if (renameat(dir,stage,dir,path) || !flush_dir(dir)) return 0;
+    fd=openat(dir,path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if (fd<0) return 0;
+    char readback[160];
+    ssize_t n=read(fd,readback,sizeof(readback));
+    return !close(fd) && n==(ssize_t)len && !memcmp(data,readback,len);
 }
 int main(int argc,char **argv)
 {
-    CHECK(argc==12);
+    CHECK(argc==12 || (argc==13 && !strcmp(argv[12],"fat-fixture")));
     int dir=open(".",O_RDONLY|O_DIRECTORY);
     CHECK(dir>=0);
     struct statfs fs;
@@ -33,22 +48,48 @@ int main(int argc,char **argv)
     int lock=open("sm7750-test.lock",O_RDWR|O_NOFOLLOW|O_NONBLOCK);
     CHECK(lock>=0 && !fstat(lock,&st) && S_ISREG(st.st_mode) && st.st_nlink==1 &&
           st.st_uid==getuid() && !flock(lock,LOCK_EX));
+    if (argc==13) {
+        int fat=openat(dir,"esp",O_DIRECTORY|O_NOFOLLOW|O_RDONLY);
+        CHECK(fat>=0 && !fstatfs(fat,&fs) && fs.f_type==MSDOS_SUPER_MAGIC &&
+              !fstat(fat,&st) && major(st.st_dev)==7 && st.st_uid==getuid() &&
+              (st.st_mode&0777)==0700);
+        dir=fat;
+    }
     CHECK(strlen(argv[1])==2);
     struct trial_identity id={argv[1][0],argv[1][1],argv[2],argv[3]};
-    CHECK(fstatat(dir,"next.fixture",&st,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT);
+    int selected=fstatat(dir,"next.fixture",&st,AT_SYMLINK_NOFOLLOW)==0;
+    CHECK(selected || errno==ENOENT);
+    int reconcile=!strcmp(argv[4],"reconcile");
+    CHECK(selected==reconcile);
     char raw[160];
-    int fd=open(RECORD,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    int fd=openat(dir,RECORD,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     CHECK(fd>=0 && !fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_nlink==1 &&
           st.st_uid==getuid() && st.st_size>0 && st.st_size<160);
     ssize_t n=read(fd,raw,sizeof(raw));
     CHECK(n==st.st_size && !close(fd));
     int count=trial_parse(&id,raw,(size_t)n);
     CHECK(count>=0);
+    if (reconcile) {
+        /* A selector written before interruption is authoritative only
+         * with fresh fallback evidence and its exact original trial. */
+        CHECK(count>0 && !strcmp(argv[6],"11101") &&
+              strlen(argv[9])==1 && argv[9][0]==id.previous);
+        int pick=openat(dir,"next.fixture",O_RDONLY|O_NONBLOCK|O_NOFOLLOW);
+        CHECK(pick>=0 && !fstat(pick,&st) && S_ISREG(st.st_mode) &&
+              st.st_nlink==1 && st.st_uid==getuid());
+        char data[160];
+        ssize_t len=read(pick,data,sizeof(data));
+        CHECK(!close(pick) && len==n+1 && data[0]==id.previous &&
+              !memcmp(data+1,raw,(size_t)n));
+        CHECK(!unlinkat(dir,RECORD,0) && flush_dir(dir));
+        puts("reconciled");
+        return 0;
+    }
     int starting=!strcmp(argv[4],"start");
     CHECK(starting || !strcmp(argv[4],"poll"));
     CHECK(strlen(argv[5])==1 && strspn(argv[5],"01")==1);
     for(int j=7;j<9;j++) CHECK(*argv[j] && strlen(argv[j])<=10 && strspn(argv[j],"0123456789")==strlen(argv[j]));
-    CHECK(!strcmp(argv[10],"interrupt") || !strcmp(argv[10],"ok"));
+    CHECK(!strcmp(argv[10],"interrupt") || !strcmp(argv[10],"ok") || !strcmp(argv[10],"after-selection"));
     int before=starting?count:atoi(argv[5]);
     CHECK(starting || (before>=0 && before<2 && count==before+1));
     const char *bits=argv[6];
@@ -80,11 +121,16 @@ int main(int argc,char **argv)
         CHECK(len && save(dir,RECORD,raw,(size_t)len,interrupt));
         printf("start %d\n",before);
     } else if (a==CONFIRM) {
-        CHECK(!unlink(RECORD) && !fsync(dir));
+        CHECK(!unlinkat(dir,RECORD,0) && flush_dir(dir));
         puts("confirmed");
     } else if (a==RESTORE_NEXT || a==RESTORE_REBOOT) {
-        CHECK(save(dir,"next.fixture",&id.previous,1,interrupt));
-        CHECK(!unlink(RECORD) && !fsync(dir));
+        char target[160];
+        CHECK(n>0 && n<159);
+        target[0]=id.previous;
+        memcpy(target+1,raw,(size_t)n);
+        CHECK(save(dir,"next.fixture",target,(size_t)n+1,interrupt));
+        CHECK(strcmp(argv[10],"after-selection"));
+        CHECK(!unlinkat(dir,RECORD,0) && flush_dir(dir));
         puts(a==RESTORE_REBOOT?"restore-reboot":"restore-next");
     } else puts(a==WAIT_FOR_MENU?"wait":"hold");
     return 0;

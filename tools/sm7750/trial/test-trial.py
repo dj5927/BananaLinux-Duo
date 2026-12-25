@@ -33,7 +33,7 @@ def test(pair, root):
     assert call(boot=1)=='start 1'
     assert call('poll',0,flags='11101')=='refused'
     assert call(boot=2)=='restore-next'
-    assert not record.exists() and selector.read_text()==pair[1]
+    assert not record.exists() and selector.read_text().startswith(pair[1]+pair[0]+" ")
     arm()
     assert call(mode='interrupt')=='refused'
     assert record.read_text().endswith(' 0\n')

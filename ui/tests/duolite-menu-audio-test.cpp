@@ -263,3 +263,6 @@ int main(int argc, char** argv)
         std::cout << "PASS themes with ready disabled retain their one insert fallback\n";
     }
 }
+
+int snd_pcm_type(snd_pcm_t*) { return SND_PCM_TYPE_DMIX; }
+int snd_pcm_get_params(snd_pcm_t*,snd_pcm_uframes_t* b,snd_pcm_uframes_t* p) { *b=2880;*p=960;return 0; }

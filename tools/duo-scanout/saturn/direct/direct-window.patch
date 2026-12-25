@@ -1,0 +1,33 @@
+--- a/yabause/src/retro_arena/main.cpp
++++ b/yabause/src/retro_arena/main.cpp
+@@ -64,4 +64,5 @@
+ #include "m68kcore.h"
+ #include "sh2core.h"
++#include "lite-surface.h"
+ #include "sh2int.h"
+ #include "cdbase.h"
+@@ -619,5 +620,6 @@
+   // Init Preference
+   Preference * p = new Preference(cdpath);
+-  p->getInt("Resolution",g_resolution_mode);
++  const bool smallSurface=liteNativeSurface(p->getInt("Resolution",g_resolution_mode),
++      SDL_getenv("BANANA_SATURN_OWNER_TEST"),SDL_getenv("BANANA_LITE_HALF"));
+   p->getInt("Rotate screen resolution",g_rotate_resolution_mode);
+   p->getInt("Aspect rate",g_keep_aspect_rate);
+@@ -667,6 +669,6 @@
+ 		SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+ 
+-  int width = dsp.w;
+-  int height = dsp.h;
++  int width = smallSurface ? 960 : dsp.w;
++  int height = smallSurface ? 540 : dsp.h;
+   wnd = SDL_CreateWindow("Yaba Sanshiro TEST",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
+       width,height,SDL_WINDOW_OPENGL|SDL_WINDOW_SHOWN);
+@@ -675,5 +677,6 @@
+   SDL_SetWindowDisplayMode(wnd,&dsp);
+   SDL_GetWindowSize(wnd,&width,&height);
+-  if(width!=1920 || height!=1080) { fprintf(stderr,"Pirry private test window geometry rejected\n"); return 69; }
++  if(width!=(smallSurface?960:1920) || height!=(smallSurface?540:1080)) { fprintf(stderr,"Pirry private test window geometry rejected\n"); return 69; }
++  fprintf(stderr,"Lite Saturn: EGL window %dx%d, panel 1080x1920\n",width,height);
+   SDL_SetWindowInputFocus(wnd);
+   glc = SDL_GL_CreateContext(wnd);

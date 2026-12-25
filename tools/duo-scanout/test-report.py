@@ -14,6 +14,16 @@ class Report(unittest.TestCase):
         self.assertEqual(result['mean_per_frame']['read_ms'], 4)
         self.assertNotIn('sensitive', str(result))
 
+    def test_missing_or_stale_read_timer(self):
+        blit = 'Lite GLES: 960x540 readback, 1080x1920 panel'
+        for lines in ([A.replace('3.000', '0.000')], [blit, A],
+                      [blit, A.replace('3.000', '300.000')], [A, blit]):
+            result = summarize(lines)
+            self.assertEqual(result['presented_fps'], 60)
+            self.assertEqual(result['mean_per_frame']['flip_ms'], 5)
+            self.assertIsNone(result['mean_per_frame']['read_ms'])
+            self.assertIsNone(result['mean_per_frame']['unattributed_ms'])
+
     def test_bad(self):
         for line in [A[:-3], A.replace('3.000', '300.000'),
                      B.replace('5.00 ', '60.00 '), 'unrelated']:

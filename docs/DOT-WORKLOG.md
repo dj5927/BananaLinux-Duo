@@ -409,3 +409,8 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ## 2026-12-25 17:20 KST — Both actual Qt6 runtime compile/install lanes complete
 - Lite and SM7750 corrected Qt6.12.1 named runtime compile/install lanes both returned exit 0 (132/121 planned packages entered). Actual final installs observed; separate Weston and model-native fixed module/peer links also complete. Exact selected runtime/ABI inventory and separate fixed-widget link are in progress, Lite first.
 - Separate model-specific A53 full SA lane remains live, compiling FFmpeg H.264 decoder objects. No final integrated root, physical performance, or OTA/offline update claim.
+
+## 2026-12-25 17:30 KST — Final Qt ELF preparation and first SM named engine compile
+- Both model Qt6 runtime and fixed Qt widget builds completed separately. Raw selected inventories and static ABI comparisons passed each own-model reference. Exact 38 Qt-only ELF paths per model were finalized in private deterministic copies, no raw mutation; preserved existing overlapping source/version/config/ABI-compatible providers. Actual final target Wayland plugin verified. No stage or distribution implied.
+- Lite exact projected library/data reference and Weston closure repeat are progressing; fixed probe and final unprofiled root still pending. SM7750 separate SA compile reached actual PPSSPP dependency C++ objects (15% build progress); still no complete named SA runtime or common image.
+- User progress report sent; next assembly requires actual final manifest/root receipts.

@@ -89,6 +89,9 @@ class ExpandedFixture(unittest.TestCase):
         rel="usr/libexec/banana/flycast-owner-storage.py"
         self.assertTrue(M.authorized("flycast",rel))
         self.assertFalse(M.authorized("flycast","usr/libexec/banana/arbitrary.py"))
+        self.assertFalse(M.authorized("flycast","usr/lib/banana/owner-easycast-test/unreviewed.bin"))
+        self.assertFalse(M.authorized("flycast","usr/lib/banana/owner-easycast-test/licenses/unreviewed.txt"))
+        self.assertTrue(M.FLYCAST_NOTICES<=M.REQUIRED["flycast"])
         p=self.payload/rel;p.chmod(0o755)
         m=copy.deepcopy(self.manifest);m["components"][rel]["after"]["mode"]=0o755
         with self.assertRaises(ValueError):self.load(m)

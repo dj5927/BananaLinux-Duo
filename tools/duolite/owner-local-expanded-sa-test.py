@@ -47,10 +47,12 @@ PREFIX={
  "saturn":("usr/lib/banana/owner-saturn-test/","usr/share/banana/pirry/"),
  "superdrastic":("usr/lib/banana/superdrastic/","usr/lib/banana/owner-superdrastic-test/","usr/share/banana/superdrastic/"),
  "fbneo":("usr/share/licenses/fbneo/",),
- "flycast":("usr/lib/banana/owner-easycast-test/","usr/lib/banana/easycast/owner-test/","usr/share/licenses/flycast/"),
 }
 EXACT["ppsspp"]|={"usr/lib/banana/owner-gpu-test/libSDL3.so.0","usr/lib/banana/owner-gpu-test/ppsspp-owner-manifest.json"}
 EXACT["armsx2"].add("usr/lib/banana/owner-gpu-test/armsx2-owner-manifest.json")
+FLYCAST_NOTICES={"usr/lib/banana/owner-easycast-test/licenses/"+p for p in
+ ("Flycast-GPL-2.0.txt","NOTICES-MANIFEST.json","SOURCE-NOTICE.txt","THIRD-PARTY-NOTICES.txt")}
+EXACT["flycast"]|=FLYCAST_NOTICES
 DUCK_RESOURCES={"usr/lib/banana/duckstation/owner-test/resources/"+p for p in
   ("fonts/Roboto-Regular.ttf","fonts/RobotoMono-Medium.ttf","fonts/fa-solid-900.ttf","fonts/LICENSE.txt","images/placeholder.png","gamecontrollerdb.txt")}
 SUPER_PAYLOAD={"usr/lib/banana/superdrastic/owner-test/"+p for p in
@@ -136,6 +138,7 @@ REQUIRED={
 }
 REQUIRED["duckstation"]|=DUCK_RESOURCES
 REQUIRED["superdrastic"]|=SUPER_PAYLOAD
+REQUIRED["flycast"]|=FLYCAST_NOTICES
 for path,(group,_) in MARKERS.items():REQUIRED[group].add(path)
 ELF_REQUIRED={
  "usr/lib/banana/gbads/lite/gba-ds","usr/lib/libSDL2-2.0.so.0.3200.10",
@@ -168,8 +171,8 @@ def load(w,base_components_sha,manifest,payload):
         need(type(row)is dict and set(row)=={"group","before","after"} and row["group"] in GROUPS and authorized(row["group"],path),"path outside expanded private group "+path)
         before,after=row["before"],row["after"]
         valid_info(path,after)
-        if path=="usr/libexec/banana/flycast-owner-storage.py":
-            need(after["kind"]=="file" and after["mode"]==0o644,"private Flycast storage helper must be a non-executable exact source file")
+        if path=="usr/libexec/banana/flycast-owner-storage.py" or path in FLYCAST_NOTICES:
+            need(after["kind"]=="file" and after["mode"]==0o644,"private Flycast helper/notice must be a non-executable exact file")
         if before is not None:
             valid_info(path,before)
             need(before["kind"]==after["kind"] and before["mode"]==after["mode"] and before!=after,"unexpected inode kind/mode replacement "+path)

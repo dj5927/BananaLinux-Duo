@@ -1,0 +1,38 @@
+#!/bin/sh
+# Explicit private owner test; never the stock run-saturn qualification.
+set -eu
+[ "$#" -eq 1 ] || exit 2
+. /usr/libexec/banana/duolite-launch-hardware
+test_marker() {
+    [ -f "$1" ] && [ ! -L "$1" ] &&
+    [ "$(stat -c '%u:%g:%a' "$1" 2>/dev/null)" = 0:0:644 ] &&
+    printf '%s\n' "$2" | cmp -s - "$1"
+}
+deny(){ echo 'Pirry Saturn TEST requires immutable owner markers and exact inherited top lease' >&2; exit 69; }
+test_marker /etc/banana/board duolite &&
+test_marker /etc/banana/update-family duolite-rgds-v1 &&
+test_marker /etc/banana/owner-local-test-only duolite-owner-local-sd-test-not-ota-v1.0 &&
+test_marker /etc/banana/duolite-pirry-owner-test duolite-pirry-owner-test-v1 &&
+[ ! -e /etc/banana/update-enabled ] && [ ! -L /etc/banana/update-enabled ] &&
+[ ! -e /etc/banana/duolite-pirry-owner-qualified ] && [ ! -L /etc/banana/duolite-pirry-owner-qualified ] &&
+[ "${BANANA_SATURN_OWNER_TEST_SESSION:-}" = duolite-pirry-owner-test-v1 ] &&
+awk '$5=="/" && $6 ~ /(^|,)ro(,|$)/ {yes=1} END {exit !yes}' /proc/self/mountinfo &&
+duo_top_lease && [ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+[ "${BANANA_TOUCH_TOP:-}" = 4a88000.i2c ] && [ "${BANANA_TOUCH:-}" = 4c80000.i2c ] || deny
+runtime=/usr/lib/banana/owner-saturn-test
+[ -x "$runtime/yabasanshiro" ] && [ ! -L "$runtime/yabasanshiro" ] &&
+[ -f "$runtime/libSDL2-2.0.so.0" ] && [ ! -L "$runtime/libSDL2-2.0.so.0" ] &&
+[ "$(sha256sum "$runtime/libSDL2-2.0.so.0" | cut -d' ' -f1)" = 1d6249c3e1cea0d456b9df0f234b33da58fd53ebc61972f8a1a2d9a580662209 ] || deny
+# Exactly the independently reviewed open-license external font files.
+fonts=/usr/share/banana/pirry/fonts
+for f in Roboto-Regular.ttf Roboto-Bold.ttf entypo.ttf; do
+    [ -f "$fonts/$f" ] && [ ! -L "$fonts/$f" ] || deny
+done
+printf '%s  %s\n' \
+   b2efabca5ea4bc56eea829713706b5cd0788b82aca153bd4adde9b1573933b4f "$fonts/Roboto-Regular.ttf" \
+   9287925cae90ac480804094ff0876832065e2db116470da1f524d79ed9c18b70 "$fonts/Roboto-Bold.ttf" \
+   395b3c06111715f2c803d6e7b3b8b65824fccd5a6e67c586d6f4e7cd6f00bb0a "$fonts/entypo.ttf" |
+   sha256sum -c - >&2 || deny
+unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST
+# The supervisor independently validates and probes the inherited lease before any storage write.
+exec /usr/bin/python3 /usr/libexec/banana/pirry-owner-test-supervisor.py "$1"

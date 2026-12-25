@@ -142,6 +142,45 @@ the exclusion identities against the actual named output;
 This is a projection-only refinement, not a change or rebuild of the
 independently reviewed native compile graph.
 
+The named Qt package install is not Buildroot target-finalization. The
+actual Qt 6.12.1 base target has stock RUNPATH `$ORIGIN` on runtime libraries
+and `$ORIGIN/../../../` on Wayland/platform plugins, while some raw
+autotools providers retain build-host RPATH. The final Qt target audit
+still requires zero RPATH/RUNPATH. Use the separate
+`finalize-reviewed-rpath.py` only after the matching actual full named
+runtime exits 0 and the actual selected inventory and complete ABI audit
+are reviewed. It accepts a model-specific independent JSON review:
+
+- scope `reviewed private exact Qt runtime RPATH finalization only`;
+  exact model, physical/distribution false; exact inventory, ABI, runtime
+  legal and own-model prior host-build receipt SHA values.
+- patchelf evidence: exact old own-model build path, same model, actual
+  host tool SHA/version, legal host manifest SHA and pinned official
+  patchelf 0.13 source/COPYING SHA. No host PATH fallback.
+- files: explicit chosen relative ELF paths, each exact actual inventory
+  regular-file row and observed raw RPATH list. Never a protected
+  libc/loader/toolchain or preserved reference provider, forbidden QPA,
+  unreviewed ELF, unrelated runtime, symlink or Weston stock path.
+
+Run in a fresh output directory outside both actual source builds, with
+the ordinary existing two-CPU unprivileged offline resource guard. It
+creates only per-file copies, twice independently invokes the exact
+reviewed patchelf `--remove-rpath`, requires deterministic bytes and
+unchanged ELF headers/section layout/size, every byte outside the original
+RPATH string ranges and dynamic table, all non-RPATH dynamic entries,
+dynamic imported/exported symbols and GNU versions, relocations, notes,
+SONAME/NEEDED/permissions. It rehashes the original leaves and records exact
+before/after identities. No blanket strip, alias rewrite, root install or
+public/runtime/physical admission. The independently reviewed final root
+composer must select only those exact finalized copies where required and
+must still prove final target no-RPATH and recursive ELF closure. The
+separate fixed Weston upstream runtime RPATH exceptions do not use this
+Qt finalizer.
+
+The two host-only synthetic tests exercise contained/uncontained paths and
+real native synthetic ELF removal against each model's actual old host
+patchelf; no actual target library is modified or executed.
+
 Private local test artifacts only while distribution, device and rollback gates
 remain incomplete. Preserve Qt LGPL/GPL notices and relinking/corresponding
 source obligations. Never upload owner firmware or source/binary artifacts

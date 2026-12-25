@@ -320,6 +320,11 @@ if [ "$c" = swanstation ]; then
 fi
 CFG=/data/retroarch/retroarch.cfg
 [ -f $CFG ] || { mkdir -p /data/retroarch; cp /etc/banana/retroarch.cfg $CFG; }
+DUO_SHARED_RA=direct
+if [ "$DUO" = 1 ] && [ -e /etc/banana/duolite-owner-shared-audio-test ]; then
+    DUO_SHARED_RA=$(/usr/bin/python3 /usr/libexec/banana/duolite-shared-ra-audio.py preflight \
+        --config "$CFG" --config "${BANANA_RA_PROFILE_CONFIG:-}" --config "${BANANA_RA_PROFILE_APPEND:-}") || exit 69
+fi
 RAW_HELPER=/usr/libexec/banana/raw-console-saves.py
 if [ -f "$RAW_HELPER" ] && { [ -e /data/retroarch/.banana-console-save-dir.keep ] ||
         [ -L /data/retroarch/.banana-console-save-dir.keep ]; }; then
@@ -936,6 +941,13 @@ DUOCFG=
 if [ "$DUO" = 1 ]; then
     DUOCFG=$(mktemp /run/banana/retroarch-duolite.cfg.XXXXXX) || exit 1
     duo_ra_hardware_append > "$DUOCFG" || { rm -f "$DUOCFG"; exit 1; }
+    if [ "$DUO_SHARED_RA" = shared ]; then
+        /usr/bin/python3 /usr/libexec/banana/duolite-shared-ra-audio.py append \
+            --config "$CFG" --config "${BANANA_RA_PROFILE_CONFIG:-}" --config "${BANANA_RA_PROFILE_APPEND:-}" \
+            --append-list "$L|$RA$BA$RBA$SA$PA" --config "$DUOCFG" >> "$DUOCFG" || {
+            rm -f "$DUOCFG"; restore_system_defaults; [ -z "$RAW" ] || /usr/bin/python3 "$RAW_HELPER" recover; exit 69;
+        }
+    fi
     if [ "$MENU" = 0 ]; then
         # Explicit profile/system/global preference on this session, not the
         # card's global.glslp or .ra-shader marker. Resolve Auto with its system.

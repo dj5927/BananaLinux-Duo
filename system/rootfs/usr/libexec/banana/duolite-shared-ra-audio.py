@@ -1,0 +1,213 @@
+#!/usr/bin/python3
+"""Private Lite shared audio compatibility. Only disposable RA config is emitted."""
+import argparse, os, re, stat, sys, time
+from pathlib import Path
+
+TAG = b"# banana-duolite-shared-owner-test-v1\n"
+OWNER = "/run/banana/duolite-shared-audio-owner"
+PENDING = "/run/banana/duolite-shared-audio-quiesce"
+EXCLUSIVE = "/run/banana/duolite-shared-audio-exclusive"
+ROUTE = "/run/banana/asound.conf"
+ALLOWED = ("", "default")
+DRIVERS = ("", "alsa")
+
+def at(root, path):
+    p = Path(path)
+    if not p.is_absolute() or ".." in p.parts:
+        raise ValueError("noncanonical path")
+    return root / str(p).lstrip("/")
+
+def small(root, path, limit=1 << 20):
+    p = at(root, path)
+    if p.resolve(strict=True) != p:
+        raise ValueError("symlink config")
+    fd = os.open(p, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_size > limit:
+            raise ValueError("not a bounded regular config")
+        with os.fdopen(os.dup(fd), "rb") as f:
+            data = f.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("oversize")
+        return data
+    finally:
+        os.close(fd)
+
+def exact(root, path, text, owner=0):
+    try:
+        p = at(root, path)
+        s = p.lstat()
+        return s.st_uid == owner and s.st_gid == owner and stat.S_IMODE(s.st_mode) == 0o644 and small(root, path, 128) == text
+    except (OSError, ValueError):
+        return False
+
+def exists(root, path):
+    return os.path.lexists(at(root, path))
+
+def eligible(root, owner=0, readonly=True):
+    return ((not readonly or os.statvfs(root).f_flag & os.ST_RDONLY) and
+            exact(root,"/etc/banana/board",b"duolite\n",owner) and
+            exact(root,"/etc/banana/owner-local-test-only",b"duolite-owner-local-sd-test-not-ota-v1.0\n",owner) and
+            exact(root,"/etc/banana/duolite-owner-shared-audio-test",b"duolite-shared-audio-owner-test-v1\n",owner) and
+            not exists(root,"/etc/banana/update-enabled"))
+
+def shared_identity(data):
+    eq_header=b'pcm_type.banana_eq { lib "/usr/lib/alsa-lib/libasound_module_pcm_banana_eq.so" }\n'
+    eq=data.startswith(eq_header)
+    offset=len(eq_header) if eq else 0
+    if data.count(TAG)!=1 or data[offset:offset+len(TAG)]!=TAG:return None
+    pos=offset+len(TAG)
+    m=re.match(rb'pcm\.banana_lite_shared \{ type dmix ipc_key ([0-9]+) ipc_key_add_uid true ipc_perm 0600 slave \{ pcm "hw:([0-9]+),([01])" format S16_LE channels 2 rate 48000 period_size 960 buffer_size 2880 \} \}\n',data[pos:])
+    if not m:return None
+    key,card,dev=map(int,m.groups())
+    if card>255 or key!=0x42410000+card*2+dev or (eq and dev!=0):return None
+    playback=(b'{ type plug slave { pcm { type banana_eq slave.pcm "banana_lite_shared" } format S16_LE channels 2 rate 48000 } }'
+              if eq else b'{ type plug slave { pcm "banana_lite_shared" format S16_LE channels 2 rate 48000 } }')
+    rest=(b"pcm.!default { type asym playback.pcm "+playback+
+          f' capture.pcm {{ type plug route_policy copy slave {{ pcm "hw:{card},2" format S16_LE channels 1 rate 48000 }} }} }}\nctl.!default {{ type hw card {card} }}\n'.encode())
+    return (card,dev) if data[pos+m.end():]==rest else None
+
+def route(root):
+    try:
+        data=small(root,ROUTE,1024)
+    except (OSError,ValueError):
+        return "pending"
+    if exists(root,PENDING) or not data or b'playback.pcm "null"' in data:
+        return "pending"
+    if TAG in data:
+        return "shared" if shared_identity(data) is not None else "pending"
+    return "direct"
+
+def hardware_live(root):
+    try:
+        identity=shared_identity(small(root,ROUTE,1024))
+        if identity is None:return False
+        card,dev=identity
+        base=f"/proc/asound/card{card}/pcm{dev}p/sub0/"
+        status=small(root,base+"status",2048)
+        hw=small(root,base+"hw_params",2048)
+        return status.startswith(b"state: RUNNING\n") and all(x in hw.splitlines() for x in
+            (b"access: MMAP_INTERLEAVED",b"format: S16_LE",b"channels: 2",b"period_size: 960",b"buffer_size: 2880")) and any(x.startswith(b"rate: 48000 (") for x in hw.splitlines())
+    except (OSError,ValueError):
+        return False
+
+def retained(root, owner=0):
+    try:
+        p=at(root,OWNER);s=p.lstat()
+        if s.st_uid!=owner or s.st_gid!=owner or stat.S_IMODE(s.st_mode)!=0o644:
+            return False
+        token=small(root,OWNER,128).decode("ascii").strip().split()
+        if len(token)!=2 or not all(x.isdecimal() for x in token):
+            return False
+        pid,start=map(int,token)
+        if pid<1 or start<1:return False
+        proc=at(root,f"/proc/{pid}/stat").read_text()
+        return int(proc.rsplit(")",1)[1].split()[19])==start
+    except (OSError,ValueError,IndexError):
+        return False
+
+def approved_config_path(path):
+    s=str(path)
+    return s.startswith("/data/retroarch/") or s.startswith("/run/banana/")
+
+def values(root,path):
+    if not approved_config_path(Path(path)):
+        raise ValueError("outside known RA config scope")
+    data=small(root,path).decode("utf-8")
+    result={}
+    for line in data.splitlines():
+        if re.match(r"^\s*#include(?:\s|$)",line):
+            raise ValueError("unreviewed config include")
+        if not re.match(r"^\s*(?:audio_device|audio_driver|rgui_config_directory|config_directory)\b",line):
+            continue
+        m=re.fullmatch(r'\s*(audio_device|audio_driver|rgui_config_directory|config_directory)\s*=\s*(?:"([^"]*)"|([^\s#]+))\s*(?:#.*)?',line)
+        if not m:raise ValueError("unrecognized audio config")
+        result[m[1]]=m[2] if m[2] is not None else m[3]
+    return result
+
+def custom(root, files):
+    combined={}
+    try:
+        for name in files:
+            if not name:continue
+            v=values(root,name)
+            if v.get("audio_device","") not in ALLOWED or v.get("audio_driver","") not in DRIVERS:
+                return True
+            combined.update(v)
+        folder=combined.get("rgui_config_directory",combined.get("config_directory","/data/retroarch/config"))
+        if folder.startswith("~/"):folder="/data/retroarch/"+folder[2:]
+        cfg=Path(folder)
+        if not approved_config_path(cfg):return True
+        actual=at(root,str(cfg))
+        if not actual.exists():return False
+        if actual.resolve(strict=True)!=actual or not actual.is_dir():return True
+        count=0
+        # Selected per-core/game profile snapshots are checked conservatively.
+        # Any custom route/include/symlink uses ordinary direct for this test.
+        for parent,dirs,names in os.walk(actual,followlinks=False):
+            if any((Path(parent)/d).is_symlink() for d in dirs):return True
+            for name in names:
+                if not name.lower().endswith(".cfg"):continue
+                count+=1
+                if count>4096:return True
+                f=Path(parent)/name
+                rel="/"+str(f.relative_to(root))
+                v=values(root,rel)
+                if v.get("audio_device","") not in ALLOWED or v.get("audio_driver","") not in DRIVERS:return True
+    except (OSError,ValueError,UnicodeError):
+        return True
+    return False
+
+def direct(root,owner=0,timeout=3.5):
+    p=at(root,EXCLUSIVE)
+    try:
+        fd=os.open(p,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_CLOEXEC|os.O_NOFOLLOW,0o644)
+        os.close(fd)
+    except FileExistsError:
+        s=p.lstat()
+        if not stat.S_ISREG(s.st_mode) or s.st_uid!=owner:return False
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        if route(root)=="direct" and not exists(root,OWNER) and not exists(root,PENDING):return True
+        time.sleep(.025)
+    return False
+
+def preflight(root,files,owner=0):
+    state=route(root)
+    if state=="direct":return "direct"
+    if state=="shared" and retained(root,owner) and hardware_live(root) and not custom(root,files):
+        return "shared"
+    if direct(root,owner):
+        print("RetroArch: private shared audio unavailable/custom; preserved ordinary direct route",file=sys.stderr)
+        return "direct"
+    raise ValueError("private shared audio direct handoff not acknowledged")
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("phase",choices=("preflight","append"))
+    ap.add_argument("--config",action="append",default=[])
+    ap.add_argument("--append-list",default="")
+    a=ap.parse_args();root=Path("/")
+    files=a.config+[x for x in a.append_list.split("|") if x]
+    try:
+        if not eligible(root):
+            if a.phase=="preflight":print("direct")
+            return 0
+        if a.phase=="preflight":
+            print(preflight(root,files))
+        elif route(root)=="shared" and retained(root) and hardware_live(root) and not custom(root,files):
+            # Board-owned last append for this test only. No saved cfg edit.
+            print('audio_driver = "alsa"\naudio_device = "default"')
+            print("RetroArch: owner-private shared test uses disposable ALSA default",file=sys.stderr)
+        elif route(root)!="direct":
+            if not direct(root):
+                raise ValueError("private shared audio route changed before launch")
+            print("RetroArch: custom/changed audio route preserved in ordinary direct mode",file=sys.stderr)
+        return 0
+    except (OSError,ValueError) as e:
+        print("RetroArch: "+str(e),file=sys.stderr)
+        return 69
+
+if __name__=="__main__":
+    sys.exit(main())

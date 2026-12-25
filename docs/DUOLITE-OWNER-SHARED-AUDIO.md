@@ -27,7 +27,13 @@ be a root-owned 0644 regular file containing exactly
 duolite-shared-audio-owner-test-v1 followed by a newline. It is effective
 only with immutable Lite board and owner-local SD test markers, read-only
 root and no update-enabled. Do not ship or activate it in a public or
-OTA-qualified root. The ordinary direct config remains unchanged.
+OTA-qualified root. The ordinary direct config remains unchanged. RetroArch's private preflight
+checks actual base/profile and selected override config audio settings.
+Custom/uninspectable device or driver requests use the direct-exclusive
+handoff without editing saved preferences. When the exact live shared
+route and retained process are verified, only the board-owned disposable
+last append carries audio_driver = "alsa" and audio_device = "default";
+the test logs it explicitly.
 
 A reservation is created atomically before opening the named raw dmix
 client. The actual client type and negotiated 2880/960 are checked; the
@@ -50,6 +56,14 @@ disabled sounds, actual route change, shutdown and suspend release
 the added owner. A route or suspend quiesce blocks new opens and waits
 for the complete retained owner close before proceeding; if suspend
 cannot quiesce, it cancels rather than retaining an extra owner.
+If a shared guest is still running, it may retain the prior dmix client.
+There is no guest-close acknowledgement in the existing RA/BF audio
+reinit protocol; the established UCM/speaker mute sequence then publishes
+direct, and guest AUDIO_REINIT closes its own old PCM before opening the
+new one. The prior physical PCM status is logged observationally, not
+declared closed. Shared ownership stays deferred for this exact live
+game PID and the UI cannot create another anchor until the game reaps.
+The next menu/guest can re-enable sharing.
 
 ## Validation
 The actual pinned target ALSA config parser (QEMU, no PCM opened),

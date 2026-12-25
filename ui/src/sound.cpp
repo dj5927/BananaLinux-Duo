@@ -604,8 +604,8 @@ namespace banana
 					if (!next && !warm) warm = format;
 				}
 			}
-			if(guestHold&&wantShared&&!anchor.active()&&!anchor.pending()&&routeReady()&&anchor.route(routeConf))
-				(void)anchor.ensure(routeConf); // reattach after real wake/route reinit
+			// If a live guest's route or suspend quiesced the extra client,
+			// never create a new retained owner until the guest is reaped.
 			if (!pcm && (next || warm) && !routeReady())
 			{
 				if (notReadySince == Clock::time_point{}) notReadySince = now;

@@ -22,4 +22,39 @@ BANANA_GBADS_MGBA_CONF_OPTS = -DLIBMGBA_ONLY=OFF -DBUILD_STATIC=ON \
 	-DENABLE_SCRIPTING=OFF -DDISABLE_DEPS=OFF \
 	-DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
 BANANA_GBADS_MGBA_BUILD_OPTS = --target mgba zlibstatic
+
+# The strict SM A53 source-only lane pins host CMake4.2.3; do not change
+# the older Lite profile or globally relax CMake policies.
+ifeq ($(BR2_BANANA_SM7750_SA_SOURCE_WITNESS),y)
+BANANA_GBADS_MGBA_LICENSE = MPL-2.0, BSD-3-Clause (inih), Zlib (vendored zlib), Public domain (selected LZMA SDK)
+BANANA_GBADS_MGBA_LICENSE_FILES += \
+	src/third-party/zlib/README \
+	src/third-party/zlib/zlib.h \
+	src/third-party/inih/LICENSE.txt \
+	src/third-party/lzma/7z.h \
+	src/third-party/lzma/7zVersion.h \
+	src/third-party/lzma/7zAlloc.c \
+	src/third-party/lzma/7zArcIn.c \
+	src/third-party/lzma/7zBuf.c \
+	src/third-party/lzma/7zBuf2.c \
+	src/third-party/lzma/7zCrc.c \
+	src/third-party/lzma/7zCrcOpt.c \
+	src/third-party/lzma/7zDec.c \
+	src/third-party/lzma/CpuArch.c \
+	src/third-party/lzma/Delta.c \
+	src/third-party/lzma/LzmaDec.c \
+	src/third-party/lzma/Lzma2Dec.c \
+	src/third-party/lzma/Bra.c \
+	src/third-party/lzma/Bra86.c \
+	src/third-party/lzma/BraIA64.c \
+	src/third-party/lzma/Bcj2.c \
+	src/third-party/lzma/Ppmd7.c \
+	src/third-party/lzma/Ppmd7Dec.c \
+	src/third-party/lzma/7zFile.c \
+	src/third-party/lzma/7zStream.c
+define BANANA_GBADS_MGBA_SM_ZLIB_CMAKE4_POLICY
+	/usr/bin/python3 -B "$(BANANA_GBADS_MGBA_PKGDIR)/fix-sm7750-vendored-zlib-cmake.py" "$(@D)"
+endef
+BANANA_GBADS_MGBA_POST_PATCH_HOOKS += BANANA_GBADS_MGBA_SM_ZLIB_CMAKE4_POLICY
+endif
 $(eval $(cmake-package))

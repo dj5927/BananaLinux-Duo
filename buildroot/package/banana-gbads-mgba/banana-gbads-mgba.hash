@@ -2,3 +2,27 @@ sha256  32d73531d0fe743cfb27c0e11fb4869d495f6fd6a0162353fb73e29c26af64a7  banana
 sha256  fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85  LICENSE
 sha256  9ae3b39e83e9158e44b67733baa3bb2d84e80efdcfb14a5820210a42c7abdf7f  src/third-party/inih/LICENSE.txt
 sha256  fc2c3368901700f0acdeb1d8afeaca5923296768ec6824ecdf627aac396001fd  src/third-party/zlib/README
+
+# SM source-witness exact bundled zlib and selected LZMA notices.
+sha256  045cf777c6c9109b28ddcf3a413c5ca15e39fc513c13ef87bd9a3132a59d1b51  src/third-party/zlib/zlib.h
+sha256  3577f7c141373679f72f8179179ff04b5976dc015d4e4495f216c17bc28a6747  src/third-party/lzma/7z.h
+sha256  54a472a0b79d3c386ffb790903a4979a618c6fa594fc05198f4febb43a37e200  src/third-party/lzma/7zVersion.h
+sha256  70d4b4395e299a1b445232435efeee5b892bd3690269e78ab48d857d31347ebe  src/third-party/lzma/7zAlloc.c
+sha256  2dd1a3570b756c678527dd6f9da4881bd9d8a862cd34cc215a381fd29c024fa5  src/third-party/lzma/7zArcIn.c
+sha256  34f1bbf82091c59663c2b14c0d6d3321d4bb189098f6e597e849d0a824a61e04  src/third-party/lzma/7zBuf.c
+sha256  5e64b31339ed340d5d57857f1decbb17e42ac741465e37c113184a662bb22da1  src/third-party/lzma/7zBuf2.c
+sha256  4f71b7737a2c6c58f4ec77c4691b39008a7e7633e07db99237a850c63221f5fd  src/third-party/lzma/7zCrc.c
+sha256  9ec1b0fc62140700e79bb466d7c25a8299f7d58ffc2ab487059ecb15a0e52746  src/third-party/lzma/7zCrcOpt.c
+sha256  ae0b3355f3910abe7d8b65144f090d0f386f6e3a92327ba88e583646d60238de  src/third-party/lzma/7zDec.c
+sha256  9ee42b2b7a8b17ae08db2e96a01e3bbac1fd4d95453c181b1ae82a9922a700fa  src/third-party/lzma/CpuArch.c
+sha256  ff20849ee9472b27ce5ba0e184130e46f32ce1bf0d2d88fb7df67239bd13e1a1  src/third-party/lzma/Delta.c
+sha256  34081b2f00685c1e2f0b4828cbdfebca846e0f7af82d7a84d38787824909e8f4  src/third-party/lzma/LzmaDec.c
+sha256  10dc95c06e919cbcc4e2d5ef96ffb33d5e6148c918ccb7fcaa6ad106616275b7  src/third-party/lzma/Lzma2Dec.c
+sha256  3f20b9f405537d89c545b958a3564c22282d673e7c01198b3d23c050fab63632  src/third-party/lzma/Bra.c
+sha256  f6ffa9c79fdc5bb6a3317610b4bb035f5549e54df8fdd523774030431d1f3525  src/third-party/lzma/Bra86.c
+sha256  6917aeba0b570f45c86dd7a0815d7ca615fd7550ede4f3a80db1860de4635dcf  src/third-party/lzma/BraIA64.c
+sha256  ceacca5ad123f0ed9f0a14d448465d67b4156236bcec78c8edf0e749084695a4  src/third-party/lzma/Bcj2.c
+sha256  9ac5ba04897a2f61a84e9e6419b1987f8dc1f36f0cf19db54422050abda4408c  src/third-party/lzma/Ppmd7.c
+sha256  65c11aeb4c610b2d6ecb2413f7b99bd484be4a08b131c04660d0d83daa08c6bc  src/third-party/lzma/Ppmd7Dec.c
+sha256  f9158ebec3cd421450b43061325995ddd17a0f2db85bbb61caa85ffd3ecf1865  src/third-party/lzma/7zFile.c
+sha256  3135ea7d4600e1c1a7d0e4a7b888aa954647dcefb2b30291ac1db479e8a03050  src/third-party/lzma/7zStream.c

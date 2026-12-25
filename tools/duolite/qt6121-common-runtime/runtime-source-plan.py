@@ -15,6 +15,7 @@ import shutil
 
 ROOTS = ("qt6base", "qt6multimedia", "qt6shadertools", "mesa3d-adreno",
          "vulkan-loader", "vulkan-tools", "xkeyboard-config")
+BACKPORT_TOOL = Path(__file__).resolve().with_name("wayland-backport-source.py")
 
 
 def require(test, message):
@@ -71,6 +72,14 @@ def make_plan(a):
             not qt_legal.get("missing_packages") and not qt_legal.get("missing_notices") and not qt_legal.get("extra_packages"),
             "missing exact successful prior legal/actual archive identity")
     roots = ROOTS + (("ffmpeg",) if a.model == "lite" and "ffmpeg" in info else ())
+    backport_path = getattr(a, "wayland_backport_receipt", None)
+    backport_tool = runpy.run_path(str(BACKPORT_TOOL))
+    backport = None
+    if backport_path:
+        require(backport_path == a.output.parent / "runtime-wayland-backport.json",
+                "backport receipt must be the exact local source observation")
+        backport = backport_tool["reviewed"](backport_path)
+    matched_backport=set()
     plan = {}
     archives = {}
     for name in closure(info, roots):
@@ -85,7 +94,8 @@ def make_plan(a):
                 g["origin"](u)
             key = sub + "/" + archive
             sha = g["hash_declarations"](v, archive, a.br, a.src)
-            require((base.get(key) == sha or qt.get(key) == sha) and
+            is_backport=backport_tool["match"](backport,name,v.get("version"),key,sha,uris)
+            require((base.get(key) == sha or qt.get(key) == sha or is_backport) and
                     not (key in base and base[key] != sha) and not (key in qt and qt[key] != sha),
                     "unreviewed source archive identity " + key)
             require(key not in archives or archives[key]["sha256"] == sha, "archive hash collision " + key)
@@ -93,6 +103,11 @@ def make_plan(a):
                      "matched_prior_base": base.get(key) == sha,
                      "matched_prior_qt_actual": qt.get(key) == sha,
                      "origins": uris}
+            if is_backport:
+                require(package["licenses"]=="MIT" and package["license_files"]==["COPYING"],
+                        "changed Wayland backport license declaration")
+                entry["matched_reviewed_wayland_backport"]=True
+                matched_backport.add(key)
             archives[key] = entry
             package["downloads"].append(key)
         plan[name] = package
@@ -101,6 +116,11 @@ def make_plan(a):
               "base_legal_sha256": file_hash(a.base_legal), "qt_archive_receipt_sha256": file_hash(a.qt_archives),
               "qt_legal_sha256": file_hash(a.qt_legal), "packages": plan, "archives": archives,
               "compile_approved": False, "distribution_approved": False}
+    if backport:
+        require(matched_backport==set(backport_tool["RELEASES"]) and
+                all(plan[n]["version"]=="1.25.0" for n in ("host-wayland","wayland")) and
+                plan["wayland-protocols"]["version"]=="1.49", "incomplete exact two-archive Wayland backport")
+        result["wayland_backport_receipt_sha256"]=file_hash(backport_path)
     write(a.output, result)
     print(json.dumps({"model": a.model, "packages": len(plan), "archives": len(archives), "roots": roots}, sort_keys=True))
 
@@ -150,6 +170,10 @@ def seed(a):
 
 def verify(a):
     plan = read(a.plan)
+    if plan.get("wayland_backport_receipt_sha256"):
+        path_to_receipt=a.plan.parent/"runtime-wayland-backport.json"
+        require(file_hash(path_to_receipt)==plan["wayland_backport_receipt_sha256"],"Wayland backport receipt changed")
+        runpy.run_path(str(BACKPORT_TOOL))["reviewed"](path_to_receipt)
     root = ordinary_root(a.dl)
     checks = {}
     for key, row in plan["archives"].items():
@@ -169,6 +193,7 @@ def main():
     plan.add_argument("--model", required=True, choices=("lite", "sm7750"))
     for key in ("src", "br", "graph", "base-plan", "base-legal", "qt-archives", "qt-legal", "output"):
         plan.add_argument("--" + key, type=Path, required=True)
+    plan.add_argument("--wayland-backport-receipt",type=Path)
     s = sub.add_parser("seed")
     for key in ("plan", "cache", "dl", "targets"):
         s.add_argument("--" + key, type=Path, required=True)

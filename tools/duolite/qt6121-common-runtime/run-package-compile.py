@@ -13,6 +13,7 @@ import signal
 import shutil
 import subprocess
 import time
+import runpy
 
 
 MIN_DISK = 40 * 1024**3
@@ -52,6 +53,16 @@ def reviewed(out, expected_legal):
          plan["graph_file_sha256"] == sha(out / "qt-runtime-show-info-clean-origins.json") and
          arch["plan_sha256"] == legal["plan_sha256"] == sha(plan_path) and legal["archive_receipt_sha256"] == sha(arch_path),
          "source/legal graph identity drift")
+    if plan.get("wayland_backport_receipt_sha256"):
+        p=out/"runtime-wayland-backport.json"
+        need(sha(p)==plan["wayland_backport_receipt_sha256"]==observation["wayland_backport_receipt_sha256"]==
+             legal["wayland_backport_receipt_sha256"] and len(legal["wayland_backport_notices"])==3,
+             "exact reviewed new Wayland source/legal identity drift")
+        bp=runpy.run_path(str(Path(__file__).resolve().with_name("wayland-backport-source.py")))["reviewed"](p)
+        for key,row in bp["archives"].items():
+            need(plan["archives"][key]["matched_reviewed_wayland_backport"] is True and
+                 arch["archives"][key]=={"sha256":row["sha256"],"bytes":row["actual_archive_bytes"]},
+                 "exact new Wayland archive evidence drift")
     need(legal["exit_code"] == 0 and not any(legal[k] for k in ("errors", "missing_packages", "extra_packages", "missing_notices", "extra_notices", "changed_prior_notices", "duplicate_packages")),
          "incomplete actual named legal witness")
     need(legal["compile_approved"] is False and legal["distribution_approved"] is False,

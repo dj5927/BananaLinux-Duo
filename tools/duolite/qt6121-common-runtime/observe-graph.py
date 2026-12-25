@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 BASE = "679b9ead7620bbf193620d1ebf56f53c1764d37a"
 g = runpy.run_path(str(HERE.parent / "public-build-gate.py"))
 profile = runpy.run_path(str(HERE / "profile.py"))
+backport_tool = runpy.run_path(str(HERE / "wayland-backport-source.py"))
 
 
 def digest(obj):
@@ -28,7 +29,7 @@ def rows(v):
                                   "dependencies", "downloads", "install_target", "install_staging")}
 
 
-def compare(base, actual, br, ext, prior):
+def compare(base, actual, br, ext, prior, backport=None):
     # Report host-tool selection drift (e.g. runner CMake vs host-cmake)
     # distinctly. This metadata observation is not an admission decision.
     removed = sorted(set(base) - set(actual))
@@ -52,6 +53,8 @@ def compare(base, actual, br, ext, prior):
                 sha = g["hash_declarations"](v, name, br, ext)
                 require(key not in archives or archives[key]["sha256"] == sha, "added archive hash conflict")
                 archives[key] = {"sha256": sha, "matches_prior_isolated_qt_metadata": prior.get(key) == sha}
+                if backport_tool["match"](backport,n,v.get("version"),key,sha,item["uris"]):
+                    archives[key]["matches_actual_wayland_backport"]=True
             except (OSError, ValueError):
                 errors.append({"package": n, "key": key, "reason": "source origin/hash requires review"})
     require(all(n in actual for n in ("qt6base", "qt6multimedia", "qt6shadertools", "host-qt6base", "host-qt6shadertools")) and
@@ -83,6 +86,7 @@ def main():
     p.add_argument("--prior-isolated-qt-metadata", required=True, type=Path)
     p.add_argument("--model", required=True, choices=profile["BOARD"])
     p.add_argument("--base-config", required=True, type=Path)
+    p.add_argument("--wayland-backport-receipt",type=Path)
     a = p.parse_args()
     try:
         br, out, ext = (v.resolve(strict=True) for v in (a.br, a.out, a.external))
@@ -103,7 +107,13 @@ def main():
         raw = subprocess.check_output(cmd + ["-s", "--no-print-directory", "show-info"], text=True, timeout=120)
         actual = json.loads(raw)
         write_new(out / "qt-runtime-show-info-clean-origins.json", actual)
-        result = compare(base, actual, br, ext.parent, previous["archives"])
+        backport=None
+        if a.wayland_backport_receipt:
+            require(a.wayland_backport_receipt==out/"runtime-wayland-backport.json","wrong local backport receipt")
+            backport=backport_tool["reviewed"](a.wayland_backport_receipt)
+        result = compare(base, actual, br, ext.parent, previous["archives"],backport)
+        if backport:
+            result["wayland_backport_receipt_sha256"]=backport_tool["sha"](a.wayland_backport_receipt)
         result["config"] = cfg
         write_new(out / "qt-runtime-graph-observation-clean-origins.json", result)
         print(json.dumps({k: result[k] for k in ("scope", "base_packages", "runtime_packages", "new_packages", "removed_packages", "added_archives", "source_errors", "existing_graph_review_required", "compile_approved")}, sort_keys=True))

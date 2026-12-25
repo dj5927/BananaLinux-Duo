@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import runpy
 
 
 def require(ok, message):
@@ -61,6 +62,25 @@ def audit(a):
                 name = p.relative_to(root).as_posix()
                 notices[name] = {"sha256": sha(p), "bytes": p.stat().st_size}
     prior_notices = {n["path"]: {"sha256": n["sha256"], "bytes": n["bytes"]} for n in prior["notices"]}
+    backport_notice_rows={}
+    if plan.get("wayland_backport_receipt_sha256"):
+        bp=a.out/"runtime-wayland-backport.json"
+        require(sha(bp)==plan["wayland_backport_receipt_sha256"],"actual backport source receipt changed")
+        backport_tool=runpy.run_path(str(Path(__file__).resolve().with_name("wayland-backport-source.py")))
+        backport=backport_tool["reviewed"](bp)
+        for key,row in backport["archives"].items():
+            require(plan["archives"][key].get("matched_reviewed_wayland_backport") is True and
+                    archives["archives"][key]["sha256"]==row["sha256"] and
+                    archives["archives"][key]["bytes"]==row["actual_archive_bytes"],"backport actual source archive receipt drift")
+            for pkg in row["packages"]:
+                directory="host-licenses/" if pkg.startswith("host-") else "licenses/"
+                p=plan["packages"][pkg]
+                require(p["version"]==row["version"] and p["licenses"]=="MIT" and p["license_files"]==["COPYING"],
+                        "backport resolved license metadata changed")
+                name=directory+(pkg[5:] if pkg.startswith("host-") else pkg)+"-"+row["version"]+"/COPYING"
+                require(notices.get(name)=={"sha256":row["copying_sha256"],"bytes":row["copying_bytes"]},
+                        "actual new Wayland COPYING differs from independently verified upstream/prior bytes")
+                backport_notice_rows[name]=notices[name]
     changed_prior = sorted(n for n in notices.keys() & prior_notices.keys() if notices[n] != prior_notices[n])
     warn = root / ".warnings"
     sha(warn)
@@ -85,6 +105,9 @@ def audit(a):
               "warnings": sorted(set(warnings)), "missing_packages": missing_pkgs, "extra_packages": extra_pkgs,
               "missing_notices": missing_notices, "extra_notices": extra_notices,
               "compile_approved": False, "distribution_approved": False}
+    if backport_notice_rows:
+        result["wayland_backport_receipt_sha256"]=plan["wayland_backport_receipt_sha256"]
+        result["wayland_backport_notices"]=backport_notice_rows
     with a.receipt.open("x", encoding="utf-8") as f:
         json.dump(result, f, sort_keys=True, separators=(",", ":"))
         f.write("\n")

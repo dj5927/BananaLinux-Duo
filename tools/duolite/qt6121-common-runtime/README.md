@@ -17,7 +17,16 @@ graphics/lease admission stays separate. Do not swap Lite and SM binaries.
 
 Apply the existing Qt 6.12.1 backport and QtBase client/scanner patch to a
 fresh Buildroot 2026.02.3 (`679b9ead7620bbf193620d1ebf56f53c1764d37a`) checkout,
-then apply `buildroot-runtime-wayland.patch` in that order. This creates a
+then apply `buildroot-runtime-wayland.patch` and
+`buildroot-wayland-runtime-125-149.patch` in that order. The latter fixes the
+actual Mesa 26.3.1 Wayland configure requirement of protocols >=1.49, whose
+official release requires scanner 1.25. It conditionally selects only the
+exact upstream Wayland 1.25.0 (host+target) and protocols 1.49 in this new
+runtime profile; all existing non-runtime/QA profiles retain their old
+versions. Official GitLab archives and published SHA256/SHA512 are
+independently checked, with both actual COPYING files byte-identical to the
+prior reviewed source versions. No fallback download or relaxed requirement.
+This creates a
 runtime-only explicit option separate from the QA profile. `profile.py`
 generates a fresh config retaining all selected previous core and SA symbols.
 For Lite use the exact owner-clean seven-SA config; for SM use the exact
@@ -39,13 +48,18 @@ never be treated as a build permit:
 git -C "$BR" apply "$SRC/tools/duolite/qt6121-common-sdk/buildroot-qt6121.patch"
 git -C "$BR" apply "$SRC/tools/duolite/qt6121-common-sdk/buildroot-qtbase-wayland.patch"
 git -C "$BR" apply "$SRC/tools/duolite/qt6121-common-runtime/buildroot-runtime-wayland.patch"
+git -C "$BR" apply "$SRC/tools/duolite/qt6121-common-runtime/buildroot-wayland-runtime-125-149.patch"
+python3 -B "$SRC/tools/duolite/qt6121-common-runtime/wayland-backport-source.py" \
+  --current-cache "$ACTUAL_UPSTREAM_WAYLAND_CACHE" --prior-cache "$PREVIOUS_REVIEWED_CACHE" \
+  --output "$OUT/runtime-wayland-backport.json"
 python3 -B "$SRC/tools/duolite/qt6121-common-runtime/profile.py" \
   --model "$MODEL" --base "$PRESERVED_CONFIG" --generate "$OUT/.config"
 make -C "$BR" O="$OUT" BR2_EXTERNAL="$SRC/buildroot" olddefconfig
 python3 -B "$SRC/tools/duolite/qt6121-common-runtime/observe-graph.py" \
   --model "$MODEL" --br "$BR" --out "$OUT" --external "$SRC/buildroot" \
   --base-config "$PRESERVED_CONFIG" --baseline-show-info "$PRESERVED_SHOW_INFO" \
-  --prior-isolated-qt-metadata "$QT_METADATA_RECEIPT"
+  --prior-isolated-qt-metadata "$QT_METADATA_RECEIPT" \
+  --wayland-backport-receipt "$OUT/runtime-wayland-backport.json"
 ```
 
 The actual metadata must show the pinned Qt sources, selected client scanner,
@@ -62,7 +76,12 @@ No old public build lock or old seven-SA legal receipt admits this profile.
 `runtime-source-plan.py plan` bounds the named Qt/Mesa/Vulkan/XKB runtime
 closure (also FFmpeg in the existing Lite SA profile, since its optional XML
 dependency changes). It compares all declared archives with actual prior
-base and isolated Qt legal/byte receipts. `seed` copies only matching ordinary
+base and isolated Qt legal/byte receipts. The two exact new Wayland archives
+are admitted to the source plan only via the separately verified actual
+`--wayland-backport-receipt "$OUT/runtime-wayland-backport.json"`; every
+other archive must still match the existing base/Qt receipts. Its new host
+and target Wayland and protocols COPYING bytes must be checked against that
+receipt in the real legal-info. `seed` copies only matching ordinary
 download archives into a new private cache, never binaries; `--fill-missing`
 may fill another private cache after checking every already present archive.
 Fetch only its listed missing `*-source` targets directly with strict hashes,
@@ -95,6 +114,7 @@ and never finalizes or assembles a device image.
 python3 -B tools/duolite/qt6121-common-runtime/test-profile.py -v
 python3 -B tools/duolite/qt6121-common-runtime/test-audit-target.py -v
 python3 -B tools/duolite/qt6121-common-runtime/test-runtime-source-plan.py -v
+python3 -B tools/duolite/qt6121-common-runtime/test-wayland-backport-source.py -v
 python3 -B tools/duolite/qt6121-common-runtime/audit-target.py "$FINAL_TARGET"
 ```
 

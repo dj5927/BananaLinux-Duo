@@ -38,7 +38,7 @@ def verify_profile(cfg, profile):
          "SM Qt candidate contains another board, firmware, compositor or image")
 
 
-def verify_graph(plan, graph, helpers, g, br, src):
+def verify_graph(plan, graph, helpers, g, br, src, backport_tool=None, backport=None):
     need(plan.get("scope") == "named common Qt runtime source plan only" and plan.get("model") == "sm7750" and
          plan.get("roots") == list(ROOTS) and plan.get("compile_approved") is False and plan.get("distribution_approved") is False,
          "wrong named SM Qt source plan scope")
@@ -59,8 +59,11 @@ def verify_graph(plan, graph, helpers, g, br, src):
             key = sub + "/" + source
             h = g["hash_declarations"](v, source, br, src)
             plan_row = plan["archives"][key]
+            bp=bool(backport and backport_tool and plan_row.get("matched_reviewed_wayland_backport") is True and
+                    backport_tool["match"](backport,name,v.get("version"),key,h,item["uris"]))
             need(plan_row["sha256"] == h and plan_row["origins"] == item["uris"] and
-                 (plan_row["matched_prior_base"] is True or plan_row["matched_prior_qt_actual"] is True), "unreviewed archive identity")
+                 (plan_row["matched_prior_base"] is True or plan_row["matched_prior_qt_actual"] is True or bp),
+                 "unreviewed archive identity")
             for u in item["uris"]:
                 g["origin"](u)
             need(key not in archives or archives[key] == h, "archive conflict")
@@ -90,7 +93,14 @@ def gate(mode, config, source, buildroot, reviewed_sha=None):
     need(obs["config"]["model"] == "sm7750" and obs["config"]["resolved_config_sha256"] == sha(cfg) and
          obs["source_errors"] == [] and obs["removed_packages"] == [] and
          plan["graph_file_sha256"] == sha(graph_path) and arch["plan_sha256"] == sha(plan_path), "wrong config, graph or actual source observation")
-    actual = verify_graph(plan, graph, helpers, g, br, src)
+    bp_tool,backport=None,None
+    if plan.get("wayland_backport_receipt_sha256"):
+        bp=out/"runtime-wayland-backport.json"
+        need(sha(bp)==plan["wayland_backport_receipt_sha256"]==obs["wayland_backport_receipt_sha256"],
+             "actual SM Qt Wayland backport source observation changed")
+        bp_tool=runpy.run_path(str(scripts/"wayland-backport-source.py"))
+        backport=bp_tool["reviewed"](bp)
+    actual = verify_graph(plan, graph, helpers, g, br, src, bp_tool, backport)
     need(actual == {k: v["sha256"] for k, v in arch["archives"].items()} and arch["compile_approved"] is False,
          "actual source archive receipt changed")
     for key, v in arch["archives"].items():

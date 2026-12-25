@@ -195,3 +195,8 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Main `7343c6f9dc88de9c15a904127b3c3ba245c36f00` remote verified; hosted [51695280911](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51695280911) still in progress with matching source head and exact integrated intent/legal_source_head.
 - New local FFmpeg completed, Linux ARM64 kernel and modules now linking (vmlinux kallsyms and .ko output); 168 built stamp directories, no new terminal failure. Latest boot files, full packed root and strict seal have not yet completed. Previous rejected roots preserved.
 - Plus common compile validated, 26 owner firmware inputs and actual model storage/runtime evidence outstanding. OTA activation proof still pending; final verified SD images 0/2.
+
+## 2026-12-25 11:30 KST — new Lite kernel complete; core builds near finalization
+- Main `7343c6f9dc88de9c15a904127b3c3ba245c36f00` verified remote; hosted [51695280911](https://github.com/dj5927/BananaLinux-Duo/actions/runs/51695280911) in progress at same exact head and matching legal_source_head, integrated rootfs-only intent.
+- Actual new native ARM64 kernel Image 32,475,648 bytes SHA-256 `09ed4df1078ae43f0624dff7f48dba322218bb0bf8f3e2d98ca745790fb93a59`, model DTB 70,671 bytes SHA-256 `d8af94a455f28b2b7e273931c867750033b3d21fdd8b959238c6902da5d156e0`. Actual libudev-zero staging only, no target install. PPSSPP and Gambatte completed; Genesis Plus GX now compiling, 195 built stamp directories. No terminal failure. Full packed root, strict seal and private image composition pending.
+- Plus common build validated, 26 owner-only firmware files outstanding. OTA activation evidence unproven. Final verified SD images 0/2.

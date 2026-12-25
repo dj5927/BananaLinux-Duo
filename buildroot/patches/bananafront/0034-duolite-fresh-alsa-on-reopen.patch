@@ -1,0 +1,17 @@
+diff --git a/src/audio.c b/src/audio.c
+--- a/src/audio.c
++++ b/src/audio.c
+@@ -56,6 +56,13 @@
+     if (duo) {
+         duo_join_open();
+         if (__atomic_load_n(&g_pcm,__ATOMIC_ACQUIRE)) return false;
++        // An AUDIO_REINIT may follow jack/suspend/direct-owner policy change.
++        // Old PCM and opener are gone; never reopen cached previous dmix/hw.
++        const int refresh=snd_config_update_free_global();
++        if (refresh<0) {
++            bf_log("audio: Lite ALSA config refresh refused: %s",snd_strerror(refresh));
++            return false;
++        }
+         // The frontend owns the resampler even while the ALSA thread opens.
+         bf_resampler_reset(&rs);
+         duo_recovery_warned=false;

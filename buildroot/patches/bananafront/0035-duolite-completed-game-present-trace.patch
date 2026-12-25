@@ -1,0 +1,103 @@
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -50,6 +50,7 @@
+ 
+ __attribute__((weak)) bool bf_menu_run_pending(void) { return false; }
+ #include "video.h"
++#include "duolite_present_trace.h"
+ #include "arcade_picture.h"
+ #include "menu.h"
+ 
+@@ -886,11 +887,16 @@
+     // 1.5 ms off at once, each one on time gives 0.02 ms back (up to 80 %), never under 25 %
+     double ff_budget = 1000.0 / refresh * 0.8;
+     bool want_frame = true;
++    const char* trace_lite=getenv("BANANAFRONT_DUOLITE_PORTRAIT");
++    struct bf_duo_present_trace present_trace=bf_duo_trace_start(trace_lite&&!strcmp(trace_lite,"1"));
++    bool trace_was_paused=false;
+     while (!quit && !sig_quit) {
+         // wait: for the flip (the next refresh), input, commands
+         struct pollfd pf[24];
+         int n = 0;
+         const int vfd = bf_video_fd();
++        bf_duo_trace_route(&present_trace,vfd,bf_video_flip_pending());
++        if(paused)present_trace.waiting=false;
+         if (vfd >= 0) pf[n++] = (struct pollfd){ vfd, POLLIN, 0 };
+         int ifds[16];
+         const int ni = bf_input_fds(ifds, 16);
+@@ -913,8 +919,14 @@
+         if (r < 0 && errno != EINTR) break;
+         if (r > 0) {
+             if (vfd >= 0 && (pf[0].revents & POLLIN)) {
++                const bool trace_before=bf_video_flip_pending();
+                 bf_video_events();
+                 const double t = bf_video_last_flip_ms();
++                // K.pending clears only on the actual required DRM completion
++                // (both CRTCs in dual mode). t is monotonic event receipt.
++                unsigned present=bf_duo_trace_ack(&present_trace,trace_before,bf_video_flip_pending());
++                if(present&BF_DUO_FIRST_PRESENT)bf_log("BANANA_DUOLITE_BF_FIRST_GAME_PRESENT clock_ms=%.3f",t);
++                if(present&BF_DUO_RESUME_PRESENT)bf_log("BANANA_DUOLITE_BF_RESUME_GAME_PRESENT clock_ms=%.3f",t);
+                 if (S.flip_prev > 0 && t - S.flip_prev < 100) { S.flip_sum += t - S.flip_prev; S.flip_n++; }
+                 // a refresh (or two) went by with no new frame (a slow frame): those frames are owed and run in the
+                 // next refresh, only the last shown, so the game keeps its speed and the sound its flow (with one
+@@ -954,8 +966,9 @@
+             if (cmd_fd >= 0 && cpos < n && (pf[cpos].revents & (POLLIN | POLLHUP))) bf_commands_poll();
+         }
+         bf_input_hotplug_tick();
+-        if (bf_menu_run_pending()) want_frame = true;  // (the menu took the flip events while it was open)
+-        if (paused) { frontend_paused(); continue; }
++        if (bf_menu_run_pending()) { want_frame=true; bf_duo_trace_resume(&present_trace); } // menu consumed its own flips
++        if (paused) { trace_was_paused=true; present_trace.waiting=false; frontend_paused(); continue; }
++        if(trace_was_paused){trace_was_paused=false;bf_duo_trace_resume(&present_trace);}
+         // owed frames a refresh couldn't hold (a core frame of 10-13 ms: two don't fit in one refresh): one is run
+         // while the flip waits, its picture never shown, when it and the next refresh's frame both still fit before
+         // the refresh after the flip's (a spike - a game loading, 1-2 frames of work in one - would otherwise take a
+@@ -1056,6 +1069,7 @@
+         // the flip event asks for the next frame; a commit that failed (a lease taken back?) waits a refresh instead
+         const double tc = bf_now_ms();
+         want_frame = !bf_video_commit(!frame_new);
++        bf_duo_trace_submit(&present_trace,frame_new,!want_frame,bf_video_flip_pending());
+         S.commit_ms += bf_now_ms() - tc;
+         S.fe_ms += bf_now_ms() - tf;
+         if (want_frame) usleep((useconds_t)(1e6 / refresh));
+diff --git a/src/duolite_present_trace.h b/src/duolite_present_trace.h
+new file mode 100644
+--- /dev/null
++++ b/src/duolite_present_trace.h
+@@ -0,0 +1,35 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef BF_DUOLITE_PRESENT_TRACE_H
++#define BF_DUOLITE_PRESENT_TRACE_H
++#include <stdbool.h>
++
++enum { BF_DUO_FIRST_PRESENT=1, BF_DUO_RESUME_PRESENT=2 };
++struct bf_duo_present_trace { bool enabled, first, resume, waiting; int fd; };
++static inline struct bf_duo_present_trace bf_duo_trace_start(bool enabled)
++{
++    return (struct bf_duo_present_trace){.enabled=enabled,.first=enabled,.fd=-1};
++}
++static inline void bf_duo_trace_route(struct bf_duo_present_trace* t,int fd,bool pending)
++{
++    if (t->fd!=fd || !pending) t->waiting=false;
++    t->fd=fd;
++}
++static inline void bf_duo_trace_resume(struct bf_duo_present_trace* t)
++{
++    t->waiting=false;
++    if(t->enabled)t->resume=true;
++}
++static inline void bf_duo_trace_submit(struct bf_duo_present_trace* t,bool fresh,bool submitted,bool pending)
++{
++    t->waiting=t->enabled && (t->first||t->resume) && fresh && submitted && pending;
++}
++static inline unsigned bf_duo_trace_ack(struct bf_duo_present_trace* t,bool before,bool after)
++{
++    if(!before){t->waiting=false;return 0;}
++    if(!t->enabled||!t->waiting||after)return 0;
++    t->waiting=false;
++    unsigned flags=(t->first?BF_DUO_FIRST_PRESENT:0)|(t->resume?BF_DUO_RESUME_PRESENT:0);
++    t->first=t->resume=false;
++    return flags;
++}
++#endif

@@ -29,6 +29,8 @@ typedef struct { int unused; } bf_resampler;
 static snd_pcm_t mock={1};
 static int mock_hw, mock_sw, open_fault, setup_fault, closes, drops, free_hw, prepares, resumes, recovers;
 static int prepare_rc, resume_rc, close_rc, open_delay, silent_writes;
+static int refreshes,refresh_rc,open_calls;
+static int snd_config_update_free_global(void){refreshes++;return refresh_rc;}
 static long avail_seq[3], write_seq[3];
 static unsigned avpos,wpos, writes;
 static atomic_uint tick;
@@ -44,6 +46,7 @@ static double bf_now_ms(void){return atomic_fetch_add(&tick,1);}
 static double bf_drc_ratio(double base,double fill,double d){return base;}
 static const char *snd_strerror(int e){return "fixture";}
 static int snd_pcm_open(snd_pcm_t **p,const char*d,int stream,int flags){
+    ++open_calls;
     if(open_delay){struct timespec t={.tv_nsec=20000000};nanosleep(&t,NULL);}
     if(open_fault)return open_fault;
     *p=&mock;return 0;
@@ -125,9 +128,18 @@ int main(void)
     for(setup_fault=1;setup_fault<=3;setup_fault++){
         base=closes;assert(!bf_audio_open("fixture",60));assert(!pcm&&closes==base+1);
     }
-    setup_fault=0;assert(bf_audio_open("fixture",60));assert(pcm==&mock);
-    assert(!bf_audio_open("fixture",60));bf_audio_close();assert(!pcm);
-    puts("PASS Lite audio: bounded XRUN/suspend, no added silence, latest backlog, partials, ownership join, setup failure, stock path");
+    setup_fault=0;int refresh_before=refreshes;
+    assert(bf_audio_open("fixture",60));assert(pcm==&mock&&refreshes==refresh_before+1);
+    assert(!bf_audio_open("fixture",60));assert(refreshes==refresh_before+1);
+    bf_audio_close();assert(!pcm);
+    // After ownership release, a new Lite open cannot use previous
+    // ALSA routing. On config-refresh error do not open any PCM at all.
+    refresh_before=refreshes;int open_before=open_calls;refresh_rc=-EIO;
+    assert(!bf_audio_open("fixture",60));assert(!pcm&&refreshes==refresh_before+1&&open_calls==open_before);
+    refresh_rc=0;assert(bf_audio_open("fixture",60));assert(refreshes==refresh_before+2&&open_calls==open_before+1);bf_audio_close();
+    unsetenv("BANANAFRONT_DUOLITE_PORTRAIT");refresh_before=refreshes;
+    assert(bf_audio_open("fixture",60));assert(refreshes==refresh_before);bf_audio_close();
+    puts("PASS Lite audio: bounded XRUN/suspend, no added silence, latest backlog, partials, ownership join, setup failure, fresh route/refusal, stock path");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='duolite-bf-audio-') as td:

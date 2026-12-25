@@ -29,6 +29,7 @@ required_exec = (
     "usr/libexec/banana/duolite-support-summary", "usr/libexec/banana/firstboot",
     "usr/libexec/banana/userdata-backup", "usr/libexec/banana/userdata-backup.py",
     "usr/libexec/banana/data-layout",
+    "usr/libexec/banana/run-retroarch", "usr/libexec/banana/run-bananafront",
 )
 required_paths = (
     "etc/banana/hardware.env", "etc/udev/rules.d/99-duolite-touchscreens.rules",

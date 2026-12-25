@@ -89,6 +89,11 @@ def test_public_owner_clean_ota_feed():
             assert (p.returncode==0) == (error is None),p.stdout+p.stderr
             if error is not None:assert error in p.stderr,p.stderr
         check(True)
+        for wrapper in ("usr/libexec/banana/run-retroarch", "usr/libexec/banana/run-bananafront"):
+            (staging / wrapper).chmod(0o644)
+            check(True, "missing executable: " + wrapper)
+            (staging / wrapper).chmod(0o755)
+        check(True)
         p=put(feed,executable=True);check(True,"private OTA feed forbidden");p.unlink()
         p.symlink_to("/nonexistent");check(True,"private OTA feed forbidden");p.unlink()
         source_feed=fixture_repo/"system/rootfs"/feed;source_feed.parent.mkdir(parents=True);source_feed.write_bytes(b"fixture")
@@ -105,7 +110,7 @@ def test_public_owner_clean_ota_feed():
         p.unlink();check(False,"missing executable: "+feed)
         p=put(feed,executable=True);check(False)
         (staging/literal("firmware_paths")[0]).unlink();check(False,"missing board component")
-    print("Public OTA omission guard: 3 accepted and 7 refused root fixtures")
+    print("Public OTA omission and launcher-mode guards: 4 accepted and 9 refused root fixtures")
 
 def test_gate():
     with tempfile.TemporaryDirectory(prefix="duolite-sd-") as temp:
@@ -291,6 +296,12 @@ def test_registry():
         assert "run = /usr/libexec/banana/run-retroarch picodrive %ROM%" in filtered
         assert "[files]" in filtered
         assert all(k in hidden for k in ("gba","nds","psp","fbneo","ports","storeapps","rocknixdsstore"))
+        # An installed core alone must not expose a non-executable launcher.
+        ra_launcher = t / "usr/libexec/banana/run-retroarch"
+        ra_launcher.chmod(0o644)
+        assert "megadrive" in q.render(original, t)[1]
+        ra_launcher.chmod(0o755)
+        assert "[megadrive]" in q.render(original, t)[0]
         (t / "usr/lib/libretro/fbneo_libretro.so").unlink()
         put("usr/lib/libretro/fbneo_libretro.so", a64)
         put("usr/bin/rocknixds-store-ui", a64, True)

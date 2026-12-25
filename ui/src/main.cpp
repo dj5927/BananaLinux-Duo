@@ -4,6 +4,7 @@
 #include "classic_menu.h"
 #include "board.h"
 #include "sm7750-game-caps.h"
+#include <sys/statvfs.h>
 #include "wifi_address_status.h"
 #include "duo-game-menu.h"
 #include "duo-fbneo-owner.h"
@@ -3134,6 +3135,14 @@ static void irisFromGame(Display& disp, SoftBackend& be, Menu& ui)
 // frames change the panels, and back 300 ms after the last one. schedutil only ramps up after an animation has started, so its first
 // frames were drawn at 408 MHz, three times slower than the refresh allows on the RG DS Plus's 1024x768 panels (a
 // scroll showed ~10-15% of its frames late). Starting a game puts it back as well (banana-perf sets the lowest clock).
+// Shared SM7750 boots expose a read-only sysfs. Probe once, off the frame path.
+static bool frontClockWritable(const std::string& board)
+{
+    if (!banana::sm7750caps::board(board)) return true;
+    struct statvfs fs{};
+    return statvfs("/sys", &fs) == 0 && !(fs.f_flag & ST_RDONLY);
+}
+
 struct ClockBoost
 {
 	std::string dir = "/sys/devices/system/cpu/cpufreq/policy0";
@@ -3163,6 +3172,7 @@ struct ClockBoost
 struct FrontClockBoost {
     std::vector<ClockBoost> domains;
     explicit FrontClockBoost(const std::string& board) {
+        if (!frontClockWritable(board)) return;
         if (board == "duolite" || sm7750caps::board(board)) {
             std::error_code ec;
             const std::string base="/sys/devices/system/cpu/cpufreq";
@@ -3482,13 +3492,15 @@ int main(int argc, char** argv)
 			c.corrected(0) ? "the top screen corrected" : "the bottom screen corrected");
 	};
 	applyColors("start");
-	// the speaker EQ (Settings > Display & sound > Speaker EQ): the profile the speakers' ALSA plugin plays, from
-	// settings.conf, before any game starts (/run is empty after a boot)
-	if (!speakereq::applySaved(o.data, speakereq::shareDir(o.assets)))
-		logf("speaker EQ: %s can't be written", speakereq::livePath().c_str());
-
 	const auto homeBoard = banana::detectBoard("/etc/banana/board", "/proc/device-tree/model",
 	                                             "/proc/cmdline", false);
+    const bool allowPerf = !sm7750caps::board(homeBoard) ||
+        (frontClockWritable(homeBoard) && access("/usr/bin/banana-perf", X_OK) == 0);
+	// the speaker EQ (Settings > Display & sound > Speaker EQ): the profile the speakers' ALSA plugin plays, from
+	// settings.conf, before any game starts (/run is empty after a boot)
+	if (!sm7750caps::board(homeBoard) && !speakereq::applySaved(o.data, speakereq::shareDir(o.assets)))
+		logf("speaker EQ: %s can't be written", speakereq::livePath().c_str());
+
     const bool duoMenuAudio = homeBoard == "duolite" || sm7750caps::board(homeBoard);
     // The shared diagnostic session deliberately has no PCM devices.
     // Skip cue and prime requests without changing the user preference.
@@ -5350,7 +5362,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		}
 		drawn = false;	// the menu is drawn afresh when the panels come back
 		rep.key = Key::NONE;
-		if (system(("banana-perf " + shellQuote(nativeDuck?"performance":sd.perf.empty() ? "balanced" : sd.perf)).c_str()) != 0) {}
+		if (allowPerf && system(("banana-perf " + shellQuote(nativeDuck?"performance":sd.perf.empty() ? "balanced" : sd.perf)).c_str()) != 0) {}
 		// a job of Files' (a download, an unpacking) stops while the game runs (the network, the card and the CPU are the
 		// game's), and goes on after it: banana-fetch's runner and its 7zz, stopped as a group
 		const fetch::Paths fetchPaths = fetch::Paths::fromEnv(o.data);
@@ -5915,7 +5927,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		}
 		// the menu's clocks only now: the panels opened again and the iris ran at the game's (~1.4 GHz at most on schedutil
 		// otherwise, from the game's end)
-		if (system("banana-perf ui") != 0) {}
+		if (allowPerf && system("banana-perf ui") != 0) {}
 		if (duoUiPacing)
 			logf("duo-latency event=game-return clock_ms=%.0f since_exit_ms=%.0f open_ms=%.0f retained=%d confirmed=%d",
 			     gameEnded,gameEnded-ended,opened-ended,int(keepDuoDisplay),int(!duoFreshPending));
@@ -5940,7 +5952,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		}
 	};
 
-	if (system("banana-perf ui") != 0) {}
+	if (allowPerf && system("banana-perf ui") != 0) {}
 	// the launch hook (below) wakes the menu when it is written: an idle menu sleeps in poll() until a press otherwise,
 	// and a launch written then started its game only at the next press, in the middle of whatever came next
 	// the kernel's uevents for the charger (as bananad listens to them): the bolt on the battery icon as the cable goes in

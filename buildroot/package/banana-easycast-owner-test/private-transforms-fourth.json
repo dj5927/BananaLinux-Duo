@@ -1,0 +1,18 @@
+{
+  "core/cheats.cpp": {
+    "after": "8e0fab91c9efe899549560f00c98e0fab877500219d761dca7604b56a6ef16a5",
+    "before": "afe3a38b72db84e3bc7d4a0f5bc0ff5e5ff0df35b020d0d114b2f8183e77c8cf"
+  },
+  "core/emulator.cpp": {
+    "after": "9d7c2e1a3a07e54331935e0424a14d7e9320e2b0c0b4eaba079969e748f1e92f",
+    "before": "28490063ce9ebaf6d6401e3aa2a65b545d37a366820d35f90f4a9c69eb650692"
+  },
+  "core/nullDC.cpp": {
+    "after": "dc37dda99ac0a569c56ecdefec41817190bbcd22527ac1d6db09c74f21cea901",
+    "before": "ad5470f5b1e05ebb416564ad3a17901482f33578f10548ebdfa3fe3bb9a85097"
+  },
+  "core/stdclass.cpp": {
+    "after": "9df229d19d796767eff5aca78ed19136341acc02601100cf446aa70f2cdd79e0",
+    "before": "769097a8254e1cb57929f89b74d66dae61158d18525a32b5e7dca97e5b8273e7"
+  }
+}

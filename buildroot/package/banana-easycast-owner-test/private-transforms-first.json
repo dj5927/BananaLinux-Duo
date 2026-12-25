@@ -1,0 +1,44 @@
+{
+  "CMakeLists.txt": {
+    "after": "b150cead08bb9230bd8dfb9fb974bddf33424c0a094cc1b9e7359c661ab29179",
+    "before": "a57f9a7d0d5a871633f4c20f6151336c3a91df05c6e81a874b0b9be1ea878171"
+  },
+  "core/hw/maple/banana-blank-vmu.h": {
+    "added": "9fca1f94e231921cc3833f432f24ef175bd54ad2da6609c73b0dcca076a9b6a3"
+  },
+  "core/hw/maple/maple_devs.cpp": {
+    "after": "6fd6199f5a6df1bc084bd6afc6cf8798c3959a40ab10d3686760d74b91e07a7e",
+    "before": "989a18a507178040a3d1c3d96ab7b6a3b4dc4cd911e306fdb69b8e5209a00532"
+  },
+  "core/hw/naomi/naomi_roms.cpp": {
+    "after": "d68690059d235566f2ed62334add26f9f234add3233b1f3999650a0edbbf8e07",
+    "before": "0cc46b087ac50cadb028cc48db6b5c6338a2d437906f34f245a7881a614ac177"
+  },
+  "core/hw/naomi/naomi_roms_eeprom.h": {
+    "before": "aa9a1ef2f82b142f044cdc537c72c3b39fecb9e3696db6ded4dbde158ce57e60",
+    "excluded": true
+  },
+  "core/rend/TexCache.cpp": {
+    "after": "a0828f33f04e30aa041990361ae02a80e0eab02eeb5c154003393fea4bc1503a",
+    "before": "9193b46227870ceb95398f48f86f224b0e2b12d6db488d9197585f8c2cc0513d"
+  },
+  "core/ui/banana-top-only-duo.h": {
+    "added": "95b628d3ce64eb0a16b197fed5bd1deb790dd9ce07ac40c97c1bdbdc01096300"
+  },
+  "core/ui/duo_art.h": {
+    "before": "2eccf9294fe6a9982698b32962b7bff11cb1a24d1a089283c6468df11a627e31",
+    "excluded": true
+  },
+  "core/ui/gui.cpp": {
+    "after": "adea83324670c17b32828dd046da618d76d85b6ae85e48d4cdb2c71cc43733cc",
+    "before": "9eb434dc62a06058a77341a398c5932b628ca945768a0aa6e313e5b1499fde23"
+  },
+  "core/ui/gui_font.cpp": {
+    "after": "81a04d63cacab4d7942a05d87e680f884041cfa3fc82ce374375fd94551ca87f",
+    "before": "60ee4291a2a850d48d84f4afddb4bee941bbf0a63143095ec821a97c863f18a3"
+  },
+  "resources/resources.cmake": {
+    "after": "31867bd5a4be45248add750996bb402566109d94161a6c1577d146caddfa37e3",
+    "before": "e43fbfb2a989d3e2318fcfece38b6023e277ee99a2fe11278b040a375847d79d"
+  }
+}

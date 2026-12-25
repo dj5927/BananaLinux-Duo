@@ -1,0 +1,22 @@
+[
+  [
+    "shell/cmake/FindMiniUPnPc.cmake",
+    2049,
+    "ae99157e072ae6648c80cffc1289bb4637dddcdad4bd41a41f852b70b883df7a"
+  ],
+  [
+    "shell/cmake/CMakeRC.cmake",
+    21551,
+    "c1c80edbea8d7f4c4541d46d9ca53354f396a4b1e3ff412662613e78864d62b8"
+  ],
+  [
+    "shell/cmake/DetectArchitecture.cmake",
+    1165,
+    "6b8997908e89a1354b539ad9731dcfb73da1fe1ddaf3991547c04a6c1f0d2786"
+  ],
+  [
+    "shell/cmake/DarwinXcodeProbeCache.cmake",
+    6923,
+    "5bf6620a751f7bf9ae15d410cf0efb003761732f3c8b55110610a04863b09ffd"
+  ]
+]

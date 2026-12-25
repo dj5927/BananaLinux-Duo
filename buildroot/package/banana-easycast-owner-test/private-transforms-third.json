@@ -1,0 +1,14 @@
+{
+  "core/hw/naomi/naomi_roms.cpp": {
+    "after": "39ea095948080aef86e7f0107e8a504ef97b3411ceeabae46b1bd55e21829012",
+    "before": "d68690059d235566f2ed62334add26f9f234add3233b1f3999650a0edbbf8e07"
+  },
+  "core/linux-dist/main.cpp": {
+    "after": "ba1cf4f771afbf9290092e373b038b2703d86a9cbfbd717b08ba9fdc2d01c0bd",
+    "before": "5020fdda35904e8b83f77ac1c25603e5111aa0d38527a8a1efffe6492f668693"
+  },
+  "core/ui/mainui.cpp": {
+    "after": "5c12478ad6861b7651615e9f6a2ce5c363608dc2d414273d3d89640f85447e3d",
+    "before": "8b9d8dd89565f2abaa527b5fba834eb812924508e53443e3b43e9f23172d75f3"
+  }
+}

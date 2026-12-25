@@ -1,0 +1,18 @@
+{
+  "core/emulator.cpp": {
+    "after": "28490063ce9ebaf6d6401e3aa2a65b545d37a366820d35f90f4a9c69eb650692",
+    "before": "b864328d49f377180711933281568d021ff5c853937d059402407f283a3a1916"
+  },
+  "core/linux-dist/main.cpp": {
+    "after": "5020fdda35904e8b83f77ac1c25603e5111aa0d38527a8a1efffe6492f668693",
+    "before": "3c958e7bbf9469c0a3bad24f6003fddc00408560a6c70fcad58784ca3473c147"
+  },
+  "core/sdl/sdl.cpp": {
+    "after": "bb11533f4ac4320925463a5805c880d5f3a9f1519b599a9aa61c29ab90429075",
+    "before": "f2abd7b048b7240a585aa7bebef1ea7f14fd6e31218b6612b3ec0e20974fb0ac"
+  },
+  "core/wsi/sdl.cpp": {
+    "after": "844656ebff23c165b4a6c8a56651b80a006c45aa64756a4377ed9dd15ecd7b51",
+    "before": "d6cda567ece431c7d436197238d71e10de0a07af1ba43624e29e1712a466dd7d"
+  }
+}

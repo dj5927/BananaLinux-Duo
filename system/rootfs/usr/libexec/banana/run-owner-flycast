@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Private top-only native EasyCast route, never public/OTA or libretro.
+set -eu
+umask 077
+. /usr/libexec/banana/duolite-launch-hardware
+mark=/etc/banana/duolite-flycast-sa-owner-test
+runtime=/usr/lib/banana/owner-easycast-test
+[ "$#" -eq 1 ] &&
+[ "${BANANA_FLYCAST_OWNER_TEST_SESSION:-}" = duolite-easycast-sa-top-owner-test-v1 ] &&
+duo_owner_sa_test && duo_top_lease &&
+[ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+[ "${BANANA_TOUCH_TOP:-}" = 4a88000.i2c ] && [ "${BANANA_TOUCH:-}" = 4c80000.i2c ] &&
+[ -f "$mark" ] && [ ! -L "$mark" ] &&
+[ "$(stat -c '%u:%g:%a' "$mark")" = 0:0:644 ] &&
+printf '%s\n' duolite-easycast-sa-top-owner-test-v1 | cmp -s - "$mark" || exit 69
+[ -x "$runtime/flycast" ] && [ -f "$runtime/libSDL2-2.0.so.0" ] &&
+[ ! -L "$runtime/flycast" ] && [ ! -L "$runtime/libSDL2-2.0.so.0" ] || exit 69
+# Final composer pins these two hashes before admission.
+[ "$(sha256sum "$runtime/flycast" | cut -d' ' -f1)" = 2f72bb0e81508c752438d8bfb7cd9c728d06fc9366c3bd81e1b444ed9e73b3ca ] &&
+[ "$(sha256sum "$runtime/libSDL2-2.0.so.0" | cut -d' ' -f1)" = 49823b60eaf59cba82ac96ef72e7793a61ca92427384c7721894d5ca2174ba03 ] || exit 69
+unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST SDL_BANANA_TOP_LOGICAL SDL_BANANA_READBACK EGL_PLATFORM
+BANANAFRONT_DUOLITE_PORTRAIT=1 /usr/bin/bananafront --duo-display-probe >&2 || exit 69
+rom=$(realpath "$1") || exit 69
+work=$(/usr/bin/python3 /usr/libexec/banana/flycast-owner-storage.py "$rom") || exit 69
+export HOME="$work" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+export XDG_CONFIG_DIRS="$work/config" XDG_DATA_DIRS="$work/data" XDG_RUNTIME_DIR=/run
+export BANANA_FLYCAST_OWNER_TEST=1 SDL_VIDEODRIVER=offscreen SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1 SDL_AUDIODRIVER=alsa
+export LD_LIBRARY_PATH="$runtime"
+export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
+. /usr/libexec/banana/emulator-defaults
+if [ "$(BANANA_FACE_SETTINGS=/data/banana/settings.conf face_layout)" = xbox ]; then
+    SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite-xbox.txt
+fi
+unset SDL_GAMECONTROLLERCONFIG
+cd "$work"
+# Fail closed if the kernel cannot create a separate network namespace.
+exec /usr/bin/unshare -n -- "$runtime/flycast" "$rom"

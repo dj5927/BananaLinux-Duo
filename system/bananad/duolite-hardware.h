@@ -34,6 +34,20 @@ static int duo_select_route(const struct duo_route *a, const struct duo_route *b
 		!strcmp(a->bt_mac, b->bt_mac) && !strcmp(a->bt_pcm, b->bt_pcm);
 }
 
+/* Lite Q6ASM playback queues DSP periods from the actual kernel
+ * appl_ptr via .ack. ALSA dmix only advances its private slave pointer,
+ * so a RUNNING slave can accept local samples without audible progress.
+ * Keep the previously audible direct route until a real shared transport
+ * is physically qualified. The old private marker is retired. */
+static int duo_shared_transport_supported(void)
+{
+#ifdef BANANA_DUOLITE_SHARED_AUDIO_TEST
+	return 1; /* isolated source/contract fixture only */
+#else
+	return 0;
+#endif
+}
+
 static const char duo_eq_library[] = "/usr/lib/alsa-lib/libasound_module_pcm_banana_eq.so";
 
 static int duo_format_route(const struct duo_route *r, char *conf, size_t clen, char *mixer, size_t mlen)

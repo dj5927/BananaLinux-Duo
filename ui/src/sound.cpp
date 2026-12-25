@@ -498,7 +498,14 @@ namespace banana
 		auto notReadySince = Clock::time_point{};
 		std::shared_ptr<const Clip> format;
 		auto releaseShared = [&](bool guest,bool share) {
-			if(!anchor.allowed()||!guest){anchor.close();return true;}
+			if(!guest){anchor.close();return true;}
+			if(!anchor.allowed()){
+				anchor.close();
+				refreshRoute();
+				if(anchor.claimsShared(routeConf))return false; // retired stale dmix must not reach a new guest
+				if(guest&&trace)std::fprintf(stderr,"menu-audio handoff route=direct retained=0 (Q6ASM dmix retired)\n");
+				return true;
+			}
 			if(!share && !anchor.setExclusive(true)){anchor.close();return false;}
 			if(anchor.pending()){anchor.close();return false;}
 			refreshRoute();
@@ -766,7 +773,11 @@ namespace banana
 					if (stopping || (stalled >= std::chrono::milliseconds(100) && routeChanged()) ||
 					    (releasing && stalled >= RELEASE_GRACE) ||
 					    stalled >= DUO_STALL)
-					{ closeDev(); cur = nullptr; break; }
+					{
+						if(trace)std::fprintf(stderr,"menu-audio write-stall_ms=%lld rc=%ld remaining_frames=%ld route=%s\n",
+							(long long)millis(stalled),(long)w,(long)frames,anchor.active()?"private-dmix":"direct");
+						closeDev(); cur = nullptr; break;
+					}
 					snd_pcm_wait(pcm, 10);
 					continue;
 				}
@@ -775,7 +786,10 @@ namespace banana
 					// Even if recover() returns success, repeated errors without a
 					// sample accepted are not progress. Never spin on a failed DSP.
 					if (retriedDuoError)
-					{ closeDev(); cur = nullptr; break; }
+					{
+						if(trace)std::fprintf(stderr,"menu-audio repeated-write-error rc=%ld route=%s\n",(long)w,anchor.active()?"private-dmix":"direct");
+						closeDev(); cur = nullptr; break;
+					}
 					retriedDuoError = true;
 					if (recoverMenuPcm((int)w, retriedSuspend, [&] {
 						const auto started = std::chrono::steady_clock::now();

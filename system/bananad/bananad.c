@@ -1647,6 +1647,7 @@ static int duo_shared_exists(const char *path)
 }
 static int duo_shared_allowed(void)
 {
+	if(!duo_shared_transport_supported())return 0;
 	#ifndef BANANA_DUOLITE_SHARED_AUDIO_TEST
 	struct statvfs st;
 	if(statvfs("/",&st)||!(st.f_flag&ST_RDONLY))return 0;

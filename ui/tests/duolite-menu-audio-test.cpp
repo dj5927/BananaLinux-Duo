@@ -1,5 +1,6 @@
 // RG DS-based Duo Lite menu PCM lifecycle through the production Sound entry points.
 #include "../src/sound.h"
+#include "../src/duolite_shared_audio.h"
 #include "../rnds/RndsUI.h"
 #include <alsa/asoundlib.h>
 #include <cassert>
@@ -87,10 +88,32 @@ static void wav(const std::filesystem::path& path, int channels, int rate, int v
 int main(int argc, char** argv)
 {
     assert(argc == 2);
+    assert(!banana::DuoSharedAnchor::transportSupported());
+    assert(!banana::DuoSharedAnchor::allowed());
+    assert(banana::DuoSharedAnchor::claimsShared("# banana-duolite-shared-owner-test-v1\n"));
     std::filesystem::path dir(argv[1]);
     wav(dir/"scroll.wav", 1, 44100, 1111);
     wav(dir/"select.wav", 2, 48000, 2222);
     wav(dir/"notify.wav", 1, 48000, 3333);
+    {
+        // Actual production transport must refuse even a stale old
+        // shared header; no PCM open or guest handoff while it remains.
+        std::ofstream f(BANANA_MENU_AUDIO_TEST_ROUTE);
+        f << "# banana-duolite-shared-owner-test-v1\n"
+             "pcm.!default { type asym playback.pcm \"banana_lite_shared\" capture.pcm \"null\" }\n";
+        f.close();
+        banana::Sound retired(dir.string(),true,true);
+        retired.prime();
+        retired.play("select");
+        std::this_thread::sleep_for(150ms);
+        assert(opens==0);
+        retired.releaseForGuest(false,false);
+        assert(!retired.waitReleased(150));
+        route("hw:0,0");
+        assert(retired.waitReleased(1500));
+        assert(opens==0);
+        std::cout << "PASS stale retired dmix cannot open or ACK guest until direct route published\n";
+    }
     route("null");
     banana::Sound sound(dir.string(), true, true);
     sound.prime();

@@ -56,8 +56,10 @@ def exact(root, path, text, owner=0):
 def exists(root, path):
     return os.path.lexists(at(root, path))
 
-def eligible(root, owner=0, readonly=True):
-    return ((not readonly or os.statvfs(root).f_flag & os.ST_RDONLY) and
+def eligible(root, owner=0, readonly=True, transport=False):
+    # Actual Q6ASM dmix is retired; only isolated fixture can exercise
+    # the dormant shared-route contract without touching target hardware.
+    return (transport and (not readonly or os.statvfs(root).f_flag & os.ST_RDONLY) and
             exact(root,"/etc/banana/board",b"duolite\n",owner) and
             exact(root,"/etc/banana/owner-local-test-only",b"duolite-owner-local-sd-test-not-ota-v1.0\n",owner) and
             exact(root,"/etc/banana/duolite-owner-shared-audio-test",b"duolite-shared-audio-owner-test-v1\n",owner) and
@@ -219,6 +221,8 @@ def main():
     files=a.config+[x for x in a.append_list.split("|") if x]
     try:
         if not eligible(root):
+            if route(root)!="direct":
+                raise ValueError("Q6ASM dmix retired; ordinary direct route not yet published")
             if a.phase=="preflight":print("direct")
             return 0
         if a.phase=="preflight":

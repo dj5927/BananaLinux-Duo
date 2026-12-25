@@ -203,6 +203,71 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(dest.read_bytes(),old)
         self.assertTrue((stage/'config/OtherCore').is_symlink())
 
+    def test_lite_kairo_canonical_ra_alias_and_selected_snapshot(self):
+        (self.root/'etc/banana/board').write_text('duolite\n')
+        shutil.copyfile(self.lib,self.cores/'kairo98_libretro.so')
+        data=self.root/'data';(data/'saves').mkdir()
+        rom=data/'roms/pc98/fixture.hdm';rom.parent.mkdir(parents=True);rom.write_bytes(b'fixture')
+        core=self.ra/'config/Kairo98';core.mkdir(parents=True)
+        native=core/'fixture.cfg';native.write_text('savestate_auto_save = "true"\n')
+        other=self.ra/'config/Mupen64Plus-Next';other.mkdir();(other/'unused.cfg').write_text('savefile_directory = "/other"\n')
+        # RA config_set_path abbreviates the launcher-owned HOME=/data/retroarch.
+        cfg=self.ra/'retroarch.cfg'
+        prefix='savefile_directory = "'+str(data/'saves')+'"\nrgui_config_directory = "'
+        original=prefix+'~/config"\n';cfg.write_text(original)
+        spec=importlib.util.spec_from_file_location('kairo_guard',HERE.parent/'rootfs/usr/libexec/banana/kairo98-lite-storage.py')
+        guard=importlib.util.module_from_spec(spec);spec.loader.exec_module(guard)
+        guard.guard(data,rom,())
+        s=self.settings(str(rom),'pc98','kairo98');s.name='Kairo98'
+        with patch.dict(os.environ,{'BANANA_DUOLITE_KAIRO98_LOWER_READY':'1'}):
+            stage=Path(s.prepare(self.root/'run/banana','retroarch')['stage'])
+        self.assertFalse((stage/'config/Mupen64Plus-Next').exists())
+        self.assertTrue(all(not p.is_symlink() for p in (stage/'config').rglob('*')))
+        guard.guard(data,rom,(stage/'config',stage/'frontend.cfg'))
+        self.assertEqual(M.read_cfg(stage/'config/Kairo98/fixture.cfg')['savestate_auto_save'],'false')
+        self.assertEqual(native.read_text(),'savestate_auto_save = "true"\n')
+        self.assertEqual(cfg.read_text(),original)
+        for wrong in ('~/../config','~/other','~other/config','/tmp/custom'):
+            cfg.write_text(prefix+wrong+'"\n')
+            with self.assertRaisesRegex(ValueError,'custom RetroArch config directory'):
+                guard.guard(data,rom,())
+            self.assertEqual(cfg.read_text(),prefix+wrong+'"\n')
+        cfg.write_text(original)
+        parked=self.ra/'config-backup';(self.ra/'config').rename(parked)
+        (self.ra/'config').symlink_to(parked,target_is_directory=True)
+        with self.assertRaises(guard.raw.Unsafe):guard.guard(data,rom,())
+        (self.ra/'config').unlink();parked.rename(self.ra/'config')
+
+    def test_lite_pce_cd_selected_snapshot_passes_actual_private_state_guard(self):
+        (self.root/'etc/banana/board').write_text('duolite\n')
+        bios,cards,name=self.pce_bios()
+        data=self.root/'data';rom=data/'roms/pcenginecd/game.cue'
+        rom.parent.mkdir(parents=True);rom.write_bytes(b'fixture')
+        core=self.ra/'config/Beetle PCE Fast';core.mkdir(parents=True)
+        native=core/'Beetle PCE Fast.opt';native.write_text('pce_fast_cdbios = "Games Express"\n')
+        other=self.ra/'config/Mupen64Plus-Next';other.mkdir();(other/'unused.cfg').write_text('savestate_directory = "/other"\n')
+        s=self.settings(str(rom),'pcenginecd','mednafen_pce_fast');s.name='Beetle PCE Fast'
+        s.edit(M.PCE_CARD,self.option(s.view(),M.PCE_CARD)['values'][2][0])
+        spec=importlib.util.spec_from_file_location('raw_guard',HERE.parent/'rootfs/usr/libexec/banana/raw-console-saves.py')
+        raw=importlib.util.module_from_spec(spec);spec.loader.exec_module(raw)
+        with patch.object(raw,'lite_board',return_value=True):
+            for backend in ('retroarch','bananafront'):
+                stage=Path(s.prepare(self.root/'run/banana',backend)['stage'])
+                self.assertEqual(raw.state_scope(data,'pcenginecd','/usr/lib/libretro/mednafen_pce_fast_libretro.so',backend,(stage/'config',stage/'frontend.cfg')),
+                                 data/'states/pcenginecd/mednafen_pce_fast'/backend)
+                self.assertFalse((stage/'config/Mupen64Plus-Next').exists())
+                self.assertTrue(all(not p.is_symlink() for p in (stage/'config').rglob('*')))
+                self.assertEqual((stage/'pce-cd-bios/syscard3.pce').read_bytes(),(cards/name).read_bytes())
+                self.assertEqual(M.read_cfg(stage/'config/Beetle PCE Fast/game.opt')['pce_fast_cdbios'],'System Card 3')
+            bad=core/'bad.cfg';bad.symlink_to(other/'unused.cfg')
+            with self.assertRaisesRegex(ValueError,'Unsafe PCE override file'):s.prepare(self.root/'run/banana','retroarch')
+            bad.unlink();bad.write_text('savestate_directory = "/wrong"\n')
+            stage=Path(s.prepare(self.root/'run/banana','retroarch')['stage'])
+            with self.assertRaises(raw.Unsafe):raw.state_scope(data,'pcenginecd','/usr/lib/libretro/mednafen_pce_fast_libretro.so','retroarch',(stage/'config',stage/'frontend.cfg'))
+            self.assertEqual(bad.read_text(),'savestate_directory = "/wrong"\n')
+        self.assertEqual(native.read_text(),'pce_fast_cdbios = "Games Express"\n')
+        self.assertEqual((bios/'syscard3.pce').read_bytes(),b'untouched shared BIOS')
+
     def test_pc98_font_profiles(self):
         system='pc98'
         game='/data/roms/pc98/shared.hdi'

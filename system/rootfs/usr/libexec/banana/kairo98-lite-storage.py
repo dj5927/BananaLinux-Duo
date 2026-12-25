@@ -41,8 +41,14 @@ def guard(data,rom,overrides,template=Path("/etc/banana/retroarch.cfg")):
         for key,val in raw.lines(blob):
             if key in expected or key==b"savefile_use_sram":
                 values.setdefault(key,[]).append(val)
-            if key in (b"config_directory",b"rgui_config_directory") and not generated and val not in (b"default",os.fsencode(data/"retroarch/config")):
-                raise ValueError("custom RetroArch config directory; preserve existing Kairo files")
+            if key in (b"config_directory",b"rgui_config_directory") and not generated:
+                # RA stores canonical HOME-relative paths as ~/config when
+                # its menu saves. run-retroarch fixes HOME to /data/retroarch;
+                # this exact alias is therefore the same native directory.
+                if val==b"~/config":
+                    raw.ensure_path(data/"retroarch/config",stat.S_ISDIR,absent=True)
+                elif val not in (b"default",os.fsencode(data/"retroarch/config")):
+                    raise ValueError("custom RetroArch config directory; preserve existing Kairo files")
         for key,vals in values.items():
             if vals!=[expected.get(key)]:
                 raise ValueError("Kairo working disk requires canonical save directory; preserve existing override")

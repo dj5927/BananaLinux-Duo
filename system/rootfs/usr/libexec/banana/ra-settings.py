@@ -45,6 +45,13 @@ PC98_BIOS = 'pc98.bios_folder'
 PC98_SHARED = 'shared'
 PC98_CORES = {'np2kai','kairo98'}
 LITE_PS1_PROFILE_CORES = {'pcsx_rearmed':'PCSX-ReARMed','swanstation':'SwanStation'}
+LITE_GUARDED_PROFILE_CORES = {
+    ('psx',core):(name,'PS1') for core,name in LITE_PS1_PROFILE_CORES.items()
+} | {
+    ('pc98','kairo98'):('Kairo98','PC-98'),
+    ('pcengine','mednafen_pce_fast'):('Beetle PCE Fast','PCE'),
+    ('pcenginecd','mednafen_pce_fast'):('Beetle PCE Fast','PCE'),
+}
 PC98_FILES = {'bios.rom','bios9821.rom','itf.rom','sound.rom','font.bmp','font.rom',
               '2608_bd.wav','2608_sd.wav','2608_top.wav','2608_hh.wav','2608_tom.wav','2608_rim.wav','ym2608_adpcm_rom.bin'}
 PCE_CORE_BIOS = 'pce_fast_cdbios'
@@ -114,39 +121,39 @@ def write_cfg(p,values):
     if p.is_symlink(): p.unlink()
     p.write_text(cfg_text(values),encoding='utf-8')
 
-def snapshot_lite_ps1_overrides(source,destination):
+def snapshot_lite_core_overrides(source,destination,label):
     """Copy only the selected core's regular native files into its private overlay.
 
-    The PS1 raw-card guard deliberately refuses symlinks, including unrelated
-    core paths. Never follow card symlinks or persist a disposable overlay.
+    The guarded Lite raw-card/state paths deliberately refuse symlinks,
+    including unrelated core paths. Never follow card links or persist an overlay.
     """
     for parent in (*reversed(source.parents),source):
         try: mode=parent.lstat().st_mode
         except FileNotFoundError: return
-        if not stat.S_ISDIR(mode): raise ValueError('Unsafe PS1 override directory: '+str(parent))
+        if not stat.S_ISDIR(mode): raise ValueError('Unsafe '+label+' override directory: '+str(parent))
     count=total=0
     for directory,dirs,files in os.walk(source,followlinks=False):
         origin=Path(directory)
         out=destination/origin.relative_to(source)
         for name in dirs:
             p=origin/name
-            if not stat.S_ISDIR(p.lstat().st_mode): raise ValueError('Unsafe PS1 override directory: '+str(p))
+            if not stat.S_ISDIR(p.lstat().st_mode): raise ValueError('Unsafe '+label+' override directory: '+str(p))
             count+=1
-            if count>4096: raise ValueError('PS1 override snapshot exceeds bound')
+            if count>4096: raise ValueError(label+' override snapshot exceeds bound')
             (out/name).mkdir()
         for name in files:
             p=origin/name
             before=p.lstat()
-            if not stat.S_ISREG(before.st_mode): raise ValueError('Unsafe PS1 override file: '+str(p))
+            if not stat.S_ISREG(before.st_mode): raise ValueError('Unsafe '+label+' override file: '+str(p))
             count+=1
-            if count>4096 or before.st_size>8*1024*1024: raise ValueError('PS1 override snapshot exceeds bound')
+            if count>4096 or before.st_size>8*1024*1024: raise ValueError(label+' override snapshot exceeds bound')
             with os.fdopen(os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as fp:
                 opened=os.fstat(fp.fileno())
                 if not stat.S_ISREG(opened.st_mode) or (opened.st_dev,opened.st_ino)!=(before.st_dev,before.st_ino):
-                    raise ValueError('PS1 override changed: '+str(p))
+                    raise ValueError(label+' override changed: '+str(p))
                 payload=fp.read(8*1024*1024+1)
             total+=len(payload)
-            if len(payload)!=before.st_size or total>64*1024*1024: raise ValueError('PS1 override snapshot exceeds bound or changed')
+            if len(payload)!=before.st_size or total>64*1024*1024: raise ValueError(label+' override snapshot exceeds bound or changed')
             (out/name).write_bytes(payload)
 
 def patch_cfg(p,changes):
@@ -950,10 +957,11 @@ class Settings:
         own=self.profile(self.scope).get('values',{}) if self.game else {}
         allowed={o['key']:o for o in self.options()}
         swan=(backend=='retroarch' and self.system=='psx' and self.core_id=='swanstation')
-        lite_ps1=(backend=='retroarch' and self.duo_lite() and self.system=='psx'
-                  and self.core_id in LITE_PS1_PROFILE_CORES)
-        if lite_ps1 and self.name!=LITE_PS1_PROFILE_CORES[self.core_id]:
-            raise ValueError('Unexpected Duo Lite PS1 core override identity')
+        guarded=LITE_GUARDED_PROFILE_CORES.get((self.system,self.core_id)) if self.duo_lite() else None
+        lite_guarded=(guarded is not None and (backend=='retroarch' or
+                      (backend=='bananafront' and self.system in ('pcengine','pcenginecd'))))
+        if lite_guarded and self.name!=guarded[0]:
+            raise ValueError('Unexpected Duo Lite '+guarded[1]+' core override identity')
         values={}
         for profile in [defaults,own]:
             profile=dict(profile)
@@ -990,16 +998,16 @@ class Settings:
         config=stage/'config';config.mkdir()
         # Preserve all native override/shader/remap paths via links; replace only files
         # for this launch in the new tree. Never follow a link when writing an overlay.
-        if not lite_ps1 and self.config.exists():
+        if not lite_guarded and self.config.exists():
             for p in self.config.iterdir():
                 if p.name not in (self.name,'remaps'): (config/p.name).symlink_to(p, target_is_directory=p.is_dir())
         cdir=config/self.name;cdir.mkdir()
         source=self.config/self.name
-        if lite_ps1:
+        if lite_guarded:
             # Native profile writes (including config_save_on_exit=false)
             # remain disposable. The live card settings and shared saves stay
             # untouched; only the selected core can consume these overrides.
-            snapshot_lite_ps1_overrides(source,cdir)
+            snapshot_lite_core_overrides(source,cdir,guarded[1])
         elif source.exists():
             for p in source.iterdir(): (cdir/p.name).symlink_to(p,target_is_directory=p.is_dir())
         original=self.original(True)
@@ -1062,12 +1070,12 @@ class Settings:
         maps={k[4:]:v for k,v in values.items() if k.startswith('map.') and v!='stock'}
         remaps=config/'remaps';remaps.mkdir()
         existing=self.config/'remaps'
-        if not lite_ps1 and existing.exists():
+        if not lite_guarded and existing.exists():
             for p in existing.iterdir():
                 if p.name!=self.name: (remaps/p.name).symlink_to(p,target_is_directory=p.is_dir())
         rdir=remaps/self.name;rdir.mkdir()
-        if lite_ps1:
-            snapshot_lite_ps1_overrides(existing/self.name,rdir)
+        if lite_guarded:
+            snapshot_lite_core_overrides(existing/self.name,rdir,guarded[1])
         elif (existing/self.name).exists():
             for p in (existing/self.name).iterdir(): (rdir/p.name).symlink_to(p)
         if maps:

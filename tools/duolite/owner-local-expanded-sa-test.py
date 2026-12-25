@@ -350,20 +350,43 @@ def transform(old,changed,version,manifest,components):
     candidate=R.Pseudo(changed);R.check_root(candidate,version)
     need(candidate.semantics()==expected and candidate.attrs==old.attrs,"expanded actual pseudo delta mismatch")
     return expected
+def measured_limit(actual,positive):
+    # Complete measured input pseudo (including its own header) plus every
+    # reviewed positive regular byte, a full maximum output header, and
+    # bounded generated registry/marker text. Replacements only reduce this
+    # conservative sum. Do not widen the established global cap.
+    need(R.integer(actual,1,R.MAX_PSEUDO) and R.integer(positive,0,R.MAX_PSEUDO),"invalid measured pseudo inputs")
+    bound=actual+positive+R.MAX_HEADER+512*1024
+    need(bound<=R.MAX_PSEUDO,"actual expanded pseudo bound exceeds established cap")
+    return bound
 def switch(reconstructed,output,work,limit,root_limit,unsquash,mksquash,version,base_components,manifest,components):
     stamp,block,flags=R.image_info(reconstructed)
+    need(R.integer(limit,1,R.MAX_PSEUDO),"invalid reconstructed input pseudo bound")
     R.export_pseudo(unsquash,reconstructed,work/"reconstructed.pf",limit)
     old=R.Pseudo(work/"reconstructed.pf")
+    oldbytes=old.path.stat().st_size
+    base_positive=sum(item["row"]["bytes"] for item in base_components.values())
+    base_bound=measured_limit(oldbytes,base_positive)
     first=work/"three-sa.pf";SA["transform"](old,first,version,base_components)
+    firstbytes=first.stat().st_size
+    need(firstbytes<=base_bound,"three-SA pseudo exceeded measured bound")
     previous=R.Pseudo(first)
+    expanded_positive=sum(item["row"]["after"]["bytes"] for item in components.values() if item["row"]["after"]["kind"]=="file")
+    expanded_bound=measured_limit(firstbytes,expanded_positive)
     changed=work/"expanded-sa.pf";expected=transform(previous,changed,version,manifest,components)
+    changedbytes=changed.stat().st_size
+    need(changedbytes<=expanded_bound,"expanded pseudo exceeded measured bound")
     (work/"empty").mkdir();root=old.entries["/"]
     R.run([mksquash,work/"empty",output,"-pf",changed,"-noappend","-exit-on-error","-no-progress",
            "-comp","lz4","-b",str(block),"-processors","1","-mem","128M","-mkfs-time",str(stamp),
            "-root-time",str(root[1]),"-root-mode",format(root[2],"o"),"-root-uid",str(root[3]),"-root-gid",str(root[4])],root_limit)
     need(R.image_info(output)==(stamp,block,flags),"expanded packed root profile mismatch")
-    R.export_pseudo(unsquash,output,work/"expanded-result.pf",limit)
+    R.export_pseudo(unsquash,output,work/"expanded-result.pf",expanded_bound)
     actual=R.Pseudo(work/"expanded-result.pf");R.check_root(actual,version)
     need(actual.semantics()==expected and actual.attrs==old.attrs and actual.read(B["NEW"])==B["NEW_CONTENT"] and
          actual.read(SA["GPU_MARK"])==SA["GPU_BYTES"] and "etc/banana/update-enabled" not in actual.entries,"expanded packed root actual delta mismatch")
-    return expected
+    return {"global_cap":R.MAX_PSEUDO,"reconstructed_export_cap":limit,
+            "reconstructed_actual_bytes":oldbytes,"base_positive_bytes":base_positive,
+            "three_sa_cap":base_bound,"three_sa_actual_bytes":firstbytes,
+            "expanded_positive_bytes":expanded_positive,"expanded_cap":expanded_bound,
+            "expanded_actual_bytes":changedbytes,"packed_readback_actual_bytes":actual.path.stat().st_size}

@@ -314,17 +314,19 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
     owner=record_file(owner)
     need(identity(owner)=={"bytes":p["owner_bytes"],"sha256":p["owner_sha256"]},"not exact authorized local alpha6 compact root")
     cap=R.MAX_HEADER+sum(x["bytes"] for x in p["firmware"]);limit=m["clean_pseudo_limit"]+cap
-    # Original clean manifest remains exact; only the private post-transform
-    # pseudo export needs the additional verified positive payload budget.
-    if expanded_count:limit+=expanded_size+R.MAX_HEADER
-    need(limit<=R.MAX_PSEUDO and shutil.disk_usage(out.parent).free>=6*limit+2*V.SIZE+2*R.MAX_SLOT+64*1024**2,
+    # Reserve the full established cap for the expanded scratch passes, but
+    # don't add their payload to the sealed clean manifest's conservative
+    # maximum. The expanded switch measures the actual reconstructed input
+    # and bounds each subsequent write before it starts.
+    reserve=R.MAX_PSEUDO if expanded_count else limit
+    need(limit<=R.MAX_PSEUDO and shutil.disk_usage(out.parent).free>=6*reserve+2*V.SIZE+2*R.MAX_SLOT+64*1024**2,
          "insufficient bounded owner-local workspace")
     with tempfile.TemporaryDirectory(prefix=".current-owner-sd-",dir=out.parent) as tmp:
         work=Path(tmp);need(B["module_inventory"](clean,unsquash,work)==w["modules"],"clean module inventory mismatch")
         reconstructed=work/"root";R.reconstruct(m,clean,owner,reconstructed,unsquash,mksquash,p,VERSION)
         test_root=work/"current-owner-test.squashfs";marker=work/"marker";marker.mkdir()
         if expanded_count:
-            EXPANDED["switch"](reconstructed/"rootfs.owner-local.squashfs",test_root,marker,limit,m["root_limit"],
+            expanded_budget=EXPANDED["switch"](reconstructed/"rootfs.owner-local.squashfs",test_root,marker,limit,m["root_limit"],
                                unsquash,mksquash,VERSION,components,expanded_manifest,expanded)
         elif sa_test:
             SA_TEST["switch"](reconstructed/"rootfs.owner-local.squashfs",test_root,marker,limit,m["root_limit"],unsquash,mksquash,VERSION,components)
@@ -362,6 +364,7 @@ def build(witness_path,witness_sha,manifest_path,manifest_sha,clean,kernel,dtb,o
                 "expanded_manifest_sha256":expanded_sha,"expanded_source_groups":expanded_manifest["groups"],
                 "expanded_components":{k:v["row"] for k,v in expanded.items()},"expanded_directories":expanded_manifest["directories"],
                 "private_test_routes_enabled":True,"qt_widget":expanded_manifest["qt_widget"],
+                "expanded_pseudo_budget":expanded_budget,
                 "physical_runtime_qualified":False,"gpu_runtime_admitted":False,
                 "ota_enabled":False,"public_distribution_approved":False})
         (stage/"receipt.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")

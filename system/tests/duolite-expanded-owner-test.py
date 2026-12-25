@@ -75,6 +75,14 @@ class ExpandedFixture(unittest.TestCase):
         self.assertEqual(new.read(SA["WITHHELD"]),b"n3ds\n3ds_native\n")
         self.assertNotIn("etc/banana/update-enabled",new.entries)
         self.assertEqual(new.read(B["NEW"]),B["NEW_CONTENT"])
+    def test_measured_pseudo_budget_caps_actual_not_sealed_maximum(self):
+        actual=512*1024**2;positive=378511965
+        expected=actual+positive+R.MAX_HEADER+512*1024
+        self.assertEqual(M.measured_limit(actual,positive),expected)
+        self.assertLess(expected,R.MAX_PSEUDO)
+        self.assertEqual(M.measured_limit(R.MAX_PSEUDO-R.MAX_HEADER-512*1024,0),R.MAX_PSEUDO)
+        for a,p in ((R.MAX_PSEUDO-R.MAX_HEADER-512*1024+1,0),(actual,R.MAX_PSEUDO),(0,positive),(actual,-1),(True,positive)):
+            with self.assertRaises(ValueError):M.measured_limit(a,p)
     def test_review_exact_bool(self):
         review=M.expected_review(self.w,H,H,self.manifest)
         M.verify_review(self.w,H,H,self.manifest,review)

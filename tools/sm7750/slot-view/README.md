@@ -98,3 +98,34 @@ on the host and ARM64 QEMU. Neither test proves model detection on hardware.
 These are lab builds. In particular no initramfs was replaced, no automatic
 slot choice or fallback was exercised, and the private shell-free owner
 handoff still requires real firmware, preload and boot qualification.
+
+## Bounded recovery before runtime handoff
+
+The follow-up private builds pin two distinct regions in a fixed order.
+Each build prefers one and has one independent recovery pin. This is an
+early filesystem recovery mechanism only. Neither region is discovered by
+scanning. The pair must be authorized together before use. The test hashes
+are calculated from local inputs, not authenticated OTA metadata.
+
+Run the kernel exercise above with an additional argument.
+
+    bash check-mount.sh MERGED.sqfs COMPACT.sqfs fallback
+
+- A bad preferred SquashFS header with matching whole-disk and partition
+  observations can select an independently inspected recovery region.
+- A preferred mirror mismatch, unreadable mirror or foreign signature
+  aborts inspection. A bad secondary inspection disables recovery.
+- If the preferred mapped bytes fail verification, the second region
+  gets at most one attempt. Its own descriptor, card identity, mapping,
+  bounds, SHA-256 and mount checks still apply. The selection output
+  remains empty on failure.
+- Media changes, mapping errors, mount errors and post-mount cleanup
+  failures never initiate a retry. A second verification failure stops.
+
+Both orders passed the WSL kernel exercise, including injected incorrect
+digest pins, media changes during verification, after mounting and before
+the recovery attempt. Private host and ARM64 QEMU preflight tests separately
+checked damaged headers in the mirrored sectors and a blank sibling region.
+The local AArch64 PID1 builds were not installed. No success marker, boot
+attempt counter, automatic retry after a hang, firmware selection, real SD
+startup or persistence across reboots is demonstrated by this test.

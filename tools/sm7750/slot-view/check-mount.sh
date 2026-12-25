@@ -5,7 +5,12 @@ ulimit -c 0
 src=$(dirname "$(realpath "$0")")
 tmp=$(mktemp -d "$PWD/view-test.XXXXXXXX")
 trap 'rm -f -- "$tmp/fixture" "$tmp/test" "$tmp/args"; rmdir -- "$tmp"' EXIT
-gcc -Wall -Wextra -Werror -O2 "$src/test-mount-view.c" -lcrypto -o "$tmp/test"
+case ${3:-mount} in
+    mount) test_source=test-mount-view.c ;;
+    fallback) test_source=test-fallback.c ;;
+    *) echo "Use mount or fallback" >&2; exit 2 ;;
+esac
+gcc -Wall -Wextra -Werror -O2 "$src/$test_source" -lcrypto -o "$tmp/test"
 python3 - "$tmp/fixture" "$1" "$2" > "$tmp/args" <<'PY'
 import hashlib, shutil, stat, sys
 from pathlib import Path

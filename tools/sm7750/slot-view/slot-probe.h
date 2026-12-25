@@ -15,7 +15,8 @@ static int region_mirror(int disk,int partition,uint64_t base,uint64_t offset,
            !memcmp(buffer,mirror,bytes);
 }
 
-static int probe_region(int disk,int partition,uint64_t base,uint64_t capacity,
+/* -1 means the mapping itself cannot be trusted. */
+static int region_state(int disk,int partition,uint64_t base,uint64_t capacity,
                         const struct slot_pin *pin)
 {
     struct loop_config cfg;
@@ -23,7 +24,8 @@ static int probe_region(int disk,int partition,uint64_t base,uint64_t capacity,
     if (!view_plan(partition,capacity,pin,&cfg) ||
         !region_mirror(disk,partition,base,cfg.info.lo_offset,header,sizeof(header)) ||
         !region_mirror(disk,partition,base,cfg.info.lo_offset+65536+64,magic,sizeof(magic)))
-        return 0;
+        return -1;
+    if (!memcmp(magic,"_BHRfS_M",8)) return -1;
     uint32_t nodes,block;
     uint64_t used;
     memcpy(&nodes,header+4,sizeof(nodes));
@@ -33,7 +35,11 @@ static int probe_region(int disk,int partition,uint64_t base,uint64_t capacity,
     used=le64toh(used);
     return !memcmp(header,"hsqs",4) && nodes && block>=4096 && block<=1048576 &&
            !(block&(block-1)) && !memcmp(header+28,"\004\000\000\000",4) &&
-           used>=96 && used<=pin->bytes && pin->bytes-used<4096 &&
-           memcmp(magic,"_BHRfS_M",8);
+           used>=96 && used<=pin->bytes && pin->bytes-used<4096;
+}
+static inline int probe_region(int disk,int partition,uint64_t base,uint64_t capacity,
+                               const struct slot_pin *pin)
+{
+    return region_state(disk,partition,base,capacity,pin)==1;
 }
 #endif

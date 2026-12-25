@@ -32,7 +32,7 @@ define ROCKNIXDS_STORE_BUILD_CMDS
 		-DSTORE_VERSION="\"$$(cat VERSION)-banana\"" -I../dodakvarter/src \
 		-I$(STAGING_DIR)/usr/include/libdrm -I$(STAGING_DIR)/usr/include/SDL2 \
 		-I$(STAGING_DIR)/usr/include/freetype2 -I$(BR2_EXTERNAL_BANANA_PATH)/../ui/src -I$(BR2_EXTERNAL_BANANA_PATH)/../store/ko \
-		-o store src/main.c src/eshop.c src/dsi.c src/fx.c src/job.c src/catalog.c $(addprefix ../dodakvarter/src/,$(ROCKNIXDS_STORE_DK_SRC)) \
+		-o store src/main.c src/job.c src/catalog.c $(addprefix ../dodakvarter/src/,$(ROCKNIXDS_STORE_DK_SRC)) \
 		-ldrm -lm -lpthread -ldl -lfreetype
 endef
 
@@ -55,5 +55,12 @@ define ROCKNIXDS_STORE_INSTALL_TARGET_CMDS
 	$(ROCKNIXDS_STORE_INSTALL_OFFLINE_GBADS)
 
 endef
+
+ifeq ($(BR2_BANANA_DUOLITE),y)
+define ROCKNIXDS_STORE_LITE_PANELS
+	patch --batch --fuzz=0 -p1 -d $(@D) < $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/rocknixds-panels.diff
+endef
+ROCKNIXDS_STORE_POST_PATCH_HOOKS += ROCKNIXDS_STORE_LITE_PANELS
+endif
 
 $(eval $(generic-package))

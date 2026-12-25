@@ -1,0 +1,10 @@
+Subject: [PATCH] Name L3 in the controller test and check the count
+
+The last label was a null pointer passed to text_w.
+
+--- a/dodakvarter/src/selftest.c
++++ b/dodakvarter/src/selftest.c
+@@ -9 +9,2 @@
+-static const char *BNAME[B_COUNT] = { "UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L", "R", "L2", "R2", "SELECT", "START", "MODE" };
++static const char *BNAME[] = { "UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L", "R", "L2", "R2", "SELECT", "START", "MODE", "L3" };
++_Static_assert(sizeof BNAME / sizeof BNAME[0] == B_COUNT, "button names must match the input enum");

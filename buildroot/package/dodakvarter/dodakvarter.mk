@@ -40,4 +40,11 @@ define DODAKVARTER_INSTALL_TARGET_CMDS
 	touch "$(TARGET_DIR)/usr/share/banana/apps/dodakvarter/Döda Kvarter.app"
 endef
 
+ifeq ($(BR2_BANANA_DUOLITE),y)
+define DODAKVARTER_LITE_PANELS
+	patch --batch --fuzz=0 -p1 -d $(@D) < $(BR2_EXTERNAL_BANANA_PATH)/board/duolite/rocknixds-panels.diff
+endef
+DODAKVARTER_POST_PATCH_HOOKS += DODAKVARTER_LITE_PANELS
+endif
+
 $(eval $(generic-package))

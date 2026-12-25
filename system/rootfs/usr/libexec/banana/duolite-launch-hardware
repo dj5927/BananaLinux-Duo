@@ -17,6 +17,14 @@ duo_owner_sa_test() {
         cmp -s - /etc/banana/duolite-owner-sa-test
 }
 
+duo_kyuhachi_owner_test() {
+    duo_owner_sa_test &&
+    [ -f /etc/banana/duolite-kyuhachi-owner-test ] &&
+    [ ! -L /etc/banana/duolite-kyuhachi-owner-test ] &&
+    [ "$(stat -c '%u:%g:%a' /etc/banana/duolite-kyuhachi-owner-test 2>/dev/null)" = 0:0:644 ] &&
+    printf '%s\n' duolite-kyuhachi-owner-test-v1 | cmp -s - /etc/banana/duolite-kyuhachi-owner-test
+}
+
 duo_top_lease() {
     [ "${BANANA_TOP:-}" = DSI-1 ] && [ "${BANANA_BOTTOM:-}" = DP-1 ] &&
         [ "${BANANA_TOP_ROTATION:-}" = 270 ] && [ -p "${BANANA_RA_CMD:-}" ] || return 1

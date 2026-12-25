@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Explicit test-only overlay for two source-built native engines on private Lite SD.
+"""Explicit test-only overlay for three source-built native engines on private Lite SD.
 
-Never edit public source/seal, enable OTA, alter candidate executable bytes or
+Never edit public source/seal, enable OTA, alter unreviewed executable bytes or
 emit an actual runtime-qualification receipt. Intended only after verified
 owner firmware reconstruction and separate exact private review.
 """
@@ -12,13 +12,15 @@ B=runpy.run_path(str(HERE/"build-owner-test-sd.py"))
 R=B["R"];need=R.require
 MARK="etc/banana/duolite-owner-sa-test"
 MARK_BYTES=b"duolite-owner-sa-test-v1\nbananads\neasyrpg\n"
+KYU_MARK="etc/banana/duolite-kyuhachi-owner-test"
+KYU_BYTES=b"duolite-kyuhachi-owner-test-v1\n"
 REGISTRY="etc/banana/systems.conf";WITHHELD="etc/banana/systems.withheld"
 GPU_MARK="etc/banana/duolite-gpu-sa-dev-inert"
 GPU_BYTES=b"duolite-gpu-sa-development-no-runtime-v1\n"
-TEST_FORMAT="duolite-owner-local-sa-test-review-v1"
+TEST_FORMAT="duolite-owner-local-sa-test-review-v2"
 TEST_SCOPE="owner-local expendable SD physical test only; no runtime qualification, OTA or redistribution"
-ENGINES=("bananads","easyrpg")
-COMPONENT_FORMAT="duolite-private-sa-component-delta-v1"
+ENGINES=("bananads","easyrpg","kyuhachi")
+COMPONENT_FORMAT="duolite-private-sa-component-delta-v2"
 COMPONENTS={
     "usr/bin/banana-ui":"elf",
     "usr/bin/retroarch":"elf",
@@ -28,6 +30,8 @@ COMPONENTS={
     "usr/libexec/banana/run-rpg":"script",
     "usr/libexec/banana/run-rpg-duolite":"script",
     "usr/libexec/banana/ra-settings.py":"script",
+    "usr/libexec/banana/run-kyuhachi":"script",
+    "usr/libexec/banana/standalone_storage.py":"script",
 }
 
 TEST_ROWS=(
@@ -96,6 +100,9 @@ def replace_registry(registry,withheld):
     text=registry.decode("utf-8")
     groups=[x.lower() for x in re.findall(r"(?m)^\[([^]\r\n]+)\]$",text)]
     need(len(groups)==len(set(groups)) and not {"nds","easyrpg"}&set(groups),"unexpected stock native shelf")
+    pc98=re.search(r"(?m)^\[pc98\]$\n(.*?)(?=^\[|\Z)",text,re.S)
+    need(pc98 is not None and "run = /usr/libexec/banana/run-retroarch kairo98 %ROM%\n" in pc98.group(1),
+         "missing exact existing Kairo98 core route")
     hidden=withheld.decode("ascii").splitlines()
     need(len(hidden)==len(set(hidden)) and {"nds","easyrpg"}<=set(hidden),"missing exact withheld routes")
     # Do not touch any existing shelf, route, settings, alias or order. Only
@@ -116,10 +123,11 @@ def transform(old,changed,version,components=None):
     checked_read(old,B["OLD"],B["OLD_CONTENT"])
     checked_read(old,GPU_MARK,GPU_BYTES)
     need(B["UPDATE_POLICY"] in old.read("usr/libexec/banana/update-duolite-rgds",128*1024),"missing owner-local updater guard")
-    need(not {MARK,B["NEW"],"etc/banana/duolite-easyrpg-owner-qualified","etc/banana/duolite-easyrpg-package-qualified.json"}&set(old.entries),"unexpected prior private/qualified marker")
+    need(not {MARK,KYU_MARK,B["NEW"],"etc/banana/duolite-easyrpg-owner-qualified","etc/banana/duolite-easyrpg-package-qualified.json","etc/banana/kyuhachi-owner-qualified"}&set(old.entries),"unexpected prior private/qualified marker")
     for f,expected in (
       ("usr/share/banana/duolite/bananads-native-pilot",b"bananads-native-dual-lease:pilot-v1\n"),
-      ("usr/share/banana/duolite/easyrpg-pilot",b"duolite-easyrpg-stock-sdl-v1\n")):
+      ("usr/share/banana/duolite/easyrpg-pilot",b"duolite-easyrpg-stock-sdl-v1\n"),
+      ("usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/trial-ready",b"kyuhachi-duolite-stock-sdl-package-v2\n")):
         checked_read(old,f,expected)
     component_changes={}
     if components is not None:
@@ -138,9 +146,12 @@ def transform(old,changed,version,components=None):
             component_changes[path]=(path,component["data"])
     for f in ("usr/bin/bananafront","usr/bin/bananads",
       "usr/lib/banana/duolite-easyrpg/easyrpg/easyrpg-player",
+      "usr/lib/banana/kyuhachix/runtime-0.8.1-duolite/kyuhachi-x",
+      "usr/libexec/banana/run-kyuhachi",
       "usr/libexec/banana/run-nds","usr/libexec/banana/run-bananads",
       "usr/libexec/banana/run-rpg","usr/libexec/banana/run-rpg-duolite"):
         executable(old,f)
+    checked_read(old,"usr/libexec/banana/standalone_storage.py")
     # Refuse an older build lacking the exact new private gate. The sealed
     # verifier already binds target bytes/licences/providers, and reconstructed
     # input differs from it only by independently approved firmware.
@@ -149,13 +160,15 @@ def transform(old,changed,version,components=None):
     need(b"duolite-easyrpg-owner-test-v1" in after("usr/libexec/banana/run-rpg-duolite") and
          b"duolite-easyrpg-owner-test-v1" in after("usr/libexec/banana/run-rpg") and
          b"duolite-bananads-owner-test-v1" in after("usr/libexec/banana/run-nds") and
-         b"duolite-bananads-owner-test-v1" in after("usr/libexec/banana/run-bananads"),
+         b"duolite-bananads-owner-test-v1" in after("usr/libexec/banana/run-bananads") and
+         b"duolite-kyuhachi-owner-test-v1" in after("usr/libexec/banana/run-kyuhachi") and
+         b"kyuhachi-owner-test" in after("usr/libexec/banana/standalone_storage.py"),
          "staged native owner-test launchers do not support test mode")
     registry,hidden=replace_registry(checked_read(old,REGISTRY),checked_read(old,WITHHELD))
     changes={B["OLD"]:(B["NEW"],B["NEW_CONTENT"]),REGISTRY:(REGISTRY,registry),WITHHELD:(WITHHELD,hidden)}
     need(not set(changes)&set(component_changes),"component overlaps review marker/registry")
     changes.update(component_changes)
-    touched=set(changes)|{B["NEW"],MARK}
+    touched=set(changes)|{B["NEW"],MARK,KYU_MARK}
     need(not any(name in touched for name,_ in old.attrs) and not any(r[0]=="L" and r[1] in touched for r in old.entries.values()),"unexpected marker/registry alias")
     # Recompute regular offsets in descending source order without altering
     # metadata, aliases, device nodes, xattrs or any other byte.
@@ -181,16 +194,18 @@ def transform(old,changed,version,components=None):
                 out.write(escaped+" ".join(tail).encode()+b"\n")
             else:out.write(line)
         out.write(f"{MARK} R {stamp} 644 0 0 {len(MARK_BYTES)} {off} 0\n".encode())
+        out.write(f"{KYU_MARK} R {stamp} 644 0 0 {len(KYU_BYTES)} {off+len(MARK_BYTES)} 0\n".encode())
         out.write(R.MARKER)
         for _,name in order:
             if name in changes:out.write(changes[name][1])
             else:old.file_hash(name,out)
-        out.write(MARK_BYTES)
+        out.write(MARK_BYTES);out.write(KYU_BYTES)
     expected=old.semantics()
     for name,(dest,data) in changes.items():
         row=expected.pop(name)
         expected[dest]=row[:5]+(len(data),0,digest(data))
     expected[MARK]=("R",stamp,0o644,0,0,len(MARK_BYTES),0,digest(MARK_BYTES))
+    expected[KYU_MARK]=("R",stamp,0o644,0,0,len(KYU_BYTES),0,digest(KYU_BYTES))
     candidate=R.Pseudo(changed)
     need(candidate.semantics()==expected and candidate.attrs==old.attrs,"unexpected test overlay modification")
     return expected
@@ -206,7 +221,7 @@ def switch(reconstructed,output,work,limit,root_limit,unsquash,mksquash,version,
     need(R.image_info(output)==(stamp,block,flags),"test image profile mismatch")
     R.export_pseudo(unsquash,output,work/"marker-result.pf",limit)
     actual=R.Pseudo(work/"marker-result.pf");R.check_root(actual,version)
-    need(actual.semantics()==expected and actual.attrs==old.attrs and actual.read(MARK)==MARK_BYTES and
+    need(actual.semantics()==expected and actual.attrs==old.attrs and actual.read(MARK)==MARK_BYTES and actual.read(KYU_MARK)==KYU_BYTES and
          actual.read(B["NEW"])==B["NEW_CONTENT"] and B["OLD"] not in actual.entries and actual.read(GPU_MARK)==GPU_BYTES,
          "packed test root changed unapproved bytes")
     return expected

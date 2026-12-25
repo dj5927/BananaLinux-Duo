@@ -2,10 +2,55 @@
 # Native Kyuhachi X. Never override the existing libretro launches or data.
 set -eu
 umask 077
-# Lite package-only candidate is not an owner-qualified route. Never allow a
-# stale card, donor SDL path or runtime override to create game state here.
+# Separate owner-local test route. Native C++ independently requires the
+# inherited software top lease and a locked copy of the selected disk.
+kyuhachi_lite_test() {
+    . /usr/libexec/banana/duolite-launch-hardware
+    runtime=/usr/lib/banana/kyuhachix/runtime-0.8.1-duolite
+    [ "$#" -eq 1 ] &&
+    [ "${BANANA_KYUHACHI_OWNER_TEST_SESSION:-}" = duolite-kyuhachi-owner-test-v1 ] &&
+    duo_kyuhachi_owner_test && duo_top_lease &&
+    [ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+    [ "${BANANA_RA_OUT:-}" = /run/banana/retroarch.out ] && [ -p "$BANANA_RA_OUT" ] &&
+    [ "${BANANA_TOUCH_TOP:-}" = 4a88000.i2c ] && [ "${BANANA_TOUCH:-}" = 4c80000.i2c ] &&
+    [ "${BANANA_KYUHACHI_BANANA_MENU:-}" = 1 ] &&
+    [ -x "$runtime/kyuhachi-x" ] && [ -f "$runtime/trial-ready" ] && [ ! -L "$runtime/trial-ready" ] &&
+    [ "$(cat "$runtime/trial-ready")" = kyuhachi-duolite-stock-sdl-package-v2 ] || {
+        echo 'Kyuhachi X TEST: immutable native top and lower parent owner required' >&2; exit 69;
+    }
+    case "$1" in /*) ;; *) exit 2;; esac
+    [ -f "$1" ] && [ ! -L "$1" ] || exit 2
+    rom=$(realpath "$1")
+    ext=$(printf '%s' "${rom##*.}" | tr A-Z a-z)
+    case "$ext" in hdm|hdi|fdi|nhd|nfd|d88|d77|88d|98d|img|ima|xdf|dsk|hdd) ;; *) exit 2;; esac
+    # Probe the actual leased descriptor before creating any test files.
+    unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST SDL_BANANA_READBACK
+    BANANAFRONT_DUOLITE_PORTRAIT=1 /usr/bin/bananafront --duo-display-probe >&2 || exit 69
+    key=$(printf '%s' "$rom" | sha256sum);key=${key%% *}
+    testroot=$(/usr/bin/python3 /usr/libexec/banana/standalone_storage.py kyuhachi-owner-test /data "$key") || exit 69
+    export BANANA_KYUHACHI_DIRECT=1 BANANA_KYUHACHI_LITE_SESSION=kyuhachi-lite-private-v1
+    export BANANA_KYUHACHI_LITE_SOURCE="$rom" BANANA_KYUHACHI_LITE_ROM_ID="$key"
+    export BANANA_KYUHACHI_LITE_SAVE_ROOT="$testroot/disks"
+    export BANANA_KYUHACHI_HOME="$testroot/home" BANANA_KYUHACHI_SOUNDFONTS="$testroot/soundfonts"
+    export HOME="$testroot/home" LANG=C.UTF-8 LC_CTYPE=C.UTF-8
+    export BANANA_KYUHACHI_PANEL=1 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
+    export SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1 SDL_AUDIODRIVER=alsa XDG_RUNTIME_DIR=/run
+    unset BANANA_KYUHACHI_PROFILE BANANA_KYUHACHI_FONT_ROM BANANA_KYUHACHI_FONT_BMP BANANA_KYUHACHI_SOUND_ROM BANANA_KYUHACHI_OVERLAY
+    export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
+    . /usr/libexec/banana/emulator-defaults
+    if [ "$(BANANA_FACE_SETTINGS=/data/banana/settings.conf face_layout)" = xbox ]; then
+        SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite-xbox.txt
+    fi
+    unset SDL_GAMECONTROLLERCONFIG
+    cd "$testroot"
+    # Single controlled invocation. Do not restart indefinitely or import
+    # original profile/BIOS/save paths. Native source copies/locks the disk.
+    exec "$runtime/kyuhachi-x" --gamefile "$rom" --out "$testroot/logs/$key" --savedir "$testroot/states/$key" \
+        --state "$testroot/states/$key/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader nearest --fit 43 --shaderdir "$runtime/res/shaders"
+}
 case "$(cat /etc/banana/board 2>/dev/null)" in
-duolite|duolite-plus|duo)
+duolite) kyuhachi_lite_test "$@" ;;
+duolite-plus|duo)
     echo 'Kyuhachi X is not yet qualified for native game ownership on this Retroid model.' >&2
     exit 69 ;;
 esac

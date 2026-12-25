@@ -491,7 +491,7 @@ namespace banana
 		// PC-98 legacy NP2Kai is not a stock Duo choice, even if the old card
         // still contains its library. Kyuhachi needs a board-qualified owner.
         if (board_()=="duolite" && core=="np2kai") return false;
-        if (core=="kyuhachi_sa") return board_()!="duolite" && kyuhachi::installed();
+        if (core=="kyuhachi_sa") return board_()=="duolite"?kyuhachi::liteTestInstalled():kyuhachi::installed();
         if (board_()=="duolite" && core=="kairo98")
             return readLine("/etc/banana/kairo98-qualified")=="kairo98-lite-storage-guard-v1" &&
                    access("/usr/lib/libretro/kairo98_libretro.so",R_OK)==0;

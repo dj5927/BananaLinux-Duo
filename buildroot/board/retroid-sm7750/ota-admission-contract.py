@@ -149,3 +149,40 @@ def exhausted_fallback(model, final_entries, selected, count_path):
          final_entries[recovery] != final_entries[exhausted], "trial not exhausted or recovery alias")
     need(selected == recovery and count_path is None, "recovery not uniquely observed after cold boot")
     return _shape_only(model, "exhausted-fallback-shape")
+
+
+def rollback_sequence(model, family, stamp, compatible, card, esp, initial, boots):
+    """Join the isolated rename predicates into a single offline trace.
+
+    A completed trial boot supplies the next cold boot's entry inventory.
+    The final independent recovery observation must preserve that inventory.
+    Card and ESP are opaque fixture identifiers, not proofs of provenance.
+    """
+    trial, recovery = _entry_names(model)
+    need((family, stamp, compatible) == MODELS[model], "wrong target identity")
+    need(all(type(x) is str and HASH.fullmatch(x) for x in (card, esp))
+         and card != esp, "invalid card or ESP fixture identity")
+    need(type(boots) is list and 2 <= len(boots) <= 4, "wrong boot count")
+    budget = len(boots) - 1
+    need(type(initial) is dict and set(initial) == {recovery, f"{trial}+{budget}.conf"},
+         "initial trial budget mismatch")
+    previous = initial
+    seen = set()
+    for index, boot in enumerate(boots):
+        need(type(boot) is dict and set(boot) ==
+             {"card", "esp", "boot_id", "before", "after", "selected", "count_path"},
+             "incomplete or ambiguous boot record")
+        need((boot["card"], boot["esp"]) == (card, esp), "changed storage")
+        uid = boot["boot_id"]
+        need(type(uid) is str and HASH.fullmatch(uid) and uid not in seen, "reused boot")
+        seen.add(uid)
+        need(type(boot["before"]) is dict and boot["before"] == previous,
+             "entry set did not survive reboot")
+        after = boot["after"]
+        if index < budget:
+            counter_transition(model, previous, after, boot["selected"], boot["count_path"])
+        else:
+            need(after == previous, "changed exhausted inventory")
+            exhausted_fallback(model, after, boot["selected"], boot["count_path"])
+        previous = after
+    return _shape_only(model, "cold-boot-rollback-sequence")

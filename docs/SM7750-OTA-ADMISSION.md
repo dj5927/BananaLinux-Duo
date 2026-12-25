@@ -113,3 +113,23 @@ These test two-model separation, geometry, mount identity/flags, count rename,
 exhaustion selection and negative cases. The test uses made-up device numbers,
 entry digests, boot counters and mount observations. Even its successful
 shapes explicitly report physical, runtime and OTA admission as false.
+
+## Cross-boot regression and size estimate
+
+Run python3 -B buildroot/board/retroid-sm7750/test-rollback-sequence.py.
+The sequence predicate binds one to three counter transitions and a later
+recovery observation to one model, card and ESP fixture. The inventory after
+each rename must match the next cold boot exactly. A substituted recovery
+body may satisfy an isolated fallback check but now fails the sequence.
+Unique synthetic boot IDs check replay in the input only. They cannot prove
+a cold boot, firmware identity, loader persistence or successful rollback.
+
+In the independent local size experiment the prototype SquashFS used
+794801193 bytes. An isolated gzip SquashFS of the eight A53 loader
+fixtures and their additional libraries used 105550764 bytes. Two copies
+of that sum would consume 83.85% of 2 GiB. The arithmetic allowance per
+copy is about 165.36 MiB before alignment, additional assets, packaging,
+growth, and validation overhead. These are separate filesystem measurements,
+not an assembled bootable root. The existing p3 is still single-root.
+Absolute offsets, active-slot selection and PID1 behavior remain unqualified.
+No geometry change, device access, card migration or boot entry write occurs.

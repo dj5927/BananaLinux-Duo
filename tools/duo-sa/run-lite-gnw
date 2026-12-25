@@ -1,0 +1,48 @@
+#!/bin/sh
+# Lite keeps the lower display for BananaFront. MAME renders its view on top.
+ROM=$1
+case "$ROM" in /*.[zZ][iI][pP]) ;; *) exit 2 ;; esac
+[ -f "$ROM" ] && [ ! -L "$ROM" ] || exit 2
+GAME=$(basename "$ROM")
+GAME=${GAME%.*}
+case "$GAME" in ''|*[!a-zA-Z0-9_]*) exit 2 ;; esac
+    . /usr/libexec/banana/duolite-launch-hardware
+    duo_owner_sa_test && duo_top_lease && [ "$BANANA_RA_CMD" = /run/banana/retroarch.cmd ] || exit 69
+ROMS=$(dirname "$ROM")
+ART=$ROMS/artwork
+D=/data/mame-gnw
+LOGS=/data/banana/logs/mame-gnw
+mkdir -p $D/cfg $D/ini /data/saves/gameandwatch /data/states/gameandwatch $LOGS || exit 1
+# the game paused while MAME's menu is open (a menu setting, in ui.ini: kept, MAME writes the file back with any
+# change made in the menu)
+if ! grep -q '^menu_pause' $D/ini/ui.ini 2>/dev/null; then
+    echo "menu_pause                1" >> $D/ini/ui.ini
+fi
+exec >$LOGS/last.log 2>&1
+echo "run-gw: $GAME"
+. "$(dirname "$0")/emulator-defaults"
+export BANANA_SYSTEM=gameandwatch
+audio=sdl
+[ "$(emu_override audio)" != off ] || audio=none
+
+    export SDL_VIDEODRIVER=offscreen SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1 SDL_AUDIODRIVER=alsa
+    unset SDL_BANANA_READBACK SDL_KMSDRM_FIRST DISPLAY WAYLAND_DISPLAY LD_PRELOAD LD_LIBRARY_PATH
+    export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
+    if [ "$(BANANA_FACE_SETTINGS=/data/banana/settings.conf face_layout)" = xbox ]; then
+        export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite-xbox.txt
+    fi
+    unset SDL_GAMECONTROLLERCONFIG
+
+case "$GAME" in ''|*[!a-zA-Z0-9_]*) exit 2 ;; esac
+PW=1920
+PH=1080
+export BANANA_NO_WARNINGS=1 BANANA_SHORT_MENU=1 BANANA_UI_HEIGHT=1080 BANANA_FONT_ROWS=16
+export HOME=$D BANANA_SVG_MAXW=$PW
+VIEW=auto
+cd "$D" || exit 1
+exec /usr/bin/python3 /usr/libexec/banana/lite_gnw.py "$GAME" \
+    -rompath "$ROMS" -artpath "$ART" -ctrlrpath /usr/share/banana/mame-gnw -ctrlr banana \
+    -inipath $D/ini -cfg_directory $D/cfg -nvram_directory /data/saves/gameandwatch \
+    -state_directory /data/states/gameandwatch -snapshot_directory /data/screenshots -snapname "%g-%i" -homepath $D \
+    -skip_gameinfo -nowindow -video accel -view "$VIEW" -uifont /usr/share/banana/rnds/fonts/PixelifySans-Medium.ttf \
+    -joystick -joystickprovider sdlgame -sound "$audio"

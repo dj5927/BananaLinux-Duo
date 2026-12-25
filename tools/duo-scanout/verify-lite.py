@@ -86,6 +86,29 @@ def verify(root):
                  'fonts/fa-solid-900.ttf', 'fonts/LICENSE.txt', 'images/placeholder.png',
                  'gamecontrollerdb.txt'):
         read(duck+'resources/'+file)
+    if (root/'usr/libexec/banana/lite_profile.py').exists() or '--extended' in sys.argv:
+        lib = 'usr/libexec/banana/'
+        for f in ('lite_profile.py', 'lite_status.py', 'lite_gnw.py'):
+            compile(read(lib+f), f, 'exec')
+        for f in ('run-owner-ppsspp', 'run-duckstation-lite-test', 'run-owner-flycast'):
+            check(b'lite_profile' in read(lib+f, True), f)
+        systems = read('etc/banana/systems.conf')
+        for section, launcher, engine, marker in (
+                ('gameandwatch', 'run-lite-gnw', 'mame-gnw', b'lite_gnw.py'),
+                ('scummvm', 'run-scummvm', 'scummvm', b'BANANA_SCUMM_TOUCH_PANEL=1')):
+            block = systems.split(('['+section+']').encode())
+            check(len(block) == 2 and ('/'+lib+launcher+' %ROM%').encode()
+                  in block[1].split(b'\n[')[0], section)
+            cmd = read(lib+launcher, True)
+            check(marker in cmd and b'duo_top_lease' in cmd, launcher)
+            binary = read('usr/bin/'+engine, True)
+            check(binary[:6] == b'\x7fELF\x02\x01' and binary[18:20] == b'\xb7\x00', engine)
+            if section == 'scummvm':
+                check(b'BANANA_RA_CMD' in binary and b'BANANA_SCUMM_TOUCH_PANEL' in binary, engine)
+        for item in ('banana/mame-gnw/banana.cfg', 'licenses/mame-gnw/COPYING',
+                     'licenses/banana-scummvm/COPYING', 'banana/rnds/fonts/PixelifySans-Medium.ttf'):
+            read('usr/share/'+item)
+        print('PASS extended Lite front, profiles and two native engines (offline only)')
     print('PASS five Lite launcher dependency checks (offline only)')
 
 

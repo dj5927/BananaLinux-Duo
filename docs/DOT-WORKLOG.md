@@ -458,3 +458,7 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 ## 2026-12-25 19:10 KST — Retry preparation check
 - Revised exact original-tree read-only inventory remains live; no I/O failure reported, no copy/mount/compile launched yet. Five successful SM named executables retained, exact v4 source correction remote unchanged.
 - Lite B and private Stage2 prerequisites remain complete; backup/disposable SD confirmation pending.
+
+## 2026-12-25 19:20 KST — Verified original inventory; independent retry copy ongoing
+- Actual revised full original SM v3 inventory passed (457,388 entries; exact old source aliases accounted), old tracked source separately byte-verified. Private ordinary independent copy now running; before any namespace/legal/compile retry it must pass exact byte/metadata/inode separation comparison. Prior completed five named engines and failure evidence preserved.
+- Lite B Stage2 prerequisites unchanged, initial test-SD backup response pending. No key/profile/image.

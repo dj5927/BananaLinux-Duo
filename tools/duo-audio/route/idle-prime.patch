@@ -1,0 +1,51 @@
+--- a/src/sound.cpp
++++ b/src/sound.cpp
+@@ -422,4 +422,5 @@
+ #else
+ 		constexpr const char* routePath = BANANA_MENU_AUDIO_TEST_ROUTE;
++        constexpr bool frontClient = true;
+ #endif
+ 		// bananad replaces this file atomically, including identical startup
+@@ -503,4 +504,7 @@
+ 		auto releaseShared = [&](bool guest,bool share) {
+ 			if(!guest){anchor.close();return true;}
++            // A transient null route is deliberately published during graph
++            // setup. An emulator can cache that device until it exits.
++            if(frontClient && !routeReady())return false;
+ 			if(!anchor.allowed()){
+ 				anchor.close();
+@@ -636,5 +640,12 @@
+ 				{
+ 					notReadySince = {};
+-					if (trace && !stop && !closeNow)
++                    // Preserve only the silent prime until a local client
++                    // route appears. Never replay a stale navigation cue.
++                    if(frontClient && warm && !stop && !closeNow && enabled && duoOwned && !priming){
++                        priming=std::move(warm);
++                        primingRetried=warmRetried;
++                        cv.wait_for(l,std::chrono::milliseconds(100),[this]{return stop||closeNow||queued;});
++                    }
++                    if (trace && !stop && !closeNow)
+ 						std::fprintf(stderr, "menu-audio route-not-ready timeout_ms=1500\n");
+ 				}
+@@ -770,6 +781,11 @@
+ 				if (w == -EAGAIN || w == 0)
+ 				{
+-					bool stopping, releasing;
+-					{ std::lock_guard<std::mutex> l(m); stopping = stop; releasing = closeNow; }
++					bool stopping, releasing, cueWaiting;
++                    { std::lock_guard<std::mutex> l(m); stopping = stop; releasing = closeNow; cueWaiting = bool(queued); }
++                    // Give an idle client ten additional 20 ms graph periods
++                    // before paying for another full open. Real cues and
++                    // releases keep their original deadlines.
++                    const auto limit = frontClient && warmOnly && !writingCue && !cueWaiting && !releasing
++                        ? DUO_STALL + std::chrono::milliseconds(200) : DUO_STALL;
+ 					const auto stalled = std::chrono::steady_clock::now() - progress;
+ 					// Successful writes still play the launch chime and normal tail.
+@@ -777,5 +793,5 @@
+ 					if (stopping || (stalled >= std::chrono::milliseconds(100) && routeChanged()) ||
+ 					    (releasing && stalled >= RELEASE_GRACE) ||
+-					    stalled >= DUO_STALL)
++					    stalled >= limit)
+ 					{
+ 						if(trace)std::fprintf(stderr,"menu-audio write-stall_ms=%lld rc=%ld remaining_frames=%ld route=%s\n",

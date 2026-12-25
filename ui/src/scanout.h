@@ -68,12 +68,14 @@ namespace banana
 				sideways ? changed->x0 : changed->y0, sideways ? changed->x1 : changed->y1, y0, y1);
 			if (x0 >= x1 || y0 >= y1) return 0;
 		}
-        if (rotation == 270 && width == 1080 && height == 1920 && sw == 1707 && sh == 960)
+        if (rotation == 270 && width == 1080 && height == 1920 && sw == 1707 && sh == 960 && uniformScale)
         {
             // Duo Lite's WC dumb BO is much slower than cached RAM. Fill a
             // cached band with small, source-local tiles, then stream each
             // complete damaged physical row only once (including narrow damage).
-            constexpr int bandH = 16, tileW = 32;
+            // Four full-width rows fit the little A73 data cache better.
+            // Exact uniform fit admits all row/column indices; no per-pixel border branch.
+            constexpr int bandH = 4, tileW = 32;
             const int span = x1 - x0;
             static thread_local std::vector<uint32_t> band;
             band.resize(size_t(span) * bandH);
@@ -83,11 +85,9 @@ namespace banana
                     const int nx = std::min(tileW, x1-bx);
                     for (int x = bx; x < bx+nx; ++x) {
                         const int col = columns[x];
-                        const uint32_t* srcRow = col >= 0 ? src + col : nullptr;
-                        for (int y=0; y<ny; ++y) {
-                            const int idx = rows[by+y];
-                            band[size_t(y)*span+x-x0] = srcRow && idx>=0 ? srcRow[idx] : 0;
-                        }
+                        const uint32_t* srcRow = src + col;
+                        for (int y=0; y<ny; ++y)
+                            band[size_t(y)*span+x-x0] = srcRow[rows[by+y]];
                     }
                 }
                 for (int y=0; y<ny; ++y)

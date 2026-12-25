@@ -1593,6 +1593,7 @@ static struct duo_route duo_active = { .card = -1, .output = DUO_NO_CARD };
 static struct duo_route duo_in_flight;
 static double duo_audio_due, duo_audio_deadline, duo_audio_delay;
 static int duo_audio_published, duo_audio_killed;
+static pid_t duo_shared_defer_guest; // no new retained owner until this live game is reaped
 
 #ifndef DUOLITE_ROUTE_HELPER
 #define DUOLITE_ROUTE_HELPER "/usr/libexec/banana/duolite-audio"
@@ -1637,7 +1638,9 @@ static int duo_shared_allowed(void)
 }
 static int duo_shared_requested(const struct duo_route *r)
 {
-	return (r->output==DUO_SPEAKER||r->output==DUO_HEADPHONES)&&duo_shared_allowed()&&
+	if(duo_shared_defer_guest && pid_of("/run/banana/game.pid")!=duo_shared_defer_guest)
+		duo_shared_defer_guest=0;
+	return !duo_shared_defer_guest&&(r->output==DUO_SPEAKER||r->output==DUO_HEADPHONES)&&duo_shared_allowed()&&
 		!duo_shared_exists(DUO_SHARED_REFUSED)&&!duo_shared_exists(DUO_SHARED_EXCLUSIVE);
 }
 static int duo_shared_owner(void)
@@ -1680,12 +1683,28 @@ static int duo_shared_quiesce(void)
 	}
 	return duo_shared_owner()?-1:0;
 }
+static void duo_shared_guest_fallback(void)
+{
+	pid_t game=pid_of("/run/banana/game.pid");
+	if(!game||duo_shared_defer_guest==game)return;
+	duo_shared_defer_guest=game;
+	char path[128],status[128]="unavailable";
+	if(duo_active.card>=0) {
+		snprintf(path,sizeof path,"/proc/asound/card%d/pcm%dp/sub0/status",duo_active.card,
+			duo_active.output==DUO_HEADPHONES?1:0);
+		read_str(path,status,sizeof status);
+	}
+	/* The extra UI owner is gone. The running guest may still hold its
+	 * previous PCM, as in the established direct UCM/reinit sequence.
+	 * Do not infer physical close from the reservation disappearance. */
+	say("Duo private shared audio: deferred for game %d, prior PCM %s (no guest close ACK)",game,status);
+}
 static int duo_shared_sleep_quiesce(void)
 {
 	if(!duo_audio_published||!duo_active.shared)return 0;
 	const double deadline=mono()+3.5;
 	do {
-		if(duo_shared_quiesce()==0)return 0;
+		if(duo_shared_quiesce()==0){duo_shared_guest_fallback();return 0;}
 		usleep(20000);
 	} while(mono()<deadline);
 	/* Cancel sleep rather than suspend with an extra retained owner. */
@@ -1812,8 +1831,12 @@ static void duo_audio_poll(double now)
 		duo_audio_due = now + (r.output == DUO_NO_CARD ? 1 : 4);
 		return;
 	}
-	if(duo_audio_published && duo_active.shared && duo_shared_quiesce()<0) {
-		duo_audio_due=now+0.05;return; // no UCM/route publication until retained fd gone
+	if(duo_audio_published && duo_active.shared) {
+		if(duo_shared_quiesce()<0) {
+			duo_audio_due=now+0.05;return; // no UCM/route publication until retained fd gone
+		}
+		duo_shared_guest_fallback();
+		if(duo_shared_defer_guest)r.shared=0;
 	}
 	if(duo_audio_published && duo_active.shared!=r.shared) {
 		struct duo_route same=duo_active;same.shared=r.shared;

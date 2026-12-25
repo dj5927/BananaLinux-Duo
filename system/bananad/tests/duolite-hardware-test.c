@@ -169,7 +169,16 @@ int main(int argc, char **argv)
 	assert(duo_active.shared&&!duo_audio_pid&&route_has("banana_lite_shared"));
 	fixture(DUO_SHARED_OWNER,"2147483647 1\n");
 	assert(!duo_shared_owner()&&!duo_shared_exists(DUO_SHARED_OWNER));
-	fixture(DUO_SHARED_REFUSED,"");duo_audio_poll(mono()+0.3);
+	char game[32];snprintf(game,sizeof game,"%d\n",(int)getpid());
+	fixture("/run/banana/game.pid",game);
+	fixture(DUO_SHARED_EXCLUSIVE,"");duo_audio_poll(mono()+0.3);
+	assert(!duo_active.shared&&duo_shared_defer_guest==getpid());
+	unlink(DUO_SHARED_EXCLUSIVE);duo_audio_poll(mono()+0.4);
+	assert(!duo_active.shared&&duo_shared_defer_guest==getpid());
+	unlink("/run/banana/game.pid");duo_audio_poll(mono()+0.5);
+	assert(duo_active.shared&&!duo_shared_defer_guest&&!duo_audio_pid);
+	puts("PASS active guest route defers shared ownership until exact guest reap");
+	fixture(DUO_SHARED_REFUSED,"");duo_audio_poll(mono()+0.6);
 	assert(!duo_active.shared&&!duo_audio_pid&&!route_has("banana_lite_shared"));
 	fixture("/etc/banana/update-enabled","");assert(!duo_shared_allowed());
 	puts("PASS private shared route quiesce blocks live reservation, exclusive/failure direct fallback without UCM, OTA denied");

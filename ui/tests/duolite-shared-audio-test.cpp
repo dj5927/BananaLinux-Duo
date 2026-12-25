@@ -118,6 +118,13 @@ int main(int argc,char**argv){
         await([]{return fs::exists(path(refusal))&&refs==0&&!fs::exists(path(owner));});
         route(false);sound.prime();await([]{return refs==1;});sound.release();
         std::cout<<"PASS actual underlying non-RUNNING rejects shared candidate, no stale owner, ordinary direct resumes\n";
+        fs::remove(path(refusal));file(status,"state: RUNNING\n");route(true);sound.prime();await([]{return refs==2;});
+        sound.releaseForGuest(false,true);assert(sound.waitReleased(3500));
+        guest=nullptr;assert(!snd_pcm_open(&guest,"default",0,0));assert(refs==2);
+        int anchorBefore=anchors;file(path(pending),"");await([]{return refs==1&&!fs::exists(path(owner));});
+        fs::remove(path(pending));std::this_thread::sleep_for(300ms);assert(refs==1&&anchors==anchorBefore);
+        snd_pcm_close(guest);sound.prime();await([]{return refs==2;});sound.release();
+        std::cout<<"PASS active guest can still own prior PCM; quiesce removes only anchor, never reattaches until reap\n";
     }
     assert(refs==0&&!fs::exists(path(owner)));
 }

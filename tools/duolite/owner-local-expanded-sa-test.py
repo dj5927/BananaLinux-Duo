@@ -13,7 +13,7 @@ B=SA["B"];R=SA["R"];need=R.require
 FORMAT="duolite-private-expanded-test-component-delta-v1"
 REVIEW="duolite-private-expanded-test-review-v1"
 SCOPE="owner-local expendable SD expanded physical test only; no runtime qualification, public OTA activation or redistribution"
-GROUPS={"gbads","duckstation","ppsspp","armsx2","saturn","superdrastic","fbneo","flycast","qt6","frontend-latency","private-ota-runtime"}
+GROUPS={"gbads","duckstation","ppsspp","armsx2","saturn","superdrastic","fbneo","flycast","qt6","frontend-latency","private-ota-runtime","bananads-native","pce-native","pc98-profile"}
 MARKERS={
  "etc/banana/duolite-gbads-owner-test":("gbads",b"duolite-gbads-owner-test-v1\n"),
  "etc/banana/duolite-duck-owner-test":("duckstation",b"duolite-duck-owner-test-v1\n"),
@@ -32,6 +32,9 @@ EXACT={
  "fbneo":{"usr/lib/libretro/fbneo_libretro.so","usr/share/banana/fbneo/hiscore.dat"},
  "flycast":{"usr/libexec/banana/run-easycast-owner-test"},
  "private-ota-runtime":{"usr/bin/openssl","usr/libexec/banana/update-duolite-rgds","usr/libexec/banana/duolite-private-ota-policy"},
+ "bananads-native":{"usr/bin/bananads"},
+ "pce-native":{"usr/lib/libretro/mednafen_pce_fast_libretro.so"},
+ "pc98-profile":{"usr/libexec/banana/sa-settings-kyuhachi.py"},
  "frontend-latency":{"usr/bin/bananafront","usr/bin/bananad","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront",
      "usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json","usr/libexec/banana/duolite-audio-evidence"},
 }
@@ -122,6 +125,9 @@ REQUIRED={
  "flycast":{"usr/libexec/banana/run-easycast-owner-test"},
  "qt6":{"usr/lib/libQt6Core.so.6"},
  "private-ota-runtime":set(EXACT["private-ota-runtime"]),
+ "bananads-native":set(EXACT["bananads-native"]),
+ "pce-native":set(EXACT["pce-native"]),
+ "pc98-profile":set(EXACT["pc98-profile"]),
  "frontend-latency":{"usr/bin/bananafront","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-bananafront","usr/libexec/banana/bf-owner-test.py","etc/banana/duolite-owner-bf-test.json"}
 }
 REQUIRED["duckstation"]|=DUCK_RESOURCES
@@ -134,6 +140,7 @@ ELF_REQUIRED={
  "usr/lib/banana/owner-gpu-test/armsx2/armsx2-sdl","usr/lib/banana/owner-gpu-test/armsx2/armsx2-presenter",
  "usr/lib/banana/owner-saturn-test/yabasanshiro","usr/lib/banana/owner-saturn-test/libSDL2-2.0.so.0",
  "usr/lib/libretro/fbneo_libretro.so","usr/bin/bananafront","usr/bin/openssl",
+ "usr/bin/bananads","usr/lib/libretro/mednafen_pce_fast_libretro.so",
  "usr/lib/banana/superdrastic/owner-test/drastic","usr/lib/banana/superdrastic/owner-test/libsuperdrastic-owner-test.so"
 }
 SCRIPT_REQUIRED={p for group in REQUIRED.values() for p in group if p.startswith("usr/libexec/banana/")}
@@ -198,7 +205,7 @@ def verify_review(w,base_sha,expanded_sha,manifest,review):
     need(type(review)is dict and review==expected and all(review[k] is v for k,v in expected.items() if type(v)is bool),"exact independent expanded test review required")
 REGISTRY_ROWS=(
     "[psp]\nname = PlayStation Portable\nmaker = Sony\next = iso cso chd pbp\nrun = /usr/libexec/banana/run-owner-ppsspp %ROM%\nperf = performance\nalways = yes\n\n"
-    "[ps2]\nname = PlayStation 2\nmaker = Sony\next = iso chd bin mdf\nrun = /usr/libexec/banana/run-owner-armsx2 %ROM%\nperf = performance\nalways = yes\n\n"
+    "[ps2]\nname = PlayStation 2\nmaker = Sony\next = iso chd cso elf\nrun = /usr/libexec/banana/run-owner-armsx2 %ROM%\nperf = performance\nalways = yes\n\n"
     "[saturn]\nname = Sega Saturn\nmaker = Sega\next = chd cue iso m3u\nrun = /usr/libexec/banana/run-pirry-owner-test %ROM%\nperf = steady\nflat = yes\nalways = yes\n\n"
     "[dreamcast]\nname = Dreamcast\nmaker = Sega\next = chd gdi cdi cue\nrun = /usr/libexec/banana/run-easycast-owner-test %ROM%\nperf = performance\nalways = yes\n\n"
     "[fbneo]\nname = FinalBurn Neo\nmaker = Team FB Neo\next = zip 7z\nrun = /usr/libexec/banana/run-retroarch fbneo %ROM%\nperf = performance\naliases = fbneo, fbn, finalburn neo, finalburn, fba, arcade, neogeo, cps1, cps2, cps3\nalways = yes\n"

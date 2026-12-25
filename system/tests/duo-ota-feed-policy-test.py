@@ -70,11 +70,22 @@ class Feed(unittest.TestCase):
         self.assertNotIn("\r", fields["notes"])
         self.assertNotIn("\x00", fields["notes"])
 
+    def test_rgds_stable_and_beta(self):
+        stable = release("0.8.0.41")
+        self.assertEqual(self.selected([stable]), {"state": "none"})
+        stable["prerelease"] = False
+        entries = [release("0.8.0.42-beta1"), stable, release("0.8.0.41-beta10")]
+        self.assertEqual(self.selected(entries, pre="off")["latest"], "0.8.0.41")
+        self.assertEqual(self.selected(entries, pre="off")["prerelease"], "0")
+        self.assertEqual(self.selected(entries)["latest"], "0.8.0.42-beta1")
+        self.assertEqual(self.selected(entries[1:])["latest"], "0.8.0.41")
+        self.assertEqual(self.selected(entries[1:], current="0.8.0.41"), {"state": "current"})
+
     def test_versions_and_prerelease_setting(self):
         self.assertEqual(self.selected([release()], current=NEXT), {"state": "current"})
         self.assertEqual(self.selected([release()], current="0.8.0.41-duo-beta.4"), {"state": "current"})
         self.assertEqual(self.selected([release()], pre="off"), {"state": "none"})
-        for version in ("0.8.0.41-beta0", "0.8.0.41", "0.8.0.41-beta.4", "v0.8.0.41-beta4"):
+        for version in ("0.8.0.41-beta0", "0.8.0.41-", "0.8.0.41-beta.4", "v0.8.0.41-beta4"):
             self.assertEqual(self.selected([release(version)]), {"state": "none"})
 
     def test_reject_old_repo_cross_tag_and_url_suffix(self):

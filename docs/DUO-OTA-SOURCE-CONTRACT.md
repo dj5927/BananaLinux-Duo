@@ -30,7 +30,7 @@ matching screen size is not a model entitlement.
 
 ## Lite future feed path
 
-- A release must be the exact prerelease tag/version and contain exactly one
+- A release must have a matching stable or prerelease tag/version and contain exactly one
   uploaded `banana-duolite-rgds-<version>.update.tar` and
   `SHA256SUMS-duolite-rgds.txt` from that same tag in the **current** repository.
   Drafts, missing/ambiguous assets, foreign or previous repository URLs,
@@ -84,3 +84,21 @@ malformed feed/check inputs, bounded checksums, archive member/version/hash
 rejection, guarded disabled development mode and synthetic BLS recovery.
 They do not establish on-device networking, distribution rights, firmware
 ownership, real boot, live slot-write, or interrupted-power recovery.
+
+## Independent Front branch
+
+The RG DS Korean reference is dj5927/BananaLinux at c7fbeb2a728c99e79fb744cd1265351296e4b0c4,
+system/rootfs/usr/libexec/banana/update. Lite uses the same GitHub-hosted JSON
+index pattern. This branch reads ota/duolite/releases.json on
+front/duo-family-20261225. The empty list means no available release.
+Populate it only with qualified GitHub release metadata after uploading and
+verifying both assets. A stable build ranks above a beta of the same version.
+Disabling prereleases still permits stable updates. Caches are branch-specific.
+
+Boot uses OpenABL BLS entries on Lite. A pending default different from the
+running slot blocks another write. Before invalidating the inactive slot the
+updater preserves the running kernel, DTB and recovery entry. After root,
+kernel and DTB verification, the default entry is switched and read back.
+The offline fixture covers A to B and B to A, pending update rejection and
+incomplete slot refusal. Recovery entry selection is manual. Automatic rollback
+and hardware power-loss behavior remain unverified. No release is enabled.

@@ -90,7 +90,7 @@ duolite_guard() {
 # inactive-root write, give the working slot its own kernel and recovery entry.
 duolite_prepare() {
     boot_rw
-    mkdir -p "/boot/$SLOT"
+    mkdir -p "/boot/$SLOT" || fail "cannot create recovery slot"
     for name in Image "$DTB_NAME"; do
         dest=/boot/$SLOT/$name
         if [ ! -s "$dest" ]; then
@@ -139,4 +139,22 @@ set_default() {
         [ "$(duolite_slot "$token")" = "$1" ] || fail "invalid OpenABL entry"
     mv -f "$ENTRY.new" "$ENTRY" || fail "can't switch the OpenABL boot entry"
     boot_ro
+    [ "$(default_slot)" = "$1" ] || fail "OpenABL switch readback failed"
+}
+
+# A second request before reboot must never invalidate a pending update.
+duolite_admit_write() {
+    case "$SLOT:$1" in a:b|b:a) ;; *) fail "not the inactive SD slot" ;; esac
+    [ "$(default_slot)" = "$SLOT" ] || fail "restart or restore the current boot entry before updating"
+}
+
+duolite_invalidate() {
+    duolite_admit_write "$1"
+    boot_rw
+    rm -f "/boot/$1/FAMILY" "/boot/$1/Image" || fail "cannot invalidate inactive slot"
+    boot_ro
+    for item in FAMILY Image; do
+        [ ! -e "/boot/$1/$item" ] || fail "inactive slot still bootable"
+    done
+    duolite_admit_write "$1"
 }

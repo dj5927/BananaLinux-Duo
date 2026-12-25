@@ -25,7 +25,7 @@ FEED_PARSER="$(dirname "$0")/duo-ota-feed-policy"
 STATUS=$RUN/update-status
 UPDATES=$DATA/updates
 CHECK=$UPDATES/.check-duolite-rgds
-FEED=https://api.github.com/repos/dj5927/BananaLinux-Duo/releases?per_page=20
+FEED=https://raw.githubusercontent.com/dj5927/BananaLinux-Duo/refs/heads/front/duo-family-20261225/ota/duolite/releases.json
 CHANNEL=github; SRC=GitHub
 BETA_FEED=; BETA_USER=; BETA=; CHOSEN=
 # The on-card and installed family must both belong to the new port before
@@ -227,18 +227,13 @@ apply)
     SIZE=$(wc -c < "$DIR/rootfs.squashfs")
     LIMIT=$(( $(cat /sys/class/block/${PART##*/}/size) * 512 ))
     [ "$SIZE" -le "$LIMIT" ] || fail "the system ($SIZE bytes) doesn't fit the slot ($LIMIT bytes)"
+    duolite_admit_write "$TO"
     duolite_prepare
     boot_rw
     printf '%s\n' "$FAMILY" > "/boot/$SLOT/FAMILY.new" &&
         mv -f "/boot/$SLOT/FAMILY.new" "/boot/$SLOT/FAMILY" || fail "cannot record running slot family"
-    rm -f "/boot/$TO/FAMILY"
     boot_ro
-    # the slot about to be written isn't a system until its root, kernel and device tree are whole again: not the
-    # default (a second apply before the restart writes the slot the first one made the default: cut off, the next
-    # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
-    # a slot with one: after a cut-off write it went to the half-written root)
-    [ "$(default_slot)" = "$TO" ] && set_default $SLOT
-    boot_rw; rm -f /boot/$TO/Image; boot_ro
+    duolite_invalidate "$TO"
     # the root, in 16 MB pieces so the progress can be told
     CHUNK=16
     pieces=$(( (SIZE + CHUNK * 1048576 - 1) / (CHUNK * 1048576) ))
@@ -304,7 +299,7 @@ check)
     # (the beta channel's builds are all test versions: counted whatever Test versions says)
     [ $CHANNEL = beta ] && pre=on
     feed=$UPDATES/.feed.json; etag=$UPDATES/.feed.etag; hdr=$RUN/update-feed.hdr
-    [ "$BOARD" != duolite ] || { feed=$UPDATES/.feed-duolite-rgds-public-v1.json; etag=$UPDATES/.feed-duolite-rgds-public-v1.etag; }
+    [ "$BOARD" != duolite ] || { feed=$UPDATES/.feed-duolite-front-v2.json; etag=$UPDATES/.feed-duolite-front-v2.etag; }
     [ $CHANNEL = beta ] && { feed=$UPDATES/.feed-beta.json; etag=$UPDATES/.feed-beta.etag; }
     now=$(date +%s); fetched=$(num "$(field fetched)"); checked=$(num "$(field checked)"); err=
     attempt="$now-$$"; check_source=cache; code=; rc=; previous=0
@@ -323,7 +318,7 @@ check)
     if [ "$manual" = 0 ] && [ -s "$feed" ] && [ -n "$fetched" ] && [ $age -ge 0 ] && [ $age -lt ${BANANA_UPDATE_REUSE:-300} ]; then
         :
     else
-        set -- -H "Accept: application/vnd.github+json" -H "User-Agent: BananaOS/${VERSION:-dev} ($BOARD)" -D "$hdr" -o "$feed.new" -w '%{http_code}'
+        set -- -H "Accept: application/json" -H "User-Agent: BananaOS/${VERSION:-dev} ($BOARD)" -D "$hdr" -o "$feed.new" -w '%{http_code}'
         check_source=network
         [ "$BOARD" != duolite ] || set -- "$@" --max-time 30 -H "Cache-Control: no-cache"
         [ -s "$feed" ] && [ -s "$etag" ] && set -- "$@" -H "If-None-Match: $(cat "$etag")"
@@ -432,7 +427,7 @@ download)
     # Validate the entire cached selection against the exact release/tag and
     # currently installed board/version/prerelease context. Use only the
     # validated values emitted by the parser (do not reread mutable .check).
-    selected=$("$FEED_PARSER" "$UPDATES/.feed-duolite-rgds-public-v1.json" --board "$BOARD" --current "$VERSION" --prerelease "$(conf_get update_prerelease on)" --selection "$CHECK") ||
+    selected=$("$FEED_PARSER" "$UPDATES/.feed-duolite-front-v2.json" --board "$BOARD" --current "$VERSION" --prerelease "$(conf_get update_prerelease on)" --selection "$CHECK") ||
         dfail "the release check changed or is not valid: Check for updates first"
     F=$(printf '%s\n' "$selected" | sed -n 's/^file=//p')
     URL=$(printf '%s\n' "$selected" | sed -n 's/^url=//p')

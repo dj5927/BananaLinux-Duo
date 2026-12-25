@@ -43,6 +43,14 @@ class Family(unittest.TestCase):
             result=subprocess.run(["python3",str(PREFLIGHT),str(beta),"--newer-than",current],
                                   capture_output=True,text=True)
             self.assertEqual(result.returncode==0,ok,result.stderr)
+    def test_stable_after_beta(self):
+        stable = self.archive(version="0.8.0.41")
+        self.run_preflight(stable, True)
+        for current, ok in (("0.8.0.41-beta10", True), ("0.8.0.41", False), ("0.8.0.42", False)):
+            result = subprocess.run(["python3", str(PREFLIGHT), str(stable), "--newer-than", current],
+                                    capture_output=True)
+            self.assertEqual(result.returncode == 0, ok)
+
     def test_next_beta_rank_without_activation(self):
         beta=self.archive(version="0.8.0.41-beta2")
         for current,ok in (("0.8.0.41-beta1",True),("0.8.0.41-beta2",False),("0.8.0.41-beta3",False)):
@@ -146,7 +154,7 @@ printf 200
         self.assertIn("latest=0.8.0.41-beta1\n",result.stdout)
         self.assertIn("file=banana-duolite-rgds-0.8.0.41-beta1.update.tar\n",result.stdout)
         self.assertNotIn("\nstate=forged",result.stdout)
-        cached=data/"updates/.feed-duolite-rgds-public-v1.json"; old=cached.read_bytes()
+        cached=data/"updates/.feed-duolite-front-v2.json"; old=cached.read_bytes()
         verified=subprocess.run(["python3",str(self.d/"duo-ota-feed-policy"),str(cached),
                                  "--board","duolite","--current","0.8.0.41-duo-alpha.6","--prerelease","on",
                                  "--selection",str(data/"updates/.check-duolite-rgds")],capture_output=True,text=True)
@@ -202,6 +210,21 @@ printf 200
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn("root=PARTLABEL=banana-root-b",entry.read_text())
         self.assertIn("root=PARTLABEL=banana-root-a",recovery.read_text())
+        def run_slot(command, ok):
+            script = 'fail(){ exit 1; }; boot_rw(){ :; }; boot_ro(){ :; }; . "$1"; ' + command
+            r = subprocess.run(["sh","-c",script,"fixture",str(mock)],capture_output=True,text=True)
+            self.assertEqual(r.returncode == 0, ok, r.stderr)
+        run_slot("SLOT=a; duolite_invalidate b", False)
+        run_slot("SLOT=b; duolite_invalidate b", False)
+        self.assertEqual((boot/"b/Image").read_bytes(), b"new kernel")
+        run_slot("SLOT=b; duolite_prepare b; set_default a", True)
+        self.assertIn("root=PARTLABEL=banana-root-a",entry.read_text())
+        self.assertIn("root=PARTLABEL=banana-root-b",recovery.read_text())
+        run_slot("SLOT=a; duolite_prepare; duolite_invalidate b", True)
+        self.assertFalse((boot/"b/Image").exists())
+        self.assertIn("root=PARTLABEL=banana-root-a",recovery.read_text())
+        run_slot("SLOT=a; set_default b", False)
+        self.assertIn("root=PARTLABEL=banana-root-a",entry.read_text())
     def test_public_sealing_closed_even_without_images(self):
         package=ROOT/"tools/duolite/package-ota.py"
         result=subprocess.run(["python3",str(package),"--images",str(self.d/"missing"),

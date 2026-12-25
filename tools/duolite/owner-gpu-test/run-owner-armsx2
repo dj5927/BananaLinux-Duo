@@ -1,0 +1,112 @@
+#!/usr/bin/python3
+"""Private ARMSX2 render-only engine plus isolated upper-panel presenter."""
+import os, sys, stat, fcntl, mmap, struct, json, hashlib, signal, tempfile, time, subprocess, select
+from pathlib import Path
+R=Path("/usr/lib/banana/owner-gpu-test")
+ARM=R/"armsx2"
+FIFO=Path("/run/banana/retroarch.cmd")
+DATA=Path("/data")
+N=64+640*360*4
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+def immutable(p):
+    st=p.lstat()
+    return stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022
+def exact(p,b):return immutable(p) and p.read_bytes()==b
+def verify():
+    m=R/"armsx2-owner-manifest.json"
+    need(immutable(m),"private ARMSX2 manifest missing")
+    data=json.loads(m.read_text())
+    need(data["scope"]=="duolite-owner-armsx2-headless-v1","ARMSX2 manifest scope mismatch")
+    seen=set()
+    for item in data["files"]:
+        p=Path(item["path"])
+        need(not p.is_absolute() and ".." not in p.parts and str(p)==item["path"] and str(p) not in seen,"unsafe manifest path")
+        seen.add(str(p));q=R/p
+        need(q.resolve(strict=True)==q and immutable(q) and q.stat().st_size==item["bytes"] and hashlib.sha256(q.read_bytes()).hexdigest()==item["sha256"],"component mismatch: "+str(p))
+    need({"armsx2/armsx2-sdl","armsx2/armsx2-presenter","libSDL3.so.0","ppsspp/assets/Roboto_Condensed-Regular.ttf"}.issubset(seen),"component list incomplete")
+    need(all(os.access(ARM/p,os.X_OK) for p in ("armsx2-sdl","armsx2-presenter")),"engine or presenter not executable")
+def clean_dir(root,relative):
+    p=root
+    for part in Path(relative).parts:
+        p=p/part
+        if not p.exists():p.mkdir(mode=0o700)
+        need(p.is_dir() and not p.is_symlink() and p.resolve(strict=True)==p,"unexpected storage path "+str(p))
+    return p
+def main():
+    need(len(sys.argv)==2,"one absolute user-owned PS2 ROM path required")
+    need(exact(Path("/etc/banana/board"),b"duolite\n") and exact(Path("/etc/banana/owner-gpu-test"),b"duolite-owner-gpu-test-v1\n"),"private Lite marker missing")
+    need(exact(Path("/etc/banana/owner-local-test-only"),b"duolite-owner-local-sd-test-not-ota-v1.0\n"),"owner-only OTA hold absent")
+    e={"BANANA_TOP":"DSI-1","BANANA_BOTTOM":"DP-1","BANANA_TOP_ROTATION":"270","BANANA_TOUCH_TOP":"4a88000.i2c","BANANA_TOUCH":"4c80000.i2c","BANANA_RA_CMD":str(FIFO)}
+    need(all(os.environ.get(k)==v for k,v in e.items()),"exact upper-panel session required")
+    raw=os.environ.get("BANANA_DRM_LEASE_FD","")
+    need(raw.isascii() and raw.isdecimal() and not raw.startswith("0") and len(raw)<=7,"lease missing")
+    lease=int(raw)
+    need(lease>=3 and stat.S_ISCHR(os.fstat(lease).st_mode),"invalid lease")
+    rom=Path(sys.argv[1]);need(rom.is_absolute() and rom.is_file() and not rom.is_symlink() and rom.suffix.lower() in {".iso",".chd",".cso",".elf"},"unsupported PS2 ROM")
+    rom=rom.resolve(strict=True);need(rom.is_relative_to(DATA/"roms/ps2"),"ROM outside external PS2 folder")
+    bios=DATA/"bios/ps2"
+    need(bios.is_dir() and not bios.is_symlink() and bios.resolve(strict=True)==bios,"user-owned BIOS folder missing")
+    need(any(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=16*1024**2 and p.suffix.lower() in {".bin",".rom",".bios"} for p in bios.iterdir()),"No user-provided PS2 BIOS file")
+    verify()
+    icd=Path("/usr/share/vulkan/icd.d/freedreno_icd.cortex-a73.json")
+    need(immutable(icd),"exact Lite Turnip ICD absent")
+    fifo=os.open(FIFO,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
+    need(stat.S_ISFIFO(os.fstat(fifo).st_mode),"invalid UI command FIFO")
+    frame=os.memfd_create("banana-owner-armsx2",os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING)
+    os.ftruncate(frame,N)
+    fcntl.fcntl(frame,fcntl.F_ADD_SEALS,fcntl.F_SEAL_GROW|fcntl.F_SEAL_SHRINK|fcntl.F_SEAL_SEAL)
+    shared=mmap.mmap(frame,N,access=mmap.ACCESS_READ)
+    home=clean_dir(DATA,"banana/owner-gpu-test/ps2")
+    clean_dir(home,"ARMSX2")
+    logs=clean_dir(DATA,"banana/logs")
+    stop=False
+    def halt(*_):
+        nonlocal stop
+        stop=True
+    for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):signal.signal(sig,halt)
+    with tempfile.TemporaryDirectory(prefix="owner-armsx2-",dir="/run/banana") as d:
+        work=Path(d)
+        fd=os.open(logs/"owner-armsx2.log",os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+        with os.fdopen(fd,"wb",buffering=0) as log:
+            common={k:v for k,v in os.environ.items() if k not in {"LD_PRELOAD","LD_LIBRARY_PATH","EGL_PLATFORM","WAYLAND_DISPLAY","DISPLAY","XDG_RUNTIME_DIR","SDL_VIDEODRIVER","SDL_VIDEO_DRIVER","SDL_AUDIODRIVER","SDL_AUDIO_DRIVER","BANANA_DRM_LEASE_FD","BANANA_OWNER_GPU_SA_LEASE","BANANA_RA_CMD"} and not k.startswith("VK_")}
+            common.update(BANANA_OWNER_ARMSX2_FRAME_FD=str(frame),BANANA_OWNER_ARMSX2_WORKDIR=d,LD_LIBRARY_PATH=str(R),HOME=str(home),XDG_CONFIG_HOME=str(home),XDG_DATA_HOME=str(home),XDG_CACHE_HOME=str(home),XDG_RUNTIME_DIR=d,LANG="C.UTF-8",LC_CTYPE="C.UTF-8",SDL_GAMECONTROLLERCONFIG_FILE="/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt")
+            pe=dict(common,BANANA_OWNER_GPU_SA_LEASE="duolite-gles-v1",BANANA_DRM_LEASE_FD=str(lease),SDL_VIDEO_DRIVER="kmsdrm",SDL_VIDEODRIVER="kmsdrm")
+            ee=dict(common,BANANA_OWNER_ARMSX2_HEADLESS="duolite-headless-v1",SDL_VIDEO_DRIVER="dummy",SDL_VIDEODRIVER="dummy",SDL_AUDIO_DRIVER="alsa",SDL_AUDIODRIVER="alsa",VK_DRIVER_FILES=str(icd))
+            eng=present=None
+            try:
+                log.write(b"Owner ARMSX2 direct-ROM test; render-only Vulkan 640x360, bounded 20fps mailbox, upper GLES 270-degree present; isolated cards/states. No PINE, full-card DRM, LSFG or full UI qualification.\n")
+                present=subprocess.Popen([str(ARM/"armsx2-presenter")],env=pe,cwd=work,pass_fds=(lease,frame),stdout=log,stderr=subprocess.STDOUT)
+                eng=subprocess.Popen([str(ARM/"armsx2-sdl"),"--headless","640x360",str(rom)],env=ee,cwd=work,pass_fds=(frame,),stdout=log,stderr=subprocess.STDOUT)
+                deadline=time.monotonic()+90;ready=False;buf=b"";last=0;check=time.monotonic()
+                while not stop and eng.poll() is None and present.poll() is None:
+                    now=time.monotonic()
+                    if not ready and (work/"ready").is_file():ready=True;log.write(b"First real PS2 framebuffer presented.\n")
+                    if not ready and now>deadline:raise RuntimeError("first frame timeout")
+                    if ready and now-check>=10:
+                        seq=struct.unpack_from("<Q",shared,0)[0]//2
+                        log.write(("Mailbox updates %.1f/s (not emulation speed)\n"%((seq-last)/(now-check))).encode());last=seq;check=now
+                    if select.select([fifo],[],[],.05)[0]:
+                        try:buf+=os.read(fifo,4096)
+                        except BlockingIOError:continue
+                        chunks=buf.split(b"\n");buf=chunks.pop()[-4096:]
+                        for c in chunks:
+                            if c.strip()==b"QUIT":stop=True
+                            elif c.strip():log.write(b"Unsupported owner test menu command.\n")
+                if not stop:need(ready and eng.poll()==0 and present.poll() is None,"PS2 engine or presenter exited unexpectedly")
+                return 0
+            finally:
+                (work/"quit").touch(mode=0o600)
+                if eng and eng.poll() is None:eng.terminate()
+                for proc in (eng,present):
+                    if proc and proc.poll() is None:
+                        try:proc.wait(timeout=4)
+                        except subprocess.TimeoutExpired:
+                            proc.terminate()
+                            try:proc.wait(timeout=2)
+                            except subprocess.TimeoutExpired:proc.kill();proc.wait()
+                shared.close();os.close(frame);os.close(fifo)
+if __name__=="__main__":
+    try:raise SystemExit(main())
+    except (ValueError,OSError,RuntimeError,KeyError,json.JSONDecodeError) as e:
+        print("Owner ARMSX2 diagnostic refused:",e,file=sys.stderr);raise SystemExit(69)

@@ -1,0 +1,130 @@
+diff --git a/ui/src/kms.cpp b/ui/src/kms.cpp
+index 4bd1a970..7bd24efb 100644
+--- a/ui/src/kms.cpp
++++ b/ui/src/kms.cpp
+@@ -891,6 +891,60 @@ namespace banana
+         return true;
+     }
+ 
++    bool Display::retryDuoUpperBusy()
++    {
++        // A closed guest may leave an asynchronous flip in the kernel for
++        // one vblank. EBUSY never proves that a buffer or CRTC is inactive.
++        // After the independently owned lower ACK, retry only a page flip
++        // of the already copied upper buffer; never write or modeset it.
++        if (!duoGameReturn || !originalReturnPending || !originalReturnAttempted ||
++            originalReturnSubmitted != 2u || originalReturnAcknowledged != 2u || flipPending() ||
++            originalReturnTicket[0] || originalReturnTicket[1] || lightWaiting ||
++            homeActive || leased >= 0 || duoLeased || menuOwnsLeased || rpgFd >= 0 ||
++            duoUpperFlipError != EBUSY || !duoLiteGeometry() || drmIsMaster(fd)!=1 ||
++            originalReturnSequence >= (UINTPTR_MAX >> 3) - 1)
++            return false;
++        drmModeLesseeListPtr roster=drmModeListLessees(fd);
++        if (!roster) return false;
++        const bool noLessees=roster->count==0;
++        drmFree(roster);
++        if (!noLessees) return false;
++        drmModeCrtcPtr lower=drmModeGetCrtc(fd,p[1].crtc);
++        const bool lowerReady=lower && lower->mode_valid &&
++            lower->buffer_id==p[1].buf[p[1].front].fb;
++        if (lower) drmModeFreeCrtc(lower);
++        if (!lowerReady) return false;
++        const int back=p[0].front^1;
++        const auto fb=p[0].buf[back].fb;
++        drmModeCrtcPtr upper=drmModeGetCrtc(fd,p[0].crtc);
++        const bool safe=fb && upper && upper->mode_valid && upper->buffer_id && upper->buffer_id!=fb;
++        if (upper) drmModeFreeCrtc(upper);
++        if (!safe) return false;
++        // Consume the EBUSY witness once. A rejected retry (including
++        // EINVAL/ENOENT) must take the original fresh reopen path, not
++        // the existing inactive-CRTC modeset path.
++        duoUpperFlipError=0;
++        const uintptr_t token=(++originalReturnSequence<<3)|3u;
++        errno=0;
++        const int rc=drmModePageFlip(fd,p[0].crtc,fb,DRM_MODE_PAGE_FLIP_EVENT,
++                                     reinterpret_cast<void*>(token));
++        if (rc) {
++            ++failedFlips;
++            displayLog("duo-latency event=return-top-busy-retry-refused errno=%d",errnoOf(rc));
++            return false;
++        }
++        traceFirstAccepted(0,token);
++        ++pending;
++        p[0].front=back;
++        p[0].missed[back]=Damage{};
++        // Preserve the conservative transform-invalid flags from refusal.
++        originalReturnTicket[0]=token;
++        originalReturnSubmitted|=1u;
++        submitted=true;
++        displayLog("duo-latency event=return-top-busy-retry-accepted");
++        return true;
++    }
++
+     bool Display::finishDuoUpperModeset()
+     {
+         // A game often destroys its KMS FB on exit. The upper page flip
+diff --git a/ui/src/kms.h b/ui/src/kms.h
+index 3f393301..b028ef92 100644
+--- a/ui/src/kms.h
++++ b/ui/src/kms.h
+@@ -114,6 +114,7 @@ namespace banana
+         bool originalFrameWasIsolated() const { return isolatedOriginalPresented; }
+         bool reclaimAfterOriginalMenu(uint32_t retainedFb = 0, bool guestOwned = false);
+         bool finishOriginalReturn(); // only after both fresh legacy flips have latched
++        bool retryDuoUpperBusy(); // one pre-copied upper flip; exact lower ACK and empty lease roster
+         bool finishDuoUpperModeset(); // only after an exact lower ack and a rejected inactive upper
+         bool duoFbneoOwnerReady() const;
+         bool presentDuoFbneoLower(const uint32_t* pixels, uint32_t sequence);
+diff --git a/ui/src/main.cpp b/ui/src/main.cpp
+index 9932c928..0fe8045a 100644
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -5999,6 +5999,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+                     disp.armDuoFirstPresent(DuoFirstPresentTrace::Kind::gameReturn,duoReturnTraceAt);
+                 logf("duo-latency event=return-raster-ready clock_ms=%.0f compose_ms=%.2f precompose_ms=%.2f",ready,ready-composeStart,composeStart-ended);
+ 				showFrame(disp,be,-1);
++                if (disp.retryDuoUpperBusy()) waitFlips(disp,-1);
+ 				if (disp.finishOriginalReturn()) {
+ 					duoFreshPending = false;
+                     duoReturnTraceAt=-1;
+diff --git a/ui/tests/duo-game-return-kms-test.cpp b/ui/tests/duo-game-return-kms-test.cpp
+index a8e3f949..f405cb6a 100644
+--- a/ui/tests/duo-game-return-kms-test.cpp
++++ b/ui/tests/duo-game-return-kms-test.cpp
+@@ -119,6 +119,36 @@ int main()
+     emit(d,pending[0]); pending.clear();
+     assert(!d.finishOriginalReturn());
+     assert(!d.finishDuoUpperModeset()); // EBUSY is not an inactive witness
++    // Refused top cannot be retried against unknown/missing ownership.
++    upperFb=0; assert(!d.retryDuoUpperBusy() && fbSet.empty()); // top inactive
++    upperFb=9999;
++    master=false; assert(!d.retryDuoUpperBusy()); master=true;
++    rosterError=true; assert(!d.retryDuoUpperBusy()); rosterError=false;
++    oldLease=true; assert(!d.retryDuoUpperBusy()); oldLease=false;
++    const auto lowerCurrent=bottomFb; bottomFb=9998;
++    assert(!d.retryDuoUpperBusy()); bottomFb=lowerCurrent;
++    upperFb=d.p[0].buf[d.p[0].front^1].fb;
++    assert(!d.retryDuoUpperBusy()); // target already scanning
++    upperFb=9999;
++    failFlip=0;
++    const auto target=d.p[0].front^1;
++    assert(d.retryDuoUpperBusy() && pending.size()==1 && pending[0].crtc==11);
++    assert(!d.retryDuoUpperBusy() && !d.finishOriginalReturn() && fbSet.empty());
++    assert(*reinterpret_cast<const uint32_t*>(d.p[0].buf[target].map)==top[0]);
++    const auto retry=pending[0];
++    received.push_back({12,retry.fb,retry.data}); d.handleEvents();
++    assert(d.flipPending() && !d.finishOriginalReturn()); // wrong CRTC
++    emit(d,retry); pending.clear(); assert(d.finishOriginalReturn() && fbSet.empty());
++    // A rejected retry consumes its attempt and cannot turn EBUSY into
++    // the inactive-CRTC shortcut, even if the second ioctl returns EINVAL.
++    d.leased=0; d.singleLessee=91;
++    assert(d.beginDuoGameReturn()); failFlip=11; flipErr=EBUSY;
++    assert(d.present(src,fresh) && pending.size()==1);
++    assert(!d.retryDuoUpperBusy()); // lower not yet acknowledged
++    emit(d,pending[0]); pending.clear();
++    flipErr=EINVAL;
++    assert(!d.retryDuoUpperBusy() && pending.empty() && fbSet.empty());
++    failFlip=0; assert(!d.retryDuoUpperBusy() && !d.finishDuoUpperModeset());
+     d.resetOriginalReturn(); // simulate new fd after drained close/open
+     failFlip=0;
+     top[0]=0xff125566u; bot[0]=0xff226644u;

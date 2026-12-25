@@ -82,7 +82,13 @@ def run(a):
     need(subprocess.check_output(["git", "-C", br, "rev-parse", "HEAD"], text=True).strip() == "679b9ead7620bbf193620d1ebf56f53c1764d37a", "Buildroot pin drift")
     cmd = ["make", "-C", str(br), "O=" + str(out), "BR2_EXTERNAL=" + str(src / "buildroot"),
            "BR2_DL_DIR=" + str(out / "dl"), "BR2_CCACHE_DIR=" + str(out / "ccache"), "BR2_PRIMARY_SITE=", "BR2_BACKUP_SITE=",
-           "BR2_JLEVEL=2", "-j2", *roots]
+           "BR2_JLEVEL=2", "-j2"]
+    if read(out / "runtime-source-plan.json")["model"] == "sm7750":
+        need(roots == list(ROOTS), "wrong SM named runtime closure")
+        cmd += ["BR2_CMAKE_CANDIDATES=", "SM7750_QT_RUNTIME_OPT_IN=reviewed-private-package-compile-v1",
+                "SM7750_QT_REVIEWED_LEGAL_SHA256=" + a.reviewed_legal_sha256, "sm7750-common-qt-runtime-compile"]
+    else:
+        cmd += roots
     with (out / "runtime-compile.log").open("x", encoding="utf-8") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:

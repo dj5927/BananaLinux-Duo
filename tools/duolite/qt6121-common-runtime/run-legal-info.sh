@@ -26,8 +26,16 @@ PY
 [[ ${#roots[@]} == 7 || ${#roots[@]} == 8 ]] || exit 78
 rc=0
 umask 077
+model=$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["model"])' "$out/runtime-source-plan.json")
+goals=(legal-info-prepare "${roots[@]}")
+extra=()
+if [[ "$model" == sm7750 ]]; then
+    [[ ${#roots[@]} == 7 ]] || exit 78
+    extra=(BR2_CMAKE_CANDIDATES= SM7750_QT_RUNTIME_OPT_IN=source-legal-only-v1)
+    goals=(sm7750-common-qt-runtime-legal-info)
+elif [[ "$model" != lite ]]; then exit 78; fi
 make -C "$br" O="$out" BR2_EXTERNAL="$src/buildroot" BR2_DL_DIR="$out/dl" \
   BR2_CCACHE_DIR="$out/ccache" BR2_PRIMARY_SITE= BR2_BACKUP_SITE= -j1 \
-  legal-info-prepare "${roots[@]}" > "$out/runtime-legal-info.log" 2>&1 || rc=$?
+  "${extra[@]}" "${goals[@]}" > "$out/runtime-legal-info.log" 2>&1 || rc=$?
 printf '%s\n' "$rc" > "$out/runtime-legal.exit"
 exit "$rc"

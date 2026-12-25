@@ -95,9 +95,12 @@ def main():
         previous = json.loads(profile["read"](a.prior_isolated_qt_metadata))
         require(previous.get("errors") == [] and isinstance(previous.get("archives"), dict) and
                 previous.get("distribution_approved") is False, "invalid prior metadata witness")
-        raw = subprocess.check_output(["make", "-C", br, "O=" + str(out), "BR2_EXTERNAL=" + str(ext),
-                                       "BR2_PRIMARY_SITE=", "BR2_BACKUP_SITE=",
-                                       "-s", "--no-print-directory", "show-info"], text=True, timeout=120)
+        cmd = ["make", "-C", br, "O=" + str(out), "BR2_EXTERNAL=" + str(ext), "BR2_PRIMARY_SITE=", "BR2_BACKUP_SITE="]
+        # The existing SM common candidate explicitly pins host-cmake. Do
+        # not silently change to whatever CMake was installed on the runner.
+        if a.model == "sm7750":
+            cmd.append("BR2_CMAKE_CANDIDATES=")
+        raw = subprocess.check_output(cmd + ["-s", "--no-print-directory", "show-info"], text=True, timeout=120)
         actual = json.loads(raw)
         write_new(out / "qt-runtime-show-info-clean-origins.json", actual)
         result = compare(base, actual, br, ext.parent, previous["archives"])

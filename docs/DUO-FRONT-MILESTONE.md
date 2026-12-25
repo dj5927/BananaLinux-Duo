@@ -69,3 +69,23 @@ capability acknowledgements for selected save/load/fast and Saturn FPS
 actions. Preserve those. A local display page can operate without falsely
 advertising a native emulator settings or save command. Private development
 images, identities and device logs are excluded from this branch.
+
+## Independent Lite integration checks (2026-12-26)
+
+The local P9 external SD build passed GPT and slot readback, 21 core ABI
+probes and two Peel frontend probes. The comparison with the .41 reference
+has 38 common sections plus PS2. Missing sections are 3ds_native,
+easycast033 and mkxp. The n3ds route launches Peel separately. An existing
+command path does not prove that a game runs at full speed.
+
+In the development UI, tapping F opens the bottom menu. The former
+shortcut-only path dropped D-pad presses on release of F. The new page
+navigation shares the touch actions and skips unavailable rows. The ARM64
+fixture navigated PS2 settings using synthetic key events and produced 35
+frames per language for six engines. Readback matched both sets of frames.
+Both saved PS2 fixtures reached the native ARM profile serializer. This
+does not measure input isolation, GPU throughput or audio latency on hardware.
+
+Keep the external Lite A/B updater inactive until boot, recovery, model,
+ownership and release checks pass. The SM7750 prototype does not yet provide
+the same slot contract. Do not flash a Lite image on either SM7750 model.

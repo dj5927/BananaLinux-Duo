@@ -17,6 +17,22 @@ class Profile(unittest.TestCase):
         self.settings.write_text(''.join(self.title.encode().hex()+'.'+k+' = '+v+'\n'
                                          for k, v in fields.items()))
 
+    def test_ps2_settings(self):
+        self.title = 'ps2/한글 게임.chd'
+        self.write(ps2_resolution='1.5', ee_cycle_rate='-2', ee_cycle_skip='1', turbo_speed='2')
+        self.assertEqual(choices(self.base, self.title, 'ps2'), {
+            'ps2_resolution': '1.5', 'ee_cycle_rate': '-2',
+            'ee_cycle_skip': '1', 'turbo_speed': '2'})
+        self.assertFalse(choices(self.base, 'ps2/다른 게임.chd', 'ps2'))
+        self.assertFalse(choices(self.base, self.title, 'psp'))
+
+    def test_ps2_invalid_and_reset(self):
+        self.title = 'ps2/Fixture.iso'
+        (self.base/'emulator-defaults.conf').write_text('ps2.ps2_resolution = 2\n')
+        self.write(ps2_resolution='auto', ee_cycle_rate='2', ee_cycle_skip='-1',
+                   turbo_speed='10', resolution='3')
+        self.assertFalse(choices(self.base, self.title, 'ps2'))
+
     def test_isolation(self):
         self.write(resolution='3', frameskip='0', sound='off')
         values = choices(self.base, self.title, 'psp')

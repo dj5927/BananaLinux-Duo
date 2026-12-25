@@ -27,6 +27,9 @@ def choices(data, key, system):
     result = {}
     valid = {'resolution': ('1', '2', '3'), 'frameskip': ('0', '1', '2'),
              'sound': ('on', 'off'), 'fps': ('on', 'off'), 'vsync': ('on', 'off')}
+    if system == 'ps2':
+        valid = {'ps2_resolution': ('1', '1.5', '2'), 'ee_cycle_rate': ('0', '-1', '-2'),
+                 'ee_cycle_skip': ('0', '1'), 'turbo_speed': ('1.5', '2')}
     for path, start in [('emulator-defaults.conf', system+'.'), ('rpg-per-game.conf', prefix)]:
         for line in read(data/path).splitlines():
             name, sep, value = line.partition('=')

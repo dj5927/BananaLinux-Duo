@@ -21,3 +21,11 @@ dj5927/BananaLinux c7fbeb2a728c99e79fb744cd1265351296e4b0c4. The modified
 launcher is scoped to Lite. The separate MAME and ScummVM packages keep their
 source licenses and use the fork's patches. No game, firmware or artwork is
 provided here.
+
+The Lite PS2 panel uses the BananaFront per-title key. Internal resolution
+cycles through Auto, 1x, 1.5x and 2x. EE rate allows Auto, 0, -1 and -2.
+EE skip allows Auto, 0 and 1. Turbo speed allows Auto, 1.5x and 2x.
+The clock preset applies immediately. These four settings apply on launch.
+Resolution changes internal GS rendering only. They do not change the
+presenter size or the physical panel mode. Auto removes the UI override.
+The development launcher and emulator are separate local build inputs.

@@ -369,3 +369,8 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - New exact parent Qt diagnostic ARM64 UI link exit0, SHA9d9a6189d315f01a7c0eae732f89a11ee5f66f0350353ba3c209156056bd4c35; actual QEMU hidden/unprofiled 5/5 and host regressions 11/11 pass, 14 new imported symbols resolve preserved providers, no Qt/Weston linkage. Candidate approved for future base replacement only, no runtime marker/physical claim. Prior UI immutable.
 - SM full A53 actual named compile target Mesa491/1462, no engine terminal yet. Both distinct Weston-only builds active: Lite GLib/GIO328/701, SM host-CMake25%. Exact source-only nondevice compositor harness ready, requires actual runtime artifacts/root review before execution.
 - Actual RAM13GiB available/disk188GiB. Final one-piece image and OTA not emitted. Next actual16:10, next regular user16:30.
+
+## 2026-12-25 16:10 KST — Actual target Qt6Base configure passed
+- Corrected Lite actual target Qt6Base6.12.1 configure completed; actual target build now76/1561. Prior Mesa target installed and Wayland1.49 accepted. SM Qt actual Mesa1395/1490, near completion of that dependency only.
+- SM full A53 named compile actual target Mesa1349/1462, no engine terminal yet. Both headless Weston-only builds active: Lite GLib413/701, SM host-CMake81%. All five exact processes running, no terminal failure. Native RAM12GiB available, disk188GiB free.
+- Parent AArch64 UI candidate already verified; actual Qt/Weston target providers, fixed artifact links, nondevice capture/closure and final packed root remain pending. No physical or final image/OTA claim. Next actual16:20, next regular user16:30.

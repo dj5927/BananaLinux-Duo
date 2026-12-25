@@ -11,9 +11,10 @@ with tempfile.TemporaryDirectory(prefix="duolite-ra-shared-") as td:
     file("/etc/banana/board","duolite\n")
     file("/etc/banana/owner-local-test-only","duolite-owner-local-sd-test-not-ota-v1.0\n")
     file("/etc/banana/duolite-owner-shared-audio-test","duolite-shared-audio-owner-test-v1\n")
-    assert a.eligible(r,uid,readonly=False)
-    assert not a.eligible(r,uid,readonly=True)
-    marker=file("/etc/banana/update-enabled","");assert not a.eligible(r,uid,readonly=False);marker.unlink()
+    assert not a.eligible(r,uid,readonly=False) # production transport policy remains retired
+    assert a.eligible(r,uid,readonly=False,transport=True)
+    assert not a.eligible(r,uid,readonly=True,transport=True)
+    marker=file("/etc/banana/update-enabled","");assert not a.eligible(r,uid,readonly=False,transport=True);marker.unlink()
     path="/data/retroarch/retroarch.cfg"
     core="pcsx_rearmed";rom="/data/roms/psx/game.cue"
     cfg=file(path,'audio_device = "default"\naudio_driver = "alsa"\nrgui_config_directory = "~/config"\n')

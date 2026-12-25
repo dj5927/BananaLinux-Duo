@@ -321,7 +321,8 @@ fi
 CFG=/data/retroarch/retroarch.cfg
 [ -f $CFG ] || { mkdir -p /data/retroarch; cp /etc/banana/retroarch.cfg $CFG; }
 DUO_SHARED_RA=direct
-if [ "$DUO" = 1 ] && [ -e /etc/banana/duolite-owner-shared-audio-test ]; then
+if [ "$DUO" = 1 ] && [ -e /etc/banana/duolite-owner-shared-audio-test ] &&
+        grep -q '^# banana-duolite-shared-owner-test-v1$' /run/banana/asound.conf 2>/dev/null; then
     DUO_SHARED_RA=$(/usr/bin/python3 /usr/libexec/banana/duolite-shared-ra-audio.py preflight --core "$c" --rom "$ROM" \
         --config "$CFG" --config "${BANANA_RA_PROFILE_CONFIG:-}" --config "${BANANA_RA_PROFILE_APPEND:-}") || exit 69
 fi

@@ -1,5 +1,35 @@
 # Duo Lite private retained PCM test
 
+## Beta5 owner-local correction: shared dmix transport retired
+
+Physical Beta3 feedback found Home menu silent while NDS gameplay and its
+in-game menu audio remained audible. The Home log showed accepted local
+writes, a RUNNING shared PCM, and repeated zero-ms close/reopen sequences;
+"accepted" was not evidence of speaker output. NDS is an exclusive direct
+guest and never uses the shared Home anchor.
+
+The exact pinned ALSA dmix mixer advances its private slave application
+pointer, not the kernel PCM control pointer. The Lite Q6ASM driver queues DSP
+playback periods from the actual kernel appl_ptr in q6asm_dai_ack. The kernel
+free-running silence path also deliberately does not advance appl_ptr. Thus a
+locally accepted dmix write and RUNNING alone cannot prove DSP progress.
+The source fixture system/tests/duolite-dmix-q6asm-stall-test.py executes the
+pinned mixer, PCM pointer apply and Q6ASM ack functions with isolated stubs:
+local transfer advances zero DSP periods, actual kernel pointer updates queue
+periods. This is source evidence, not a physical audio simulation.
+
+Production daemon, Home and RetroArch preflight retire the shared transport.
+Restore the ordinary direct hw/plug/speaker-EQ route, unchanged UCM/mixer,
+headphones and game audio. The old private marker is retired. Stale shared
+configuration must not be accepted for a new guest. Any future independent
+shared transport requires verified physical progress on both ALSA hw_ptr and
+appl_ptr, not merely RUNNING; the dormant fixture enforces this. Direct Home
+cue/tail and close remain on the worker while launch animation/preflight run;
+guest handoff still requires the actual release ACK. This removes the late
+retained shared anchor teardown, not necessarily the direct hardware close
+delay. Speaker audibility and new launch timing require a handset retest.
+
+
 ## Physical evidence and design
 Actual Lite menu traces show open 1?4 ms, setup 720?918 ms, drop and
 explicit hw_free 0 ms, close 1381?1596 ms, launch handoff 1613?1849 ms.

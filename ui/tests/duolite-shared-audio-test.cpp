@@ -19,6 +19,8 @@ namespace fs=std::filesystem;
 static std::string root;
 static std::atomic<int> refs,hwOpen,hwClose,anchors,clients,anchorCloses,clientCloses,writes;
 static std::atomic<bool> badType;
+static std::atomic<bool> advancePointers{true};
+static std::atomic<unsigned long long> mockPointer{0};
 static std::string path(const char* p){return root+p;}
 static void file(const std::string& p,const std::string& text){std::ofstream f(p);f<<text;f.close();fs::permissions(p,fs::perms::owner_read|fs::perms::owner_write|fs::perms::group_read|fs::perms::others_read);}
 static const char* owner="/run/banana/duolite-shared-audio-owner";
@@ -31,8 +33,22 @@ int snd_pcm_open(snd_pcm_t** p,const char* name,int,int){
     if(refs.fetch_add(1)==0)++hwOpen;
     *p=new snd_pcm_t{2,a};return 0;
 }
+static void procPointers(const std::string& path,unsigned long long n){
+    const std::string text="state: RUNNING\nhw_ptr      : "+std::to_string(n)+"\nappl_ptr    : "+std::to_string(n+960)+"\n";
+    file(path+".new",text);fs::rename(path+".new",path);
+}
 int snd_pcm_set_params(snd_pcm_t*p,int,int,unsigned ch,unsigned rate,int,unsigned ms){
-    assert(ch==2&&rate==48000);if(p->anchor)assert(ms==60000);return 0;
+    assert(ch==2&&rate==48000);
+    if(p->anchor){
+        assert(ms==60000);
+        if(advancePointers){
+            auto status=path("/proc/asound/card3/pcm0p/sub0/status");
+            auto start=mockPointer.fetch_add(2880);
+            procPointers(status,start);
+            std::thread([status,start]{std::this_thread::sleep_for(25ms);if(advancePointers)procPointers(status,start+960);}).detach();
+        }
+    }
+    return 0;
 }
 int snd_pcm_type(snd_pcm_t*p){return p->anchor&&!badType?SND_PCM_TYPE_DMIX:0;}
 int snd_pcm_get_params(snd_pcm_t*p,snd_pcm_uframes_t*b,snd_pcm_uframes_t*q){assert(p->anchor);*b=2880;*q=960;return 0;}
@@ -72,6 +88,7 @@ static void wav(const fs::path& p){
 int main(int argc,char**argv){
     assert(argc==2);
     assert(duo_fan_floor("low")==32);
+    assert(!duo_shared_transport_supported()); // daemon production gate, UI mock uses its own fixture
     struct duo_route a{},b{};assert(duo_select_route(&a,&b));b.shared=1;assert(!duo_select_route(&a,&b));
     FILE* cards=tmpfile();assert(cards);fputs(" 3 [RetroidPocketDu ]: fixture\n",cards);rewind(cards);assert(duo_find_card(cards)==3);fclose(cards);
     root=argv[1];fs::create_directories(path("/etc/banana"));fs::create_directories(path("/run/banana"));
@@ -114,11 +131,17 @@ int main(int argc,char**argv){
         std::this_thread::sleep_for(150ms);assert(refs==0);
         route(false);fs::remove(path(pending));sound.prime();await([]{return refs==1;});sound.release();
         std::cout<<"PASS UCM/suspend pending closes menu and retained client before ack, refuses reopen until published route\n";
-        route(true);file(status,"state: PREPARED\n");sound.prime();
+        route(true);advancePointers=false;file(status,"state: PREPARED\n");sound.prime();
         await([]{return fs::exists(path(refusal))&&refs==0&&!fs::exists(path(owner));});
         route(false);sound.prime();await([]{return refs==1;});sound.release();
         std::cout<<"PASS actual underlying non-RUNNING rejects shared candidate, no stale owner, ordinary direct resumes\n";
-        fs::remove(path(refusal));file(status,"state: RUNNING\n");route(true);sound.prime();await([]{return refs==2;});
+        fs::remove(path(refusal));
+        // RUNNING but no progress was the real Lite silent-route regression.
+        file(status,"state: RUNNING\nhw_ptr      : 0\nappl_ptr    : 0\n");route(true);sound.prime();
+        await([]{return fs::exists(path(refusal))&&refs==0&&!fs::exists(path(owner));});
+        route(false);sound.prime();await([]{return refs==1;});sound.release();
+        std::cout<<"PASS RUNNING without real hw/appl pointer advance rejects shared candidate and restores direct\n";
+        fs::remove(path(refusal));advancePointers=true;file(status,"state: RUNNING\n");route(true);sound.prime();await([]{return refs==2;});
         sound.releaseForGuest(false,true);assert(sound.waitReleased(3500));
         guest=nullptr;assert(!snd_pcm_open(&guest,"default",0,0));assert(refs==2);
         int anchorBefore=anchors;file(path(pending),"");await([]{return refs==1&&!fs::exists(path(owner));});

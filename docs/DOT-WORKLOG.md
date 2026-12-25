@@ -386,3 +386,8 @@ This branch is documentation-only. Build from **main** and pin its exact commit;
 - Actual corrected Lite Qt6Base target 879/1561, real libQt6WaylandClient.so.6.12.1 link and symlink creation now observed. SM target Qt6Base configured and actual91/1560. Still no final Qt provider/package or physical display success.
 - SM full A53 source/target compile actual ICU78.2 dependency, no named engine terminal. Lite Weston host/target dependency configure, SM Weston host Python install. All five exact processes running without terminal failure, RAM13GiB available/disk184GiB.
 - All 13 non-Qt Lite groups+11 base verified, parent UI candidate actual link/guard confirmed; final runtime/projection/link checks, actual root and offline OTA still pending. Next actual16:40, regular user17:00.
+
+## 2026-12-25 16:40 KST — Actual target Qt progress
+- Actual corrected Lite Qt6Base target1110/1561 (Network objects, prior Core/Gui/WaylandClient links), SM Qt target515/1560 (GUI). Both continuing, no terminal result. These counts are per-package compiler tasks, not entire image completion.
+- Full SM A53 target ICU78.2 i18n compiling after Mesa/SDL3/graphics prerequisites; no named engine terminal. Lite/SM Weston-only dependency compilation continues (target ICU/util-linux stages). All five actual processes active, native RAM13GiB available/disk181GiB free.
+- Prior Lite non-Qt groups and exact parent UI verified; actual Qt/Weston/bridge target payloads and projection, nondevice capture, final root/OTA still pending. Next actual16:50, regular report17:00.

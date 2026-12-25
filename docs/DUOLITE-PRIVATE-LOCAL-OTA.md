@@ -43,6 +43,30 @@ all three private profile files; none is generated in those builds.
    exact original owner marker and all other root metadata/permissions. The
    root composition must produce its actual reviewed component readback; no
    existing installed image or raw host device is changed by the profile tool.
+   For the expanded common SA test, the separate Stage1 root-only composer
+   emits `duolite-current-expanded-unprofiled-root-v1`. Use its exact
+   verified receipt itself (or its exact bound expanded independent review)
+   as the source receipt and its exact bound owner firmware policy as the
+   owner firmware receipt, consistently in both preparer and finalizer.
+   Stage2 `tools/duolite/finalize-private-ota-root.py` requires that actual
+   Stage1 receipt and a second independently reviewed canonical receipt
+   `duolite-private-owner-root-finalize-review-v1`. This binds the Stage1
+   candidate root bytes/SHA, the Stage1/source/owner firmware receipt SHA,
+   exact three public profile file sizes/SHA and intended root:root 0444
+   metadata, release/layout, bounded pseudo size, supervised backup/disposable
+   SD acknowledgement and false public-distribution/physical-proof flags.
+   The tool enforces the exact Stage1 format, matching actual root and
+   unprofiled/no-SD/no-OTA/physical-negative scopes; checks the original SA
+   owner marker, absence of public/incomplete profile, immutable updater
+   bytes and actual target ELF OpenSSL; and accepts **only** the exact three
+   public files in the profile directory. No key generation. It reconstructs
+   a fresh SquashFS using the same LZ4 superblock profile, verifies every
+   original inode, hardlink, symlink, xattr, mode, owner, timestamp and
+   regular file byte hash, then proves the only additions are the three
+   exact public profile paths. It emits a new root and
+   `duolite-private-owner-root-finalize-result-v1` readback receipt, not an SD
+   image. The separately reviewed boot/SD composer must bind that actual
+   finalized root and the preserved exact Stage1 kernel/DTB.
 3. For a newer combined target, reuse the same previous immutable owner
    identity and public key with that profile tool (do not make a new key).
    Generate the new identity from its exact new release and actual source/
@@ -111,6 +135,7 @@ version downgrade archive is required or admitted for recovery.
 python3 -B system/tests/duolite-private-ota-test.py
 python3 -B system/tests/duolite-ota-family-test.py
 python3 -B system/tests/duo-ota-feed-policy-test.py
+python3 -B tools/duolite/test-finalize-private-ota-root.py -v
 sh -n system/rootfs/usr/libexec/banana/update-duolite-rgds
 ```
 
@@ -123,7 +148,11 @@ with two ordinary-file slots and a synthetic FAT tree: only inactive bytes
 change, the old boot entry and save sentinel survive, and a bad signature
 leaves both slots and the recovery tree untouched. Live mount/block operations
 are explicitly replaced in that fixture. These are source/non-device proof
-only. An actual private
+only. The finalizer suite additionally composes a real, tiny synthetic LZ4
+SquashFS with an ephemeral public key; validates preservation of original
+hardlinks, symlinks and xattrs; refuses extras/private-key paths, changed
+review, wrong file modes, wrong key/source and an already-enabled/public
+Stage1 root. No actual owner key is created by these tests. An actual private
 package must await a separately reviewed complete fresh root/profile and
 owner-directed physical supervised test; an old disabled installed image has
 no supported in-place migration from these files.

@@ -81,4 +81,26 @@ inline bool triplet(const std::string& path) {
     return packagePath(path) && ordinary(path, (1LL<<30)+(128LL<<20)) &&
         ordinary(path+".owner-manifest.json",16384) && ordinary(path+".owner-manifest.sig",64,64);
 }
+struct StatusStamp {
+    bool present=false;
+    dev_t device=0;
+    ino_t inode=0;
+    long long sec=0,nsec=0;
+};
+inline bool captureStatus(const std::string& path,StatusStamp& stamp,uid_t uid=0,gid_t gid=0) {
+    stamp={};
+    struct stat s{};
+    if (::lstat(path.c_str(),&s)!=0) return errno==ENOENT;
+    if (!S_ISREG(s.st_mode) || s.st_uid!=uid || s.st_gid!=gid || (s.st_mode&0022)) return false;
+    stamp.present=true;stamp.device=s.st_dev;stamp.inode=s.st_ino;
+    stamp.sec=s.st_mtim.tv_sec;stamp.nsec=s.st_mtim.tv_nsec;
+    return true;
+}
+inline std::string freshStatus(const std::string& path,const StatusStamp& previous,uid_t uid=0,gid_t gid=0) {
+    StatusStamp now;
+    if(!captureStatus(path,now,uid,gid) || !now.present) return {};
+    if(previous.present && previous.device==now.device && previous.inode==now.inode &&
+       previous.sec==now.sec && previous.nsec==now.nsec) return {};
+    return ownedFile(path,256,-1,uid,gid);
+}
 } // namespace banana::private_ota_settings

@@ -2,6 +2,7 @@
 #include "standalone_menu_tap.h"
 #include "complink.h"
 #include "parental.h"
+#include "private_ota_settings.h"
 // banana-ui: the settings screen (Start in the menu), drawn in ROCKNIXDS Pixel's look with the engine's own pieces
 // (its box styles painted by rnds::paintBox, Pixelify Sans, the theme's pixel icons). Bottom panel: the list, one
 // row per setting in the slots' style, ◀ value ▶ on the right, and the B / A chips; top panel: the setting's
@@ -738,10 +739,12 @@ namespace banana
 		bool installView = false;
 		bool privateOtaMode = false;
 		int privateOtaPid = -1;
+		private_ota_settings::StatusStamp privateOtaPreviousStatus;
 		void openPrivateUpdates();
 		void listPrivateUpdates();
 		void startPrivateApply(int i);
 		void pollPrivateUpdate();
+		std::string privateUpdateStatus() const;
 		Result pressPrivateUpdates(Key k);
 		void renderPrivateUpdates();
 		bool emmcMode = false;

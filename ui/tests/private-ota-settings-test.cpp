@@ -43,6 +43,18 @@ int main() {
     assert(!P::packagePath("/data/banana/updates/banana-duolite-rgds-../file.update.tar"));
     assert(!P::packagePath("/data/banana/updates/banana-duo-0.8.0.41-beta4.update.tar"));
     assert(!P::packagePath("/tmp/banana-duolite-rgds-0.8.0.41-beta4.update.tar"));
+    P::StatusStamp before;
+    auto status=root+"/update-status", next=root+"/status-new";
+    std::ofstream(status)<<"done old\n";::chmod(status.c_str(),0644);
+    assert(P::captureStatus(status,before,getuid(),getgid()));
+    assert(P::freshStatus(status,before,getuid(),getgid()).empty());
+    assert(fs::exists(status)); // never unlink the other writer's status
+    std::ofstream(next)<<"done next\n";::chmod(next.c_str(),0644);fs::rename(next,status);
+    assert(P::freshStatus(status,before,getuid(),getgid())=="done next\n");
+    ::chmod(status.c_str(),0666);
+    assert(P::freshStatus(status,before,getuid(),getgid()).empty());
+    fs::remove(status);fs::create_symlink("nonexistent",status);
+    assert(!P::captureStatus(status,before,getuid(),getgid()));
     fs::remove_all(root);
     std::cout<<"PASS private-only visibility and canonical local package-path guards\n";
 }

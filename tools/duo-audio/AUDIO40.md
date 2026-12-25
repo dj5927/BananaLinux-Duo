@@ -33,3 +33,22 @@ hardware latency, the first menu cue or game FPS.
 The same three runs on the mounted Audio40 SquashFS subsequently took
 102, 71 and 71 ms, with all nine waveforms intact and no matching warning
 lines. Keep the earlier late-client observation in the test record.
+
+## Exit41 waveform localization
+
+Compile the current probe.c and run test-graph.py --markers with the same
+file sink. Do not play these test signals through physical speakers.
+The left channel keeps the original square wave. The right channel now
+encodes deterministic positions throughout all 11,520 frames per stream.
+The checker looks for one unambiguous contiguous match and checks both
+channels, including the left phase. A unique partial match reports the
+missing prefix and suffix and fails. Interior corruption or an ambiguous
+match also fails. Run python3 -B test-marker.py for synthetic cuts,
+duplicates, channel errors and truncation. Omitting --markers preserves
+the original dual-mono test.
+
+One Exit41 dual-mono run contained 11,368 active frames for the second
+signal, 152 short. Its repeating waveform cannot prove the missing
+position. Three subsequent marker runs and one dual-mono run passed.
+This does not rule out intermittent drops. Neither the firmware's ALSA
+buffer nor the graph quantum was changed for this test.

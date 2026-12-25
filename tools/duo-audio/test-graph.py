@@ -1,6 +1,9 @@
 """Offline QEMU integration test using a trusted root and file-backed ALSA."""
 import os, subprocess as sp, time, sys, tempfile
 from pathlib import Path
+markers = sys.argv[1:] == ['--markers']
+if markers:
+    from marker_check import check
 here = Path.cwd()
 src = Path(os.environ['TARGET']).resolve() / 'usr/libexec/banana'
 sys.path.insert(0, str(src))
@@ -75,7 +78,7 @@ def play(n):
     e.update(ALSA_CONFIG_PATH=str(t / 'client.conf'),
     PIPEWIRE_RUNTIME_DIR=str(t / 'rt'),
     PIPEWIRE_CONFIG_DIR=env['PIPEWIRE_CONFIG_DIR'])
-    q = sp.run(cmd(str(here / 'probe'), str(n)), env=e, capture_output=True, timeout=10)
+    q = sp.run(cmd(str(here / 'probe'), str(n), *(['--markers'] if markers else [])), env=e, capture_output=True, timeout=10)
     print(n, q.returncode, q.stdout, q.stderr[:220], flush=True)
     assert q.returncode == 0
 with a.audio_lock('direct-request') as request, a.audio_lock('pcm-owner') as owner:
@@ -113,6 +116,9 @@ for file, levels in [('before.raw', [3000, 6000]), ('samples.raw', [9000])]:
     for level in levels:
         n = sum((abs(abs(v) - level) < 80 for v in data))
         print(file, level, n)
+        if markers:
+            print('verified marker frames', check(data, level), flush=True)
+            continue
         assert n == 23040
         first = next((i for i, value in enumerate(data) if abs(abs(value) - level) < 80))
         for i in range(23040):

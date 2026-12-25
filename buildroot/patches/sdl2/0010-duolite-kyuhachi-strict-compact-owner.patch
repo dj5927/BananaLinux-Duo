@@ -1,0 +1,21 @@
+--- a/src/video/dummy/SDL_bananapanels.c
++++ b/src/video/dummy/SDL_bananapanels.c
+@@ -399,7 +399,7 @@
+ static struct banana_test_flip bp_exact_test;
+ static int bp_test_mode(void) {
+     const char *g=SDL_getenv("BANANA_GBADS_OWNER_TEST"),*d=SDL_getenv("BANANA_DUCK_OWNER_TEST"),*sa=SDL_getenv("BANANA_SATURN_OWNER_TEST");
+-    return (g&&!SDL_strcmp(g,"1"))||(d&&!SDL_strcmp(d,"1"))||(sa&&!SDL_strcmp(sa,"1"));
++    return bp_compact||(g&&!SDL_strcmp(g,"1"))||(d&&!SDL_strcmp(d,"1"))||(sa&&!SDL_strcmp(sa,"1"));
+ }
+ static int bp_test_ack(uint64_t token,uint32_t crtc) {
+     struct timespec start,now;
+@@ -426,7 +426,8 @@
+     int back=pn->front^1;
+     struct drm_mode_crtc_page_flip pf;
+     uint64_t token;
+-    if(!bp_single||bp_rotation!=270||pn->w!=1080||pn->h!=1920||w!=1920||h!=1080||
++    if(!bp_single||bp_rotation!=270||pn->w!=1080||pn->h!=1920||
++       (bp_compact?(gl||w!=640||h!=480):(w!=1920||h!=1080))||
+        !pixels||pitch<w*4||!pn->buf[back].map||
+        !banana_test_flip_next(&bp_exact_test,&token)) {
+         bp_exact_test.failed=1;return SDL_SetError("Duo owner-test: invalid/stopped top frame");

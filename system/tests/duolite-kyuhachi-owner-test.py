@@ -28,10 +28,11 @@ class Owner(unittest.TestCase):
         self.put("etc/banana/board","duolite\n")
         runtime="usr/lib/banana/kyuhachix/runtime-0.8.1-duolite"
         self.put(runtime+"/trial-ready","kyuhachi-duolite-stock-sdl-package-v2\n")
-        self.put(runtime+"/kyuhachi-x","#!/bin/sh\nprintf '%s\\n' \"$BANANA_KYUHACHI_LITE_SESSION:$SDL_VIDEODRIVER:$SDL_BANANA_PANELS:$SDL_BANANA_TOP\" \"$BANANA_KYUHACHI_LITE_SOURCE\" \"$BANANA_KYUHACHI_LITE_SAVE_ROOT\"\n",0o755)
+        self.put(runtime+"/kyuhachi-x","#!/bin/sh\nprintf '%s\\n' \"$BANANA_KYUHACHI_LITE_SESSION:$SDL_VIDEODRIVER:$SDL_BANANA_PANELS:$SDL_BANANA_TOP:$SDL_BANANA_TOP_LOGICAL\" \"$BANANA_KYUHACHI_LITE_SOURCE\" \"$BANANA_KYUHACHI_LITE_SAVE_ROOT\" \"$BANANA_KYUHACHI_PROFILE\"\n",0o755)
         self.put("usr/libexec/banana/duolite-launch-hardware",
                  "duo_kyuhachi_owner_test(){ [ \"$TEST_OWNER\" = yes ]; }\nduo_top_lease(){ [ \"$TEST_LEASE\" = yes ]; }\n")
         self.put("usr/libexec/banana/standalone_storage.py",(ROOT/"standalone_storage.py").read_text())
+        self.put("usr/libexec/banana/sa-settings-kyuhachi.py",(ROOT/"sa-settings-kyuhachi.py").read_text())
         self.put("usr/libexec/banana/emulator-defaults","face_layout(){ printf xbox; }\n")
         self.put("usr/bin/bananafront","#!/bin/sh\n[ \"$TEST_PROBE\" = yes ]\n",0o755)
         (self.root/"data").mkdir();self.put("run/banana/.keep","")
@@ -39,7 +40,7 @@ class Owner(unittest.TestCase):
         rom=self.put("data/game.hdi","synthetic-disk")
         src=(ROOT/"run-kyuhachi").read_text()
         # Remap only fixed absolute paths; Python remains fixture host.
-        for prefix in ("/etc/banana/","/usr/lib/banana/","/usr/libexec/banana/","/usr/bin/bananafront","/run/banana/","/data \"$key\"","/data/banana/settings.conf"):
+        for prefix in ("/etc/banana/","/usr/lib/banana/","/usr/libexec/banana/","/usr/bin/bananafront","/run/banana/","/data \"$key\"","/data/banana/settings.conf","/data/banana --game"):
             src=src.replace(prefix,str(self.root)+prefix)
         script=self.put("run-kyuhachi",src,0o755)
         env={**os.environ,"BANANA_KYUHACHI_OWNER_TEST_SESSION":"duolite-kyuhachi-owner-test-v1",
@@ -51,7 +52,22 @@ class Owner(unittest.TestCase):
             self.assertNotEqual(run(**e).returncode,0)
             self.assertFalse((self.root/"data/banana/owner-sa-test").exists())
         result=run();self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn("kyuhachi-lite-private-v1:dummy:top:DSI-1",result.stdout)
+        self.assertIn("kyuhachi-lite-private-v1:dummy:top:DSI-1:640x480",result.stdout)
         self.assertIn(str(rom),result.stdout);self.assertIn("owner-sa-test/kyuhachi/disks",result.stdout)
         self.assertEqual(rom.read_text(),"synthetic-disk")
+    def test_owner_profile_isolation(self):
+        import json
+        data=self.root/"data/banana";data.mkdir(parents=True)
+        old=self.put("data/banana/kyuhachix/profiles/default.json",'{"shader":"crt","fpsd":"0","bios":"shared"}')
+        helper=ROOT/"sa-settings-kyuhachi.py"
+        def run(action,extra=()):
+            return subprocess.run(["python3",str(helper),action,"--owner-lite","--system","pc98","--data",str(data),*extra],capture_output=True,text=True)
+        result=run("view");self.assertEqual(result.returncode,0,result.stderr)
+        self.assertNotIn('"key": "bios"',result.stdout);self.assertNotIn('"key": "shader"',result.stdout)
+        self.assertIn('fpsd',result.stdout);self.assertIn('cpuspd',result.stdout)
+        self.assertNotEqual(run("batch",("--edits",'{"values":{"shader":"crt"}}')).returncode,0)
+        result=run("batch",("--edits",'{"values":{"fpsd":"1","cpuspd":"0","fit":"1610"}}'));self.assertEqual(result.returncode,0,result.stderr)
+        launched=run("launch");self.assertEqual(launched.returncode,0,launched.stderr)
+        self.assertEqual(set(launched.stdout.splitlines()),{"fpsd=1","cpuspd=0","fit=1610"})
+        self.assertEqual(json.loads(old.read_text()),{"shader":"crt","fpsd":"0","bios":"shared"})
 if __name__=="__main__":unittest.main()

@@ -16,7 +16,7 @@ kyuhachi_lite_test() {
     [ "${BANANA_KYUHACHI_BANANA_MENU:-}" = 1 ] &&
     [ -x "$runtime/kyuhachi-x" ] && [ -f "$runtime/trial-ready" ] && [ ! -L "$runtime/trial-ready" ] &&
     [ "$(cat "$runtime/trial-ready")" = kyuhachi-duolite-stock-sdl-package-v2 ] || {
-        echo 'Kyuhachi X TEST: immutable native top and lower parent owner required' >&2; exit 69;
+        echo 'Kyuhachi X: immutable native top and lower parent owner required' >&2; exit 69;
     }
     case "$1" in /*) ;; *) exit 2;; esac
     [ -f "$1" ] && [ ! -L "$1" ] || exit 2
@@ -35,7 +35,12 @@ kyuhachi_lite_test() {
     export HOME="$testroot/home" LANG=C.UTF-8 LC_CTYPE=C.UTF-8
     export BANANA_KYUHACHI_PANEL=1 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
     export SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1 SDL_AUDIODRIVER=alsa XDG_RUNTIME_DIR=/run
+    export SDL_BANANA_TOP_LOGICAL=640x480
     unset BANANA_KYUHACHI_PROFILE BANANA_KYUHACHI_FONT_ROM BANANA_KYUHACHI_FONT_BMP BANANA_KYUHACHI_SOUND_ROM BANANA_KYUHACHI_OVERLAY
+    options=$(/usr/bin/python3 /usr/libexec/banana/sa-settings-kyuhachi.py launch --owner-lite --system pc98 --data /data/banana --game "$rom") || exit 69
+    fit=$(printf '%s\n' "$options" | sed -n 's/^fit=//p'); case "$fit" in int|1610) ;; *) fit=43;; esac
+    ems=$(printf '%s\n' "$options" | sed -n 's/^ems=//p'); case "$ems" in on) ems_arg=--ems;; off) ems_arg=--noems;; *) ems_arg=;; esac
+    export BANANA_KYUHACHI_PROFILE="$options" BANANA_KYUHACHI_FIT="$fit" BANANA_KYUHACHI_SHADER=nearest
     export SDL_GAMECONTROLLERCONFIG_FILE=/usr/share/banana/portmaster/gamecontrollerdb-duolite.txt
     . /usr/libexec/banana/emulator-defaults
     if [ "$(BANANA_FACE_SETTINGS=/data/banana/settings.conf face_layout)" = xbox ]; then
@@ -46,7 +51,7 @@ kyuhachi_lite_test() {
     # Single controlled invocation. Do not restart indefinitely or import
     # original profile/BIOS/save paths. Native source copies/locks the disk.
     exec "$runtime/kyuhachi-x" --gamefile "$rom" --out "$testroot/logs/$key" --savedir "$testroot/states/$key" \
-        --state "$testroot/states/$key/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader nearest --fit 43 --shaderdir "$runtime/res/shaders"
+        --state "$testroot/states/$key/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader nearest --fit "$fit" --shaderdir "$runtime/res/shaders" ${ems_arg:+$ems_arg}
 }
 case "$(cat /etc/banana/board 2>/dev/null)" in
 duolite) kyuhachi_lite_test "$@" ;;

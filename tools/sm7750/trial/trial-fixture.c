@@ -89,7 +89,7 @@ int main(int argc,char **argv)
     CHECK(starting || !strcmp(argv[4],"poll"));
     CHECK(strlen(argv[5])==1 && strspn(argv[5],"01")==1);
     for(int j=7;j<9;j++) CHECK(*argv[j] && strlen(argv[j])<=10 && strspn(argv[j],"0123456789")==strlen(argv[j]));
-    CHECK(!strcmp(argv[10],"interrupt") || !strcmp(argv[10],"ok") || !strcmp(argv[10],"after-selection"));
+    CHECK(!strcmp(argv[10],"interrupt") || !strcmp(argv[10],"ok") || !strcmp(argv[10],"after-selection") || !strcmp(argv[10],"prepare-confirm"));
     int before=starting?count:atoi(argv[5]);
     CHECK(starting || (before>=0 && before<2 && count==before+1));
     const char *bits=argv[6];
@@ -98,6 +98,7 @@ int main(int argc,char **argv)
         bits[3]=='1',bits[4]=='1',strtoull(argv[7],NULL,10),strtoull(argv[8],NULL,10)};
     CHECK(strlen(argv[9])==1 && argv[9][0]==id.candidate);
     enum trial_action a=trial_decide(before,starting,&o);
+    if (!strcmp(argv[10],"prepare-confirm")) CHECK(a==CONFIRM && argc==13);
     /* Test stand-in for the per-boot /run latch. Use a fixture boot
      * number instead of deleting a shared marker during restart tests. */
     CHECK(strlen(argv[11])==1 && strspn(argv[11],"0123456789")==1);
@@ -121,6 +122,7 @@ int main(int argc,char **argv)
         CHECK(len && save(dir,RECORD,raw,(size_t)len,interrupt));
         printf("start %d\n",before);
     } else if (a==CONFIRM) {
+        if (!strcmp(argv[10],"prepare-confirm")) { puts("ready"); return 0; }
         CHECK(!unlinkat(dir,RECORD,0) && flush_dir(dir));
         puts("confirmed");
     } else if (a==RESTORE_NEXT || a==RESTORE_REBOOT) {

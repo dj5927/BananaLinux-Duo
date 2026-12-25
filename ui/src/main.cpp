@@ -1,3 +1,4 @@
+#include <filesystem>
 #include "duo-easyrpg-owner.h"
 #include "kyuhachirun.h"
 #include "classic_menu.h"
@@ -3134,7 +3135,7 @@ static void irisFromGame(Display& disp, SoftBackend& be, Menu& ui)
 // scroll showed ~10-15% of its frames late). Starting a game puts it back as well (banana-perf sets the lowest clock).
 struct ClockBoost
 {
-	const char* dir = "/sys/devices/system/cpu/cpufreq/policy0";
+	std::string dir = "/sys/devices/system/cpu/cpufreq/policy0";
 	bool on = false;
 	double lastFrame = 0;
 	std::string low;
@@ -3154,6 +3155,38 @@ struct ClockBoost
 	void idle(double now) { if (on && now - lastFrame > 300) release(); }
 	void release() { if (on) { write("scaling_min_freq", low); on = false; } }
 	int wake(double now) const { return on ? std::max(1, (int)(lastFrame + 301 - now)) : -1; }	// ms until idle() has work
+};
+
+// Discover once, outside the input and presentation loops. Every domain
+// retains its own minimum and maximum, including asymmetric CPUs.
+struct FrontClockBoost {
+    std::vector<ClockBoost> domains;
+    explicit FrontClockBoost(const std::string& board) {
+        if (board == "duolite" || sm7750caps::board(board)) {
+            std::error_code ec;
+            const std::string base="/sys/devices/system/cpu/cpufreq";
+            for (const auto& entry : std::filesystem::directory_iterator(base, ec)) {
+                const auto name=entry.path().filename().string();
+                if (name.size()<=6 || name.compare(0,6,"policy") ||
+                    name.find_first_not_of("0123456789",6)!=std::string::npos) continue;
+                domains.emplace_back();
+                domains.back().dir=entry.path().string();
+            }
+        }
+        if (domains.empty()) domains.emplace_back();
+    }
+    void frame(double t) { for(auto& d:domains)d.frame(t); }
+    void release() { for(auto& d:domains)d.release(); }
+    void idle(double t) { for(auto& d:domains)d.idle(t); }
+    int wake(double t) const {
+        int result=-1;
+        for(const auto& d:domains){
+            const int v=d.wake(t);
+            if(v>=0 && (result<0 || v<result))result=v;
+        }
+        return result;
+    }
+    ~FrontClockBoost() { release(); }
 };
 
 // The bottom panel's idle dim, for a RetroArch game running on the top screen (Mode A: its game panel is the bottom
@@ -3463,7 +3496,7 @@ int main(int argc, char** argv)
 	const bool duoPartialCopy = duoUiPacing && envOr("BANANA_DUO_HOME_PARTIAL_COPY","1") != "0";
 	Sound sound(o.assets + "/sounds", duoMenuAudio, duoMenuAudio && envOr("BANANA_DUO_AUDIO_TRACE","0") == "1");
 	FrameStats fstat;
-	ClockBoost boost;
+	FrontClockBoost boost(homeBoard);
 	sound.enabled = settings["sounds"] != "off"; sound.gain = settings["sounds"] == "quiet" ? 0.4f : 1.0f;
 	if (duoMenuAudio) sound.prime(); // while the boot animation/library start
 	// The engine also emits non-launch cues such as folder selection and favourites.

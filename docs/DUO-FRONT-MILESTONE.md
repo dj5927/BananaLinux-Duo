@@ -38,10 +38,14 @@ blocked in this public tree pending working ownership adapters.
 Run python3 tools/duo-image-inventory.py RGDS_SYSTEMS_CONF IMAGE --offset BYTES
 with the verified SquashFS start. This compares default sections and paths.
 It cannot qualify executable permissions, alternate choices, dynamic routes,
-firmware rights, hardware operation or OTA. The Lite beta8 root contained 15
-core filenames, and the shared SM7750 prototype contained 14. Both lacked
-c64, dodakvarter, gameandwatch, n64, pico-8, rocknixdsstore and zxspectrum
-sections from the observed reference. SM7750 also lacked nds. The shared
+firmware rights, hardware operation or OTA. The baseline for the following inventory is
+dj5927/BananaLinux v0.8.0.41 (c7fbeb2a728c99e79fb744cd1265351296e4b0c4),
+41 sections. The Lite beta8 root contained 15 core filenames and lacked
+14 sections (3ds_native, c64, dodakvarter, dos, easycast033, gameandwatch,
+mkxp, msx, n3ds, n64, pico-8, rocknixdsstore, scummvm, zxspectrum).
+The shared SM7750 prototype contained 14 core filenames and lacked those
+plus dreamcast, easyrpg, fbneo, nds, psp and saturn. Sections include apps.
+These counts do not describe beta10 or prove game compatibility. The shared
 prototype has one root and cannot be used as an A/B release. See
 SM7750-OTA-ADMISSION.md. No release qualification is claimed.
 

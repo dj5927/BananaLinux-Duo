@@ -14,6 +14,56 @@
 # BananaDS's port of it: the lowest clock at which the game drops no frames, per game, through scaling_max_freq,
 # put back when the game ends); the GPU stays on demand.
 # (no programs run, only the shell's builtins: it runs at every game's start and end, and each fork cost ~5 ms)
+# Retroid boards expose multiple cpufreq domains. Leave thermal controls
+# and all kernel frequency ceilings intact. Scale floors per domain.
+board=
+if [ -r /etc/banana/board ]; then read -r board < /etc/banana/board; fi
+case "$board" in
+duolite|retroid-duo|retroid-duo-lite-plus)
+    profile=${1:-}
+    case "$profile" in
+        ui|powersave|balanced|steady|performance|superdrastic) ;;
+        *) exit 1 ;;
+    esac
+    for cpu in /sys/devices/system/cpu/cpufreq/policy[0-9]*; do
+        [ -d "$cpu" ] || continue
+        read -r lo < "$cpu/cpuinfo_min_freq" || continue
+        read -r hi < "$cpu/scaling_max_freq" || continue
+        case "$lo:$hi" in *[!0-9:]*|:*|*:) continue ;; esac
+        [ "$lo" -gt 0 ] && [ "$hi" -ge "$lo" ] || continue
+        read -r governors < "$cpu/scaling_available_governors" || continue
+        gov=schedutil
+        floor=$lo
+        case "$profile" in
+            performance|superdrastic) gov=performance ;;
+            powersave) gov=powersave ;;
+            steady)
+                # Select an actual OPP, including when the table is descending.
+                if [ -r "$cpu/scaling_available_frequencies" ]; then
+                    read -r freqs < "$cpu/scaling_available_frequencies"
+                    for f in $freqs; do
+                        case "$f" in *[!0-9]*) continue ;; esac
+                        if [ "$f" -le "$((hi * 3 / 4))" ] && [ "$f" -gt "$floor" ]; then floor=$f; fi
+                    done
+                fi ;;
+        esac
+        case " $governors " in *" $gov "*) ;; *) gov=schedutil ;; esac
+        case " $governors " in *" $gov "*) ;; *) continue ;; esac
+        printf '%s\n' "$floor" > "$cpu/scaling_min_freq" || continue
+        printf '%s\n' "$gov" > "$cpu/scaling_governor" || continue
+    done
+    for gpu in /sys/class/devfreq/*.gpu; do
+        [ -r "$gpu/available_governors" ] || continue
+        read -r governors < "$gpu/available_governors" || continue
+        case "$profile" in
+            performance) gov=performance ;;
+            powersave) gov=powersave ;;
+            *) gov=simple_ondemand ;;
+        esac
+        case " $governors " in *" $gov "*) printf '%s\n' "$gov" > "$gpu/governor" ;; esac
+    done
+    exit 0 ;;
+esac
 CPU=/sys/devices/system/cpu/cpufreq/policy0
 GPU=
 for g in /sys/class/devfreq/*.gpu; do [ -e "$g" ] && { GPU=$g; break; }; done

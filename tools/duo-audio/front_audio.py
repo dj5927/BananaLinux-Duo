@@ -1,0 +1,160 @@
+#!/usr/bin/python3
+"""One private playback graph for the Duo Lite UI and inherited game clients."""
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess as sp
+import time
+
+ROOT = Path('/run/banana/front-audio')
+ROUTE = Path('/run/banana/asound.conf')
+CLIENT = ROOT / 'playback.conf'
+READY = ROOT / 'ready'
+SINK = 'banana-local'
+SERVER = 'banana-front'
+OFF = Path('/data/banana/front-audio.off')
+MUTE = 'pcm.!default { type asym playback.pcm "null" capture.pcm "null" }\n'
+LOCAL = re.compile(r'"hw:([0-9]{1,3}),([01])"')
+stopping = False
+
+
+def client_route(route, cards):
+    # Only replace playback. Preserve capture, hardware control and EQ on the
+    # original server route. Other transports remain entirely under bananad.
+    if any(s in route for s in ('bluealsa', 'dmix', 'pipewire', 'null')):
+        return None
+    lines = route.splitlines(keepends=True)
+    prefix = 'pcm.!default { type asym playback.pcm '
+    candidates = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+    if len(candidates) != 1:
+        return None
+    i = candidates[0]
+    play, sep, capture = lines[i].partition(' capture.pcm ')
+    matches = LOCAL.findall(play)
+    if not sep or len(matches) != 1 or not play.startswith(prefix + '{ type plug '):
+        return None
+    card, pcm = matches[0]
+    if not re.search(r'^\s*' + card + r'\s+\[RetroidPocketDu(?:oLite)?\s*\]', cards, re.M | re.I):
+        return None
+    if f'"hw:{card},2"' not in capture:
+        return None
+    if pcm == '1' and 'banana_eq' in play:
+        return None
+    lines[i] = prefix + '{ type pipewire server "banana-front" playback_node "banana-local" }' + sep + capture
+    return '# local path ' + card + ',' + pcm + '\n' + ''.join(lines)
+
+
+def publish(path, text):
+    tmp = path.with_suffix('.new-' + path.name)
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def stop(*_):
+    global stopping
+    stopping = True
+
+
+def terminate(children):
+    for child in reversed(children):
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=4)
+            except sp.TimeoutExpired:
+                child.kill()
+                child.wait()
+    children.clear()
+
+
+def sink_ready(env):
+    result = sp.run(['/usr/bin/pw-dump'], env=env, capture_output=True, timeout=3)
+    if result.returncode:
+        return False
+    nodes = [item['info']['props'].get('node.name') for item in json.loads(result.stdout)
+             if item['type']=='PipeWire:Interface:Node'
+             and item['info']['props'].get('media.class')=='Audio/Sink']
+    return nodes == [SINK]
+
+
+def main():
+    if (Path('/etc/banana/board').read_text().strip() != 'duolite' or
+            Path('/etc/banana/update-family').read_text().strip() != 'duolite-rgds-v1'):
+        return 1
+    os.umask(0o077)
+    ROOT.mkdir(mode=0o700, exist_ok=True)
+    if ROOT.is_symlink() or ROOT.stat().st_uid or ROOT.stat().st_mode & 0o077:
+        raise RuntimeError('untrusted runtime directory')
+    if OFF.exists():
+        return 0
+    publish(CLIENT, MUTE)
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    env = dict(PATH='/usr/bin:/bin', HOME=str(ROOT), XDG_RUNTIME_DIR=str(ROOT),
+               XDG_STATE_HOME=str(ROOT), PIPEWIRE_RUNTIME_DIR=str(ROOT),
+               PIPEWIRE_REMOTE=SERVER,
+               PIPEWIRE_CONFIG_DIR='/usr/share/pipewire',
+               WIREPLUMBER_CONFIG_DIR='/usr/share/wireplumber',
+               WIREPLUMBER_DATA_DIR='/usr/share/wireplumber',
+               WIREPLUMBER_MODULE_DIR='/usr/lib/wireplumber-0.5',
+               PIPEWIRE_MODULE_DIR='/usr/lib/pipewire-0.3',
+               SPA_PLUGIN_DIR='/usr/lib/spa-0.2',
+               ALSA_CONFIG_PATH='/usr/share/banana/front-audio/server.conf')
+    children = []
+    current = None
+    try:
+        while not stopping:
+            time.sleep(0.20)
+            try:
+                route = ROUTE.read_text()
+                candidate = client_route(route, Path('/proc/asound/cards').read_text())
+            except OSError:
+                route, candidate = '', None
+            if current == route and all(p.poll() is None for p in children):
+                continue
+            READY.unlink(missing_ok=True)
+            publish(CLIENT, MUTE)
+            terminate(children)
+            current = route
+            if not candidate:
+                publish(CLIENT, route or MUTE)
+                continue
+            publish(ROOT / 'physical.conf', route)
+            try:
+                children.append(sp.Popen(['/usr/bin/pipewire', '-c', 'front.conf'], env=env))
+                for _ in range(40):
+                    if (ROOT / SERVER).is_socket() or stopping:
+                        break
+                    time.sleep(.05)
+                if stopping:
+                    break
+                children.append(sp.Popen(['/usr/bin/wireplumber', '--profile=main-embedded'], env=env))
+                for _ in range(30):
+                    if stopping or any(c.poll() is not None for c in children):
+                        break
+                    if sink_ready(env) and (ROOT / 'banana-front').is_socket():
+                        # Wait for session policy before allowing clients.
+                        q = sp.run(['/usr/bin/wpctl', 'inspect', '@DEFAULT_AUDIO_SINK@'],
+                                   env=env, capture_output=True, timeout=3)
+                        if q.returncode == 0 and SINK.encode() in q.stdout and ROUTE.read_text()==route:
+                            publish(CLIENT, candidate)
+                            publish(READY, '1\n')
+                            break
+                    time.sleep(.1)
+            except (OSError, sp.TimeoutExpired, ValueError, KeyError) as e:
+                print('front audio startup:', e, flush=True)
+            if not READY.exists():
+                terminate(children)
+                publish(CLIENT, route)
+                print('front audio: retaining direct route', flush=True)
+    finally:
+        READY.unlink(missing_ok=True)
+        terminate(children)
+        publish(CLIENT, ROUTE.read_text() if ROUTE.exists() else '')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

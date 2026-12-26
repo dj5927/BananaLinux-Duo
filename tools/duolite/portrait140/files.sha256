@@ -1,0 +1,9 @@
+527914d71958796ba6dfd15db7c1dbcea21d59f2c1838b023510378c95ba0224  ./etc/banana/duolite-fbneo-portrait-lab
+497f711dad3b2d56f56e696bdc89471b489c4438382debd44aa9cd6589bd2039  ./etc/banana/duolite-owner-bf-test.json
+0410e4d4e2f0bdc496b9d35342df239a0690c3a00321bad02f75a7f8b00601f7  ./usr/bin/banana-ui
+bd117d9be86d23bd8db62022a322cec7f5c6bc37b147af279a083120df9d2a6f  ./usr/bin/bananafront
+990af92a4d5d3af74fd62a5c6a65aee3aa35807a84566d619242ff660a8d5e99  ./usr/libexec/banana/bf-owner-test.py
+664924ddfd769023342c2c64f49bca43cdffc1f219be64cf576de63e10a551cf  ./usr/libexec/banana/duolite-launch-hardware
+f0a21e99be1f1989c87815e36dd2c069795b59b00127eb44ea034ac1d5876886  ./usr/libexec/banana/ra-settings.py
+5b350e75fb34695b91a15398890f0fe1a0569cb7ea6d62bfd76d6a34060425a2  ./usr/libexec/banana/run-bananafront
+a3521942862d748e8b7e76e9fceeabf40c2c2b5fb8e4903d002f2bbc0d59a3f2  ./usr/libexec/banana/run-retroarch

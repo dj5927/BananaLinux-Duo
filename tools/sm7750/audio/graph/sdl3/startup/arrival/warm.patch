@@ -1,0 +1,12 @@
+--- menu-handoff.cpp
++++ menu-handoff.cpp
+@@ -11,6 +11,9 @@
+     banana::Sound sound(argv[1],true,true);
+     auto cues = [&] {
+         sound.prime();
++        std::this_thread::sleep_for(300ms);
++        const auto us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++        std::fprintf(stderr,"requested_us=%lld\n",(long long)us);
+         sound.play("scroll");
+         std::this_thread::sleep_for(700ms);
+         sound.play("select");

@@ -1,0 +1,16 @@
+--- graph.py
++++ graph.py
+@@ -41,7 +41,12 @@
+         config=muted_config(config)
+     (t/'sink.conf').write_text(config.replace('audio.format = S16LE','audio.format = '+fmt))
+     pcm=t/'output.raw'
+-    (t/'server.conf').write_text('pcm.!default { type file slave.pcm { type null } file "'+str(pcm)+'" format "raw" }\n')
++    module=Path('libasound_module_pcm_arrival.so').resolve(strict=True)
++    (t/'server.conf').write_text(
++        f'pcm_type.arrival {{ lib "{module}" }}\n'
++        'pcm.!default { type arrival slave.pcm { type file slave.pcm { type null } '
++        f'file "{pcm}" format "raw" }} }}\n')
++
+     (t/'client.conf').write_text('pcm.!default { type pipewire server "banana-front" playback_node "banana-local" }\n')
+     env=dict(PATH='/usr/bin:/bin',HOME=str(t),LC_ALL='C',
+         XDG_STATE_HOME=str(t/'state'),XDG_CONFIG_HOME=str(t),XDG_RUNTIME_DIR=str(rt),

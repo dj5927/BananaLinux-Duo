@@ -7,7 +7,7 @@ def need(ok,msg):
     if not ok:raise ValueError(msg)
 def run(*cmd):
     return subprocess.check_output(cmd)
-def replay(raw,helper,work):
+def replay(raw,helper,work,stage=None):
     need(stat.S_ISREG(raw.lstat().st_mode),'regular image only')
     parts=json.loads(run('sfdisk','-J',raw))['partitiontable']
     need(parts['label']=='gpt' and parts['sectorsize']==512,'GPT')
@@ -48,14 +48,17 @@ def replay(raw,helper,work):
     for name,source in [('Image','Image'),(DTB,'dtbs/qcom/'+DTB)]:
         need((work/'a'/name).read_bytes()==(work/source).read_bytes(),'recovery copy')
     (work/'b').mkdir()
-    for name in ('Image',DTB):(work/'b'/name).write_bytes(b'synthetic fixture')
+    for name in ('Image',DTB):
+        data = (stage/name).read_bytes() if stage else b'synthetic fixture'
+        need(data,'empty slot B asset')
+        (work/'b'/name).write_bytes(data)
     call('SLOT=a;set_default b')
     check(entry,'b',b)
     check(backup,'a',a)
     call('SLOT=b;duolite_prepare b;set_default a')
     check(entry,'a',a)
     check(backup,'b',b)
-    print('PASS factory files, original kernel and DTB retained, UUID switch A -> B -> A with simulated B')
+    print('PASS factory files, original kernel and DTB retained, UUID switch A -> B -> A with', 'staged B' if stage else 'simulated B')
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         replay(Path(sys.argv[1]).resolve(strict=True),Path(sys.argv[2]),Path(tmp))

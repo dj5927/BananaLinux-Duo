@@ -1,0 +1,263 @@
+"""Offline Lite 122 -> 123 integration, ordinary files only. Python 3.11+."""
+import hashlib
+import io
+import json
+from pathlib import Path
+import runpy
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+BUILD, CACHE = map(Path, sys.argv[1:])
+IDENTITY = 'etc/banana/private-ota-identity.json'
+DTB = 'sm6125-retroid-pocket-duo-lite.dtb'
+
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def read_image(work, label, number, expected):
+    raw = CACHE / f'DuoLite-Front-{label}-PRIVATE-UNTESTED.img'
+    need(stat.S_ISREG(raw.lstat().st_mode), 'regular image required')
+    root = work / f'{number}.sqfs'
+    h = hashlib.sha256()
+    start = 557056 * 512
+    end = None
+    with raw.open('rb') as stream, root.open('xb') as out:
+        while chunk := stream.read(4 << 20):
+            offset = stream.tell() - len(chunk)
+            h.update(chunk)
+            if offset == start:
+                need(chunk[:4] == b'hsqs', 'missing squashfs')
+                length = struct.unpack_from('<Q', chunk, 40)[0]
+                need(0 < length <= 1 << 30, 'A overflow')
+                end = start + ((length + 4095) // 4096) * 4096
+            if end and offset < end:
+                out.write(chunk[:end-offset])
+    need(h.hexdigest() == expected, 'unexpected factory image')
+    meta = json.loads(subprocess.check_output(['unsquashfs','-cat',root,IDENTITY]))
+    need(meta['release'] == f'0.8.0.{number}-beta7' and meta['board'] == 'duolite'
+         and meta['family'] == 'duolite-rgds-v1', 'wrong identity')
+    need(meta['source_receipt_sha256'] == digest(BUILD/f'lite{number}'/'source.json'),
+         'source receipt mismatch')
+    print('PASS pinned image SHA256', label, root.stat().st_size)
+    return raw, root, meta
+
+
+def package(t, p, raw, root, meta):
+    name = 'banana-duolite-rgds-' + t.version + '.update.tar'
+    t.archive = t.d/name
+    members = {'rootfs.squashfs':root}
+    for key, source in [('Image','Image'), (DTB,'dtbs/qcom/'+DTB)]:
+        members[key] = t.d/key
+        subprocess.run(['mcopy','-i',str(raw)+'@@16777216','::/'+source,members[key]], check=True)
+    for key, data in [('board',p.ota.FAMILY), ('family',p.ota.FAMILY),
+                      ('VERSION',(t.version+'\n').encode())]:
+        members[key] = t.d/key
+        members[key].write_bytes(data)
+    hashes = {k:dict(bytes=v.stat().st_size, sha256=digest(v)) for k,v in members.items()}
+    members['sha256sums'] = t.d/'sha256sums'
+    members['sha256sums'].write_text(''.join(hashes[k]['sha256']+'  '+k+'\n' for k in sorted(hashes)))
+    with tarfile.open(t.archive,'w',format=tarfile.USTAR_FORMAT) as tar:
+        for key, path in sorted(members.items()):
+            item = tarfile.TarInfo(name[:-4]+'/'+key)
+            item.size = path.stat().st_size
+            with path.open('rb') as stream:
+                tar.addfile(item, stream)
+    m = dict(t.m, tag='v'+t.version, release=t.version, from_releases=[t.current],
+             archive=dict(name=name, bytes=t.archive.stat().st_size, sha256=digest(t.archive)),
+             members=hashes, owner_firmware_policy_sha256=t.policy,
+             source_receipt_sha256=meta['source_receipt_sha256'])
+    md, sig = t.sign(m)
+    (t.d/(name+'.release-manifest.json')).write_bytes(md)
+    (t.d/(name+'.release-manifest.sig')).write_bytes(sig)
+    (t.d/'SHA256SUMS-duolite-rgds.txt').write_text(m['archive']['sha256']+'  '+name+'\n')
+    rows = t.feed(m,md)
+    for asset in rows[0]['assets']:
+        asset['size'] = (t.d/asset['name']).stat().st_size
+    (t.d/'api').write_text(json.dumps(rows))
+    return m, md, sig
+
+
+def write_slot(qa, stage, member):
+    target = stage.parent/'regular-slot-b'
+    size = member['bytes']
+    with target.open('xb') as out:
+        out.seek(size)
+        out.write(b'Z'*64)
+    shell = """set -eu
+i=0
+cut=$6
+private_still_same() { i=$((i+1)); [ "$i" != "$cut" ]; }
+fail() { echo "$*" >&2; exit 1; }
+status() { echo "$*"; }
+hash_of() { sha256sum "$1" | cut -d' ' -f1; }
+uncache() { :; }
+. "$1"
+leaf_copy_verified_root "$2" "$3" "$4" "$5"
+"""
+    cmd = ['sh','-c',shell,'test',qa/'duolite-leaf-root-writer',stage/'rootfs.squashfs',
+           target,str(size),member['sha256']]
+    result = subprocess.run(cmd+['3'],capture_output=True)
+    need(result.returncode == 1 and b'changed before inactive root chunk' in result.stderr,
+         'card change did not abort write')
+    with target.open('rb') as check, (stage/'rootfs.squashfs').open('rb') as src:
+        need(check.read(16<<20) == src.read(16<<20) and check.read(4096) == bytes(4096),
+             'unexpected interrupted extent')
+    subprocess.run(cmd+['0'],check=True,stdout=subprocess.PIPE)
+    with target.open('rb') as check:
+        check.seek(size)
+        need(check.read() == b'Z'*64, 'overrun')
+    print('PASS interrupted write, retry, read-back, sentinel',size)
+
+def download(online, t, index, url):
+    archive = t.archive
+    total = archive.stat().st_size
+    part = archive.parent/'partial'
+    cut = 3 * 256 * 1024
+    offsets = []
+
+    for client, size in [(online.HTTP(),total), (online.DirectHTTP(),online.F.feed.MAX_ARCHIVE+1)]:
+        try:
+            client.transfer(url,part,size,lambda _:None)
+        except ValueError as error:
+            need(str(error) == 'archive size outside policy', 'unexpected limit error')
+        else:
+            raise ValueError('archive limit lost')
+
+    class Offline(online.DirectHTTP):
+        def request(self, target, offset=0):
+            online.exact_url(target)
+            if target != url:
+                path = index if target == online.FEED else t.d/target.rsplit('/',1)[1]
+                response = path.open('rb')
+                response.status = 200
+                return response
+            offsets.append(offset)
+            if not offset:
+                with archive.open('rb') as stream:
+                    response = io.BytesIO(stream.read(cut))
+                response.status = 200
+            else:
+                response = archive.open('rb')
+                response.seek(offset)
+                response.status = 206
+                start = offset + int(len(offsets) == 2)
+                response.headers = {'Content-Range':f'bytes {start}-{total-1}/{total}'}
+            return response
+
+    updates = t.d/'updates'
+    updates.mkdir(mode=0o700)
+
+    def trust(md,sig):
+        return dict(release_key=t.pk, pinned_key_sha256=t.pin,
+                    installed_policy_sha256=t.policy, work_parent=t.d)
+
+    controller = online.DirectController(updates,Offline(),'duolite',t.current,'on',trust)
+    need(controller.check()['latest'] == t.version, 'unexpected version')
+    part = updates/online.PARTIAL/archive.name
+    for reason in ('download stopped before signed size','bad resumed range',None):
+        try:
+            final = controller.download()
+        except ValueError as error:
+            need(str(error) == reason and part.stat().st_size == cut, 'partial transfer failed')
+        else:
+            need(reason is None, 'accepted invalid transfer')
+    need(offsets == [0,cut,cut], 'unexpected resume sequence')
+    print('PASS interrupted download, invalid range rejected, valid range resumed')
+    need(online.list_direct(updates,t.current,trust,lambda:None) == [(final,t.version)],
+         'downloaded package not listed')
+    return final
+
+
+def check_pin(root, fixture, t):
+    def read(name):
+        return subprocess.check_output(['unsquashfs','-cat',root,'etc/banana/leaf-ota-'+name])
+
+    need(read('enabled') == fixture['online'].MARKER, 'bootstrap disabled')
+    cfg = json.loads(read('profile.json'))
+    with tempfile.TemporaryDirectory(dir=t.d) as folder:
+        pin = fixture['p'].key_fingerprint(read('release-public.pem'),Path(folder))
+    need(pin == cfg['release_key_sha256'] and pin != t.pin, 'installed release pin')
+    return pin
+
+
+def main(work):
+    oldraw, oldroot, old = read_image(work, 'Perf122', 122,
+        '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b')
+    raw, root, new = read_image(work, 'Pair123', 123,
+        '75d73ffd2768485f227eb1de52a903afc068ea782fa085b11330637f31188797')
+    for field in ('owner_id','layout','key_sha256','mode','owner_firmware_receipt_sha256'):
+        need(old[field] == new[field], 'identity drift: '+field)
+    qa = work/'qa'
+    shutil.copytree(BUILD/'lite122/qa-ota',qa,ignore=shutil.ignore_patterns('__pycache__'))
+    for path in qa.iterdir():
+        if path.is_file() and not path.name.startswith('test'):
+            path.write_bytes(subprocess.check_output(['unsquashfs','-cat',oldroot,
+                                                      'usr/libexec/banana/'+path.name]))
+    client = qa/'duolite-leaf-online'
+    source = client.read_text()
+    for before, after, count in runpy.run_path(str(HERE.parent/'fix.py'))['transport']:
+        need(source.count(before) == count, 'unexpected installed transport')
+        source = source.replace(before, after)
+    installed = subprocess.check_output(['unsquashfs','-cat',CACHE/'root-Ota124.squashfs',
+                                         'usr/libexec/banana/duolite-leaf-online'])
+    need(source.encode() == installed, '124 installed transport mismatch')
+    client.write_bytes(installed)
+    fixture = runpy.run_path(str(qa/'test-direct-prebuilt-root.py'))
+    t = fixture['Tests']()
+    t.setUp()
+    try:
+        need(check_pin(oldroot,fixture,t) == check_pin(root,fixture,t), 'release pin changed')
+        t.current, t.version = old['release'], new['release']
+        t.policy = old['owner_firmware_receipt_sha256']
+        m, md, sig = package(t,fixture['p'],raw,root,new)
+        index = t.d/'compact'
+        previous = t.d/'empty'
+        previous.write_text('[]')
+        subprocess.run([sys.executable,'-B',HERE.parent/'index96.py','--policy',qa,
+                        '--previous',previous,'--api',t.d/'api','--assets',t.d,'--key',t.pub,
+                        '--pin',t.pin,'--firmware-policy',t.policy,'--current',t.current,
+                        '--output',index],check=True)
+        rows = json.loads(index.read_bytes())
+        f = fixture['f']
+        for version, signature in [(t.version,sig),(t.current,bytes(64))]:
+            try:
+                f.verify_release_metadata(rows,'duolite',version,'on',md,signature,t.pk,
+                    t.pin,t.policy,t.d,profile=f.DIRECT_PROFILE)
+            except ValueError:
+                continue
+            raise ValueError('replay or invalid signature accepted')
+        temp = download(fixture['online'],t,index,rows[0]['assets'][0]['browser_download_url'])
+        t.archive.unlink()
+        temp.rename(t.archive)
+        stage = t.d/'stage'
+        _, verified = f.verify_direct_package(rows,'duolite',t.current,'on',md,sig,
+            t.pk,t.pin,t.policy,t.archive,stage,t.d)
+        need(verified == m, 'manifest changed')
+        print('PASS compact index, signature rejection, replay rejection, full extraction')
+        write_slot(qa,stage,m['members']['rootfs.squashfs'])
+        boot = work/'boot-test'
+        boot.mkdir()
+        runpy.run_path(str(HERE.parent/'test-factory.py'))['replay'](
+            oldraw,qa/'update-duolite-boot',boot,stage)
+    finally:
+        t.tearDown()
+
+
+if __name__ == '__main__':
+    tempfile.tempdir = '/dev/shm'
+    with tempfile.TemporaryDirectory() as tmp:
+        main(Path(tmp))

@@ -1,0 +1,5 @@
+d78045f9f0fb689cc45e4e26b61e7c1e50006d73437993cb1bc59fffc45520c8 usr/lib/banana/owner-saturn-test/libSDL2-2.0.so.0
+8dd0f4bdb83a588409981c589d09987369e0fc4a3d27775386bb1c49892a85e2 usr/lib/banana/owner-easycast-test/libSDL2-2.0.so.0
+f5aef832755059279d1d9584465f2ba7283e74e6e30d71595778983c89f95c4f usr/libexec/banana/pirry-owner-test-supervisor.py
+dc0bf6dcc2abfd3fc45e1e82c1bf7f877e511dc16d10d05f97909a3607c70786 usr/libexec/banana/run-pirry-owner-test
+9576348fcfcc05581a3ce3f0c43c311df02ffab1dc6583299b5b5824b9a80c1f usr/libexec/banana/run-owner-flycast

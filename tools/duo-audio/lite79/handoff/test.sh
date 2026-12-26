@@ -18,14 +18,30 @@ mkdir src
 cp "$ui/src/sound.cpp" src/
 patch --fuzz=0 -p1 <"$here/tail.patch"
 "$CC" -O2 -Wall -Werror "$graph/sdl3/client.c" -lSDL3 -o client
-"$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$ui" -I"$ui/src" menu.cpp "$ui/src/sound.cpp" -lasound -lpthread -o stock
-"$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$ui" -I"$ui/src" menu.cpp src/sound.cpp -lasound -lpthread -o fast
 ln -s "$root/usr/lib/banana/owner-gpu-test" candidate
 export PLUGIN="$root/usr/lib/alsa-lib" SDL71_CANDIDATE=1 TEST_FRAMES=960
-for i in 1 2 3;do
+case "${3:-repeat}" in
+    repeat) runs=(1 2 3);;
+    timings) runs=(20 120 180);;
+    *) exit 2;;
+esac
+for i in "${runs[@]}";do
+    fixture=menu.cpp
+    if [[ ${3:-repeat} == timings ]];then
+        fixture="cue$i.cpp"
+        grep -Fq 'sleep_for(60ms)' menu.cpp
+        sed "s/sleep_for(60ms)/sleep_for(${i}ms)/" menu.cpp >"$fixture"
+    fi
+    if [[ $i == 1 || ${3:-repeat} == timings ]];then
+        "$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$ui" -I"$ui/src" "$fixture" "$ui/src/sound.cpp" -lasound -lpthread -o stock
+        "$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$ui" -I"$ui/src" "$fixture" src/sound.cpp -lasound -lpthread -o fast
+    fi
     for kind in stock fast;do
         ln -sfn "$kind" menu-handoff
         python3 -Bu graph.py "$root" "$root" "$root/usr/share/pipewire" --handoff --phase-trace --cold "$root/usr/share/banana/front-audio/client.conf" >"$kind$i.log" 2>&1 || echo failed >>"$kind$i.log"
     done
 done
+if [[ ${3:-repeat} == timings ]];then
+    exec python3 -B "$here/timings.py" .
+fi
 python3 -B "$here/summary.py" "$graph/sdl3/startup"

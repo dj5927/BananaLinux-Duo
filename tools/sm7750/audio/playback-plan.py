@@ -55,10 +55,20 @@ def discover(root, profile):
 
 def plan(root, profile, inspect=os.lstat):
     entries = discover(root, profile)
-    for name, dev in entries.values():
-        info = inspect(root/'dev/snd'/name)
-        require(stat.S_ISCHR(info.st_mode) and info.st_rdev == dev, 'device differs from sysfs')
+    def snapshot():
+        directory = root/'dev/snd'
+        parent = inspect(directory)
+        require(stat.S_ISDIR(parent.st_mode), 'sound directory changed or symlinked')
+        identities = [(parent.st_dev, parent.st_ino)]
+        for name, dev in entries.values():
+            info = inspect(directory/name)
+            require(stat.S_ISCHR(info.st_mode) and info.st_rdev == dev, 'device differs from sysfs')
+            identities.append((info.st_dev, info.st_ino))
+        return identities
+
+    initial = snapshot()
     require(entries == discover(root, profile), 'inventory changed')
+    require(initial == snapshot(), 'device nodes replaced during discovery')
     return {key: dict(name=name, major=os.major(dev), minor=os.minor(dev))
             for key, (name, dev) in entries.items()}
 

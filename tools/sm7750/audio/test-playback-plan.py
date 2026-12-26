@@ -22,6 +22,7 @@ class Playback(unittest.TestCase):
         self.sound = self.root/'sys/class/sound'
         self.sound.mkdir(parents=True)
         self.data = {}
+        self.directory = SimpleNamespace(st_mode=stat.S_IFDIR, st_dev=1, st_ino=1)
         self.profile = 'retroid-duo'
         self.identity(self.profile)
         (self.dt/'sound/model').write_bytes(audio.MODEL)
@@ -48,9 +49,11 @@ class Playback(unittest.TestCase):
             path.mkdir()
             (path/'dev').write_text(f'116:{number}\n')
             (self.sound/name).symlink_to(path)
-            self.data[name] = SimpleNamespace(st_mode=stat.S_IFCHR, st_rdev=os.makedev(116, number))
+            self.data[name] = SimpleNamespace(st_mode=stat.S_IFCHR, st_dev=1, st_ino=number+10, st_rdev=os.makedev(116, number))
 
     def inspect(self, path):
+        if path == self.root/'dev/snd':
+            return self.directory
         self.assertEqual(path.parent, self.root/'dev/snd')
         self.assertIn(path.name, ('controlC2', 'pcmC2D0p', 'pcmC2D1p'))
         return self.data[path.name]
@@ -97,6 +100,34 @@ class Playback(unittest.TestCase):
         item.st_mode = stat.S_IFCHR
         item.st_rdev = os.makedev(116, 41)
         with self.assertRaises(ValueError): self.check()
+
+    def test_symlink_directory(self):
+        self.directory.st_mode = stat.S_IFLNK
+        with self.assertRaises(ValueError): self.check()
+
+    def test_reused_device_number(self):
+        for target in [self.directory, self.data['pcmC2D0p'], self.data['pcmC2D1p'],
+                       self.data['controlC2']]:
+            count = 0
+            def inspect(path):
+                nonlocal count
+                if path.name == 'snd':
+                    count += 1
+                    if count == 2:
+                        target.st_ino += 1000
+                return self.inspect(path)
+            with self.assertRaisesRegex(ValueError, 'nodes replaced'):
+                audio.plan(self.root, self.profile, inspect)
+
+    def test_removed_after_discovery(self):
+        seen = set()
+        def inspect(path):
+            if path.name == 'pcmC2D1p' and path in seen:
+                raise FileNotFoundError(path)
+            seen.add(path)
+            return self.inspect(path)
+        with self.assertRaises(FileNotFoundError):
+            audio.plan(self.root, self.profile, inspect)
 
     def test_rebind(self):
         def change(path):

@@ -20,3 +20,12 @@ must recheck identity on actual open and after hotplug.
 Lab53 still loads only the GPU feature and leaves the session sound directory
 empty. The diagnostic is not installed in that image. sysfs card parentage
 and endpoints still require confirmation on both physical models.
+
+The read-only plan also compares filesystem and inode numbers on two passes
+over the sound directory and the three endpoints. A symlinked sound directory,
+replacement using the same major/minor numbers, and removal between passes
+are rejected. A successful snapshot still has a lifetime limited to the check.
+It must never substitute for verifying the actual opened device.
+
+Eleven synthetic tests passed on the host and with Lab82 ARM64 Python under
+QEMU. No hardware, audio stream or mixer was accessed by these tests.

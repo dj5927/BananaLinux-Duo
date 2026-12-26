@@ -13,7 +13,11 @@ SUM
 )
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-cp -a "$src" "$tmp/ucm"
+if [[ ${2:-} == --playback-only ]]; then
+    python3 -B "$(dirname "$0")/playback-ucm.py" "$root" "$tmp/ucm"
+else
+    cp -a "$src" "$tmp/ucm"
+fi
 cd "$tmp/ucm"
 mkdir -p conf.virt.d
 ln -s "../conf.d/eliza/$name" "conf.virt.d/$name"
@@ -38,3 +42,13 @@ done
 check JackHWMute/Headphones Speaker
 check JackControl/Headphones "Headphone Jack"
 echo 'PASS virtual ELIZA speaker, headphones, priorities, stereo and jack mute'
+if [[ ${2:-} == --playback-only ]]; then
+    for device in Mic Headset; do
+        if query "CapturePCM/$device" >"$tmp/result" 2>"$tmp/missing"; then
+            echo "unexpected capture PCM for $device" >&2
+            exit 1
+        fi
+        grep -Fq "failed to get CapturePCM/$device/HiFi: No such file or directory" "$tmp/missing"
+    done
+    echo 'PASS virtual ELIZA mic and headset capture absent'
+fi

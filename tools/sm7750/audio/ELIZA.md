@@ -31,3 +31,21 @@ Real boot still enables GPU only. The session selects a null ALSA playback
 device. Hardware discovery, speaker calibration, live jack switching,
 latency and sound output remain unverified. Do not enable output merely
 by removing the muted configuration.
+
+## Lab101 playback-only staging
+
+Run bash test-eliza.sh ROOT --playback-only against a mounted private
+Lab101 tree. The original Armada HiFi verb enables two TX mixers alongside
+the two playback paths. playback-ucm.py copies the UCM directory into a
+new isolated destination, removes those TX commands from both sequences
+and omits the Mic and Headset capture devices. It preserves speaker and
+headphone values, the card ID substitutions, jack behavior and author
+header. It rejects changed inputs. No system UCM files are replaced.
+
+Both model views passed the original and playback-only virtual ALSA tests
+under ARM64 QEMU. The playback-only HiFi SHA-256 is
+75edcd8946e3e73ad5116729c40dc60974f03d694bd28a9ee31eb5a7ad012bfc.
+The simulated GPU/PAS/audio plans resolved 13 requested modules on Duo and
+14 on Duo Lite Plus. Each rejected a missing PAS prerequisite, a changed
+amplifier firmware digest and an incomplete module inventory. The lab
+receipt is still GPU only. No mixer writes or module insertions took place.

@@ -19,3 +19,38 @@ SHA-256 · bananafront
 ~~~
 ad66f997665a0879c34a639383f2db8cb4edb4541644f75f5f6d6cf238ddbf85
 ~~~
+
+## 비공개 SD 이미지와 PS2 회귀 시험
+
+기존 149 빌드 디렉터리와 전용 캐시가 필요하다. X는 이 문서의 디렉터리다.
+이미 생성한 경로를 재사용하지 않는다. SD 장치를 열거나 실제 슬롯을 전환하지 않는다.
+
+~~~bash
+export TMPDIR=/dev/shm
+bash "$X/test.sh"
+bash "$X/build.sh"
+unshare -m --propagation private bash "$X/image.sh"
+bash "$X/regression.sh"
+bash "$X/pad.sh"
+bash "$X/../front-ota/transport130/ota.sh" --installed-149
+bash "$X/../front-ota/transport130/ota.sh" --installed-145-to-150
+~~~
+
+PS2 입력 시험은 150의 UI 소스에 시험 전용 입력 파이프를 추가하고 ARM64로 빌드해
+150 루트의 라이브러리와 리소스로 실행한다. 배포 바이너리에 시험 입력 코드를 넣지 않는다.
+한국어·영어, MODE·F1, 방향축·버튼·스틱을 조합한 12회 모두 성능 설정 진입과
+3~6행 이동, 좌우 변경, 터치 재진입, 메뉴 닫기를 확인했다. 각 회차에서 설정 파일의
+내부 해상도 1.5배와 좌우 왕복 후 EE 속도·건너뛰기·빨리 감기 자동값을 확인했다.
+실제 게임과 UI가 패드를 동시에 여는 상황 및 실제 게임 속도는 별도 실기 확인 대상이다.
+
+## SD 이미지 SHA-256
+
+~~~
+bc35566300f6a5bf496c63cee43ac623888246263eefdce56b04c8610cf020dc  DuoLite-Front-Cadence150-PRIVATE-UNTESTED.img
+742a408122b3ada29219c25ebaeeb1e74cca1df2942a994bdf04c5f5257f04d5  DuoLite-Front-Cadence150-PRIVATE-UNTESTED.img.gz
+~~~
+
+149에서 150, 145에서 150으로 각각 오프라인 모의 시험을 통과했다.
+다운로드 두 차례 중단 후 재개, 서명 오류와 재전송 거부, 쓰기 중단 후 재시도,
+다시 읽기와 A→B→A 전환을 포함한다. 실제 GitHub 채널이나 기기의 슬롯은 변경하지 않았다.
+149와 150의 13,796개 항목 중 버전 정보 4개와 bananafront, 검증 목록만 변경됐다.

@@ -1,4 +1,4 @@
-"""Offline Lite 122 -> 123 integration, ordinary files only. Python 3.11+."""
+"""Offline Lite paired-image integration, ordinary files only. Python 3.11+."""
 import hashlib
 import io
 import json
@@ -14,9 +14,17 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-if sys.argv[3:] not in ([],['--installed-125']):
-    raise ValueError('expected BUILD CACHE [--installed-125]')
-installed125 = bool(sys.argv[3:])
+if sys.argv[3:] not in ([],['--installed-125'],['--installed-127']):
+    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127]')
+previous_version = int(sys.argv[3][-3:]) if sys.argv[3:] else 122
+pairs = {122:123, 125:127, 127:129}
+images = {
+    122: ('Perf122', '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b'),
+    123: ('Pair123', '75d73ffd2768485f227eb1de52a903afc068ea782fa085b11330637f31188797'),
+    125: ('Pad125', '7de1e21a312d92f27d6d196324b4fd713502c545cd0ef52af30ed6e8a0db74c7'),
+    127: ('Priority127', 'd7c6325dbcc47e1faa79f06b4cbc21940ffd6ac9a3329ce7e29a3bf7921bdb3e'),
+    129: ('Step129', '644367707bc35052a7d67670fd18f0d9042d3b8eaf09f7ba09396077c1552be5'),
+}
 IDENTITY = 'etc/banana/private-ota-identity.json'
 DTB = 'sm6125-retroid-pocket-duo-lite.dtb'
 
@@ -198,30 +206,26 @@ def check_pin(root, fixture, t):
 
 
 def main(work):
-    if installed125:
-        oldraw, oldroot, old = read_image(work, 'Pad125', 125,
-            '7de1e21a312d92f27d6d196324b4fd713502c545cd0ef52af30ed6e8a0db74c7')
-        raw, root, new = read_image(work, 'Priority127', 127,
-            'd7c6325dbcc47e1faa79f06b4cbc21940ffd6ac9a3329ce7e29a3bf7921bdb3e')
-    else:
-        oldraw, oldroot, old = read_image(work, 'Perf122', 122,
-            '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b')
-        raw, root, new = read_image(work, 'Pair123', 123,
-            '75d73ffd2768485f227eb1de52a903afc068ea782fa085b11330637f31188797')
+    def load(number):
+        label, pin = images[number]
+        return read_image(work,label,number,pin)
+
+    oldraw, oldroot, old = load(previous_version)
+    raw, root, new = load(pairs[previous_version])
     for field in ('owner_id','layout','key_sha256','mode','owner_firmware_receipt_sha256'):
         need(old[field] == new[field], 'identity drift: '+field)
     qa = work/'qa'
-    shutil.copytree(BUILD/('lite125' if installed125 else 'lite122')/'qa-ota',qa,ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copytree(BUILD/f'lite{previous_version}'/'qa-ota',qa,ignore=shutil.ignore_patterns('__pycache__'))
     for path in qa.iterdir():
         if path.is_file() and not path.name.startswith('test'):
             path.write_bytes(subprocess.check_output(['unsquashfs','-cat',oldroot,
                                                       'usr/libexec/banana/'+path.name]))
     client = qa/'duolite-leaf-online'
-    if installed125:
-        # Exercise the shipped 125 client without applying any patches.
+    if previous_version != 122:
+        # Exercise the shipped client without applying any patches.
         successor = subprocess.check_output(['unsquashfs','-cat',root,
                                              'usr/libexec/banana/duolite-leaf-online'])
-        need(client.read_bytes() == successor, 'unexpected transport change in 127')
+        need(client.read_bytes() == successor, 'unexpected transport change across versions')
     else:
         source = client.read_text()
         for before, after, count in runpy.run_path(str(HERE.parent/'fix.py'))['transport']:

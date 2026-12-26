@@ -1,0 +1,64 @@
+"""One private playback session. No automatic retries or inherited volume."""
+import ctypes as c
+import select
+import time
+
+
+class Monitor:
+    def __init__(self, library):
+        self.lib = c.CDLL(str(library.resolve(strict=True)))
+        self.lib.eliza_create.argtypes = [c.c_int]
+        self.lib.eliza_create.restype = c.c_void_p
+        self.lib.eliza_next.argtypes = [c.c_void_p, c.c_int]
+        self.lib.eliza_next.restype = c.c_int
+        self.lib.eliza_destroy.argtypes = [c.c_void_p]
+        self.lib.eliza_destroy.restype = None
+        self.handle = None
+
+    def read(self, fd):
+        if not self.handle:
+            self.handle = self.lib.eliza_create(fd)
+            if not self.handle:
+                raise OSError('ELIZA subscription unavailable')
+            first = self.lib.eliza_next(self.handle, fd)
+            if first != -1:
+                raise ValueError('invalid initial jack state')
+            time.sleep(0.025)
+        state = self.lib.eliza_next(self.handle, fd)
+        if state not in (0, 1):
+            raise ValueError('unstable or unavailable jack')
+        return state
+
+    def close(self):
+        if self.handle:
+            self.lib.eliza_destroy(self.handle)
+            self.handle = None
+
+
+def serve(plan, route, library, root, model, control, commands, ucm, start, dispatch):
+    """Use fresh dedicated FDs per session. Caller closes both on any return.
+
+    dispatch(level) must not block. False ends the session. Never carry queued
+    commands across a route change. Supply a new muted server on the next call.
+    """
+    if commands == control or min(control, commands) < 0:
+        raise ValueError('distinct descriptors required')
+    poller = select.poll()
+    for fd in (control, commands):
+        poller.register(fd, select.POLLIN)
+    monitor = Monitor(library)
+    try:
+        with plan.jack_reader(root, model, control, monitor.read) as sample:
+            selected = sample()
+            with route.session(plan, root, model, control, monitor.read,
+                               ucm, start, selected) as level:
+                while True:
+                    events = dict(poller.poll(25))
+                    if any(mask != select.POLLIN for mask in events.values()):
+                        raise OSError('audio descriptor lost')
+                    if sample() != selected:
+                        raise ValueError('output changed')
+                    if commands in events and not dispatch(level):
+                        return
+    finally:
+        monitor.close()

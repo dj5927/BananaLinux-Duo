@@ -1,0 +1,84 @@
+#!/usr/bin/python3
+"""Keep UTC on the SD card without writing the shared PMIC counter."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+MIN_TIME = 1704067200
+MAX_TIME = 4102444800
+DATA = Path('/data/banana/clock-offset.json')
+RTC = Path('/sys/class/rtc/rtc0/since_epoch')
+
+
+def read_counter():
+    try:
+        raw = int(RTC.read_text().strip())
+        if 0 <= raw <= 0xffffffff:
+            return raw
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def estimate(saved, raw):
+    if not isinstance(saved, dict) or 'rtc' not in saved:
+        return None
+    wall, previous = saved.get('wall'), saved['rtc']
+    if type(wall) is not int or not MIN_TIME <= wall < MAX_TIME:
+        return None
+    if previous is None:
+        return wall
+    if type(previous) is not int or not 0 <= previous <= 0xffffffff:
+        return None
+    elapsed = 0 if raw is None else raw - previous
+    if not 0 <= elapsed <= 5 * 366 * 86400:
+        return wall
+    return wall + elapsed if wall + elapsed < MAX_TIME else wall
+
+
+def save(now, raw):
+    if not MIN_TIME <= now < MAX_TIME:
+        return 1
+    DATA.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', dir=DATA.parent,
+                                     prefix='.clock-', delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            json.dump({'wall': now, 'rtc': raw}, f)
+            f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
+            os.replace(tmp, DATA)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return 0
+
+
+def main(action):
+    try:
+        if action not in ('restore', 'save'):
+            return 2
+        now = int(time.time())
+        raw = read_counter()
+        if action == 'save':
+            return save(now, raw)
+        if not DATA.exists():
+            return 0
+        if DATA.stat().st_size > 512:
+            return 1
+        target = estimate(json.loads(DATA.read_text()), raw)
+        if target is None:
+            return 1
+        if now < target:
+            time.clock_settime(time.CLOCK_REALTIME, target)
+        return 0
+    except (OSError, ValueError, OverflowError) as e:
+        print('Duo Lite clock:', e, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1] if len(sys.argv) == 2 else ''))

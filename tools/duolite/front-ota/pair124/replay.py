@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141}
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142}
 modes = {f'--installed-{version}':version for version in pairs if version!=122}
 modes.update({'--retry-130':127, '':122})
 mode = sys.argv[3] if len(sys.argv)==4 else ''
@@ -24,6 +24,7 @@ swap_client = mode == '--retry-130'
 previous_version = modes[mode]
 retry_mode = swap_client or previous_version>=130
 images = {
+    142: ('Entry142', '9a0f3bd6458eeae7b967291767e1b3de05c5440a92e7dd5af7cf7946f1e50865'),
     141: ('Start141', '68d3b15c2a4665438a21e9ae8611b003e8ec1659890de57551355293e1fb5d76'),
     140: ('Arcade140', '02ba89332257416489020be700a11b31f434915286f4705865824a613950811f'),
     138: ('Face138', '94d70bac1c89cdfeea6b7ab899003c2db52f61918d9d455052cff6af69b353dc'),

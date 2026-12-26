@@ -1,0 +1,97 @@
+{
+  "reference_sections": 41,
+  "lite": {
+    "sections": 40,
+    "absent": [
+      "3ds_native",
+      "easycast033"
+    ],
+    "added": [
+      "ps2"
+    ],
+    "changed": [
+      "dreamcast",
+      "easyrpg",
+      "gameandwatch",
+      "mkxp",
+      "n3ds",
+      "pc98",
+      "pico-8",
+      "psp",
+      "saturn"
+    ],
+    "unresolved": [],
+    "cores": [
+      "banananes",
+      "bluemsx",
+      "dosbox_pure",
+      "fake08",
+      "fbneo",
+      "fceumm",
+      "fuse",
+      "gambatte",
+      "genesis_plus_gx",
+      "gpsp",
+      "kairo98",
+      "mednafen_ngp",
+      "mednafen_pce_fast",
+      "mednafen_wswan",
+      "mgba",
+      "mupen64plus_next",
+      "pcsx_rearmed",
+      "picodrive",
+      "snes9x",
+      "swanstation",
+      "vice_x64sc"
+    ]
+  },
+  "shared": {
+    "sections": 30,
+    "absent": [
+      "3ds_native",
+      "dodakvarter",
+      "dreamcast",
+      "easycast033",
+      "easyrpg",
+      "gameandwatch",
+      "mkxp",
+      "n3ds",
+      "nds",
+      "psp",
+      "rocknixdsstore",
+      "scummvm"
+    ],
+    "added": [
+      "ps2"
+    ],
+    "changed": [
+      "pc98",
+      "pico-8",
+      "psx"
+    ],
+    "unresolved": [],
+    "cores": [
+      "banananes",
+      "bluemsx",
+      "dosbox_pure",
+      "fake08",
+      "fbneo",
+      "fceumm",
+      "fuse",
+      "gambatte",
+      "genesis_plus_gx",
+      "gpsp",
+      "kairo98",
+      "mednafen_ngp",
+      "mednafen_pce_fast",
+      "mednafen_wswan",
+      "mgba",
+      "mupen64plus_next",
+      "pcsx_rearmed",
+      "picodrive",
+      "snes9x",
+      "swanstation",
+      "vice_x64sc"
+    ]
+  }
+}

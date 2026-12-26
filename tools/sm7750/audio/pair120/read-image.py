@@ -37,7 +37,7 @@ def check_regions(stream, pins, region):
             remaining -= n
 
 
-def verify(path):
+def verify(path, pins=PINS):
     require(stat.S_ISREG(path.lstat().st_mode), 'regular compressed file required')
     with gzip.open(path, 'rb') as stream:
         header = stream.read(512)
@@ -45,7 +45,7 @@ def verify(path):
         start, count = struct.unpack_from('<II', header, 446 + 2 * 16 + 8)
         require((start, count) == (3125248, 4194304), 'system region')
         require(stream.seek(start * 512) == start * 512, 'offset')
-        check_regions(stream, PINS, REGION)
+        check_regions(stream, pins, REGION)
         require(stream.tell() == 7319552 * 512, 'data boundary')
         while stream.read(1 << 20):
             pass

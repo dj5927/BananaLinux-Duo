@@ -4,6 +4,10 @@ import select
 import time
 
 
+class JackTransition(ValueError):
+    """Previously stable control reports a new, unconfirmed jack sample."""
+
+
 class Monitor:
     def __init__(self, library):
         self.lib = c.CDLL(str(library.resolve(strict=True)))
@@ -14,8 +18,12 @@ class Monitor:
         self.lib.eliza_destroy.argtypes = [c.c_void_p]
         self.lib.eliza_destroy.restype = None
         self.handle = None
+        self.stable = False
+        self.transition = False
 
     def read(self, fd):
+        if self.transition:
+            raise JackTransition("output changed during cleanup")
         if not self.handle:
             self.handle = self.lib.eliza_create(fd)
             if not self.handle:
@@ -25,14 +33,20 @@ class Monitor:
                 raise ValueError('invalid initial jack state')
             time.sleep(0.025)
         state = self.lib.eliza_next(self.handle, fd)
+        if state == -1 and self.stable:
+            self.transition = True
+            raise JackTransition('output changed or unstable')
         if state not in (0, 1):
             raise ValueError('unstable or unavailable jack')
+        self.stable = True
         return state
 
     def close(self):
         if self.handle:
             self.lib.eliza_destroy(self.handle)
             self.handle = None
+            self.stable = False
+        self.transition = False
 
 
 def serve(plan, route, library, root, model, control, commands, ucm, start, dispatch):

@@ -49,7 +49,7 @@ class Monitor:
         self.transition = False
 
 
-def serve(plan, route, library, root, model, control, commands, ucm, start, dispatch):
+def serve(plan, route, library, root, model, control, commands, ucm, start, dispatch, *, stop=None):
     """Use fresh dedicated FDs per session. Caller closes both on any return.
 
     dispatch(level) must not block. False ends the session. Never carry queued
@@ -57,6 +57,8 @@ def serve(plan, route, library, root, model, control, commands, ucm, start, disp
     """
     if commands == control or min(control, commands) < 0:
         raise ValueError('distinct descriptors required')
+    if stop is not None and stop.is_set():
+        return
     poller = select.poll()
     for fd in (control, commands):
         poller.register(fd, select.POLLIN)
@@ -67,7 +69,11 @@ def serve(plan, route, library, root, model, control, commands, ucm, start, disp
             with route.session(plan, root, model, control, monitor.read,
                                ucm, start, selected) as level:
                 while True:
+                    if stop is not None and stop.is_set():
+                        return
                     events = dict(poller.poll(25))
+                    if stop is not None and stop.is_set():
+                        return
                     if any(mask != select.POLLIN for mask in events.values()):
                         raise OSError('audio descriptor lost')
                     if sample() != selected:

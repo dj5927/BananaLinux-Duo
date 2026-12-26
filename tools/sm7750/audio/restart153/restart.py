@@ -2,7 +2,7 @@
 from collections import deque
 import time
 
-def run(broker, plan, route, library, root, model, acquire, *, clock=time.monotonic):
+def run(broker, plan, route, library, root, model, acquire, *, clock=time.monotonic, stop=None):
     """acquire(generation) supplies a fresh context for each playback route.
 
     Its context manager owns the dedicated control and command descriptors,
@@ -12,12 +12,14 @@ def run(broker, plan, route, library, root, model, acquire, *, clock=time.monoto
     generation = 0
     recent = deque()
     while True:
+        if stop is not None and stop.is_set():
+            return generation
         restart = False
         with acquire(generation) as resources:
             control, commands, mixer, start, dispatch = resources
             try:
                 broker.serve(plan, route, library, root, model, control,
-                             commands, mixer, start, dispatch)
+                             commands, mixer, start, dispatch, **({} if stop is None else {"stop":stop}))
             except broker.JackTransition as exc:
                 # Cleanup can sample the same transition while muting. Never
                 # convert a different underlying failure into a restart.
@@ -27,7 +29,7 @@ def run(broker, plan, route, library, root, model, acquire, *, clock=time.monoto
                 if cause is not None:
                     raise
                 restart = True
-        if not restart:
+        if not restart or (stop is not None and stop.is_set()):
             return generation
         now = clock()
         while recent and now - recent[0] >= 2:

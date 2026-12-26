@@ -98,6 +98,18 @@ class Playback(unittest.TestCase):
                                     check(stream.fileno())
                     with self.assertRaises(OSError):
                         real_stat(node)
+                    with audio.playback_config(self.root, model, route) as (pin_config, pin, verify):
+                        index = 0 if route == 'speaker' else 1
+                        self.assertEqual(pin_config, f'pcm.!default {{ type hw card 2 device {index} }}\n')
+                        verify(pin)
+                        with (directory/name).open('r+b') as writer:
+                            verify(writer.fileno())
+                        other = 'pcmC2D1p' if index == 0 else 'pcmC2D0p'
+                        with (directory/other).open('r+b') as wrong:
+                            with self.assertRaises(ValueError):
+                                verify(wrong.fileno())
+                    with self.assertRaises(OSError):
+                        real_stat(pin)
             with audio.playback_node(self.root, model, 'speaker') as (node, check):
                 path = directory/'pcmC2D0p'
                 path.rename(directory/'old')

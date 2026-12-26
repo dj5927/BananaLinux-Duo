@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 
-def exercise_gain(cmd, env, client):
+def exercise_gain(cmd, env, client, guard=None):
     def output(name,*args):
         return sp.run(cmd(name,*args),env=env,capture_output=True,check=True,timeout=10).stdout
 
@@ -17,7 +17,14 @@ def exercise_gain(cmd, env, client):
     sink = str(nodes[0]['id'])
 
     from level import Level
-    volume = Level(lambda op,*values: output('wpctl',op,sink,*values))
+    def invoke(op, *values):
+        return output('wpctl', op, sink, *values)
+    if guard is None:
+        volume = Level(invoke)
+    else:
+        from guarded import open_level
+        child, pinned, validate = guard
+        volume = open_level(child, pinned, validate, invoke, child.terminate)
 
     def play(ident):
         sp.run(cmd(Path('probe').resolve(),str(ident),'4800'),
@@ -34,6 +41,9 @@ def exercise_gain(cmd, env, client):
     volume.command('set',0)
     play(3)
 
+
+    if guard is not None and volume.command("get") != 0:
+        raise ValueError("expected muted writer at shutdown")
 
 def verify_gain(data):
     active=[i for i in range(0,len(data),2) if max(abs(data[i]),abs(data[i+1]))>5]

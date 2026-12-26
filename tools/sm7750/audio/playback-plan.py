@@ -108,6 +108,20 @@ def playback_node(root, profile, route):
         os.close(parent)
 
 
+@contextmanager
+def playback_config(root, profile, route):
+    """Pin a single playback node and emit an isolated server-only ALSA config."""
+    with playback_node(root, profile, route) as (pinned, check):
+        name, number = discover(root, profile)[route]
+        match = re.fullmatch(r'pcmC(0|[1-9][0-9]?)D([01])p', name)
+        require(match and os.fstat(pinned).st_rdev == number, 'changed PCM identity')
+        card, device = map(int, match.groups())
+        require(device == {'speaker': 0, 'headphones': 1}[route], 'incorrect route')
+        config = f'pcm.!default {{ type hw card {card} device {device} }}\n'
+        check(pinned)
+        yield config, pinned, check
+
+
 def diagnose(root, profile, inspect=os.lstat):
     """Classify registration separately from visibility in the caller's /dev."""
     try:

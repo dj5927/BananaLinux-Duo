@@ -87,5 +87,62 @@ class Waveform(unittest.TestCase):
                 verify_gain(damaged)
 
 
+class GuardTransitions(unittest.TestCase):
+    def test_retire_on_change(self):
+        from guarded import GuardedLevel
+        for trigger in ('before', 'set-volume', 'set-mute', 'after'):
+            with self.subTest(trigger=trigger):
+                sink=Sink()
+                stale=False
+                retired=[]
+                def check():
+                    if stale:
+                        raise ValueError('route changed')
+                def invoke(op,*args):
+                    nonlocal stale
+                    result=sink.invoke(op,*args)
+                    if trigger==op:
+                        stale=True
+                    return result
+                volume=GuardedLevel(invoke,check,lambda:retired.append(True))
+                if trigger=='after':
+                    volume.command('up',25)
+                if trigger in ('before','after'):
+                    stale=True
+                with self.assertRaisesRegex(ValueError,'route changed'):
+                    volume.command('set',50)
+                self.assertTrue(sink.muted)
+                if trigger in ('before','set-volume'):
+                    self.assertNotIn(('set-mute','0'), sink.events)
+                with self.assertRaises(RuntimeError):
+                    volume.command('set',10)
+                volume.close()
+                self.assertEqual(retired,[True])
+
+    def test_retire_on_mute_error(self):
+        from guarded import GuardedLevel
+        sink=Sink()
+        retired=[]
+        def invoke(op,*args):
+            if op=='set-mute' and args==('1',):
+                raise OSError('server unavailable')
+            return sink.invoke(op,*args)
+        volume=GuardedLevel(invoke,lambda:None,lambda:retired.append(True))
+        volume.command('set',25)
+        with self.assertRaises(OSError):
+            volume.command('set',0)
+        self.assertEqual(retired,[True])
+
+    def test_require_muted_start(self):
+        from guarded import GuardedLevel
+        sink=Sink()
+        sink.muted=False
+        retired=[]
+        with self.assertRaises(ValueError):
+            GuardedLevel(sink.invoke,lambda:None,lambda:retired.append(True))
+        self.assertTrue(sink.muted)
+        self.assertEqual(retired,[True])
+
+
 if __name__ == '__main__':
     unittest.main()

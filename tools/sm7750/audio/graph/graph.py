@@ -104,7 +104,20 @@ def exercise(args,t,bits):
         wait(ready)
         if args.gain:
             from gain import exercise_gain
-            exercise_gain(cmd,env,t/'client.conf')
+            if args.guard_writer:
+                wait(lambda: pcm.exists() and pcm.stat().st_size > 0)
+                fd = os.open(pcm, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
+                def validate(ref):
+                    if not os.path.samestat(os.fstat(ref), pcm.lstat()):
+                        raise ValueError('output file replaced')
+                try:
+                    server=processes[0]
+                    exercise_gain(cmd,env,t/'client.conf',(server,fd,validate))
+                    print('PASS owned sink writer and volume transitions')
+                finally:
+                    os.close(fd)
+            else:
+                exercise_gain(cmd,env,t/'client.conf')
         elif not args.cold:
             for ident,n in enumerate(frames,1):
                 sp.run(cmd(Path('probe').resolve(),str(ident),str(n)),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),check=True,timeout=15)
@@ -216,7 +229,10 @@ if __name__=='__main__':
     parser.add_argument('--require-clean',action='store_true',
                         help='fail on logged PipeWire graph or client xruns even when waveform checks pass')
     parser.add_argument('--phase-trace',action='store_true')
+    parser.add_argument('--guard-writer',action='store_true')
     args=parser.parse_args()
+    if args.guard_writer and not (args.gain and args.continuous):
+        parser.error('--guard-writer requires --gain --continuous')
     if args.idle_check and (args.continuous or not args.prime):
         parser.error('idle comparison requires --prime without --continuous')
     if args.nes:args.handoff=True

@@ -67,3 +67,50 @@ using the stream and resolve the card again. The check is point-in-time.
 The Linux host and Lab101 ARM64 Python under QEMU each passed 17 tests.
 Tests use real file descriptors with synthetic sysfs and character device
 metadata. No amplifier, PCM stream, gain or boot policy is changed here.
+
+## Route and volume check 108
+
+The private service can use playback_config(root, profile, route) in place
+of playback_node. It yields server-only ALSA config text, a pinned identity
+and a validation callback. The matching ELIZA card index comes from sysfs.
+The speaker uses playback device 0 and headphones use device 1. Keep the
+context alive until the private server has completely exited. The client
+must still use the private PipeWire socket. No control or capture interface
+is added to its environment.
+
+Inside the context, after the isolated server has opened its selected PCM
+while muted, call guarded.open_level(child, pinned, validate, invoke, retire).
+The child is the supervisor's own live Popen instance. Supply an invoke
+function targeting one verified sink, and a retire callback that stops the
+session. Always reap the server before selecting another route. Ask for
+command('get') on jack and device notifications and during health checks.
+The function checks a snapshot before and after control operations. It
+cannot prevent a device change between two checks. On failure it attempts
+mute and retires that session. It cannot guarantee a failed mixer obeys mute.
+
+Run the host tests from the audio directory. The process tests spawn their
+own cat children with temporary file descriptors. The device inventory and
+gain tests also run under the shared root's ARM64 Python.
+
+    python3 -B test-playback-plan.py
+    python3 -B graph/test-level.py
+    python3 -B graph/test-guarded.py
+
+Compile the numeric configuration test using the shared Buildroot compiler.
+It parses settings and never opens a device. Card 2 is the synthetic ELIZA
+card in the inventory tests, with a different device already at card 0.
+
+    "$CC" -O2 -Wall -Werror graph/test-route-config.c -lasound -o config
+    for n in 0 1; do
+        qemu-aarch64 -L "$ROOT" ./config "pcm.!default { type hw card 2 device $n }" 2 "$n"
+    done
+
+Use the graph test's probe executable and aligned 960-frame config from
+the shared build in a disposable working directory. GRAPH points to the
+absolute graph source directory. The file sink is used for the whole run.
+
+    python3 -B "$GRAPH/graph.py" "$ROOT" "$ROOT/usr/lib/banana/sm-audio-test" aligned --prime --gain --continuous --guard-writer --require-clean
+
+No actual sound devices are opened by these tests. The shared boot path
+remains muted. This change does not configure the board mixer, implement
+jack monitoring or qualify either model for physical playback.

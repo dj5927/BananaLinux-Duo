@@ -25,3 +25,11 @@
 ef35fc8bcbb19312576a9ffffcc07dda7504019749e7fb5d19a4ae4d5bc57154  Duo-DuoLitePlus-Lab116-PRIVATE-UNTESTED.img.gz
 db185e49f96e05c0d57d3027d5c6fd941fb0ed297c9347ec9abe85db7be98f4a  Duo-DuoLitePlus-Lab116-PRIVATE-UNTESTED.img
 ~~~
+
+## 서로 다른 버전의 A/B 모의 전환
+
+빌드 호스트에서 sm115와 sm116 옆의 새 빈 폴더에서 bash transition.sh 를 실행한다. 기존 두 빌드의 A 루트를 읽기 전용 입력으로 사용한다. 시험 파일의 A는 115차, B는 116차다. 각각의 init 소스를 유지하되 이 조합의 두 해시로 양쪽 프로그램을 다시 컴파일한다. 별도 FAT 파일에서 원본 커널 및 DTB, 두 initrd의 내용을 확인한다. 기존 115차와 116차 풀 이미지에 있는 init 두 쌍을 그대로 사용하거나 한쪽만 새로 만들면 혼합 슬롯 검사에서 거부된다. 따라서 비활성 루트만 교체하는 배포는 지원할 수 없다.
+
+빌드 호스트와 ARM64 QEMU에서 두 모델의 A→B 및 B→A 방향으로 시험 횟수 소진 시 복귀, 첫 부팅과 두 번째 부팅의 성공 확정을 총 24건 확인했다. 별도 slot-view/check-mount.sh에서 두 실제 루트의 경로를 realpath로 전달하고 mount와 fallback 검사를 수행했다. 임시 이미지의 손상, 매체 변경, 재시도 및 마운트 해제 검사도 통과했다.
+
+이 검사는 별도 로컬 파일에서 실행한다. OTA 패키지 서명, GitHub 다운로드, 실제 SD 기록, 전원 차단 중 두 부팅 항목 교체의 원자성, 물리 부팅 및 복구를 보장하지 않는다. 공용판은 아직 GPU 전용 사전 로드로 동작하고 Wi-Fi 관리 도구가 빠져 있다. 드라이버 파일만으로 무선 연결을 확인할 수 없다.

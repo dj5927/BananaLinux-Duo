@@ -14,16 +14,24 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147}
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147, 147:148}
 modes = {f'--installed-{version}':version for version in pairs if version!=122}
 modes.update({'--retry-130':127, '':122})
+# Local rehearsal only. Permit skipped versions when both endpoints
+# already have separately pinned lab images and use the installed client.
+direct = {f'--installed-{start}-to-{end}':(start,end)
+          for start in pairs for end in pairs.values()
+          if start >= 130 and end > pairs[start]}
+modes.update({name:path[0] for name,path in direct.items()})
 mode = sys.argv[3] if len(sys.argv)==4 else ''
 if sys.argv[3:] and (len(sys.argv)!=4 or not mode or mode not in modes):
     raise ValueError('expected BUILD CACHE ['+' | '.join(filter(None,modes))+']')
 swap_client = mode == '--retry-130'
 previous_version = modes[mode]
+target_version = direct[mode][1] if mode in direct else pairs[previous_version]
 retry_mode = swap_client or previous_version>=130
 images = {
+    148: ('Gba148', 'e4e7cc8cfbfb0e4ccbfcd85bf001d3b96d6276eec23bf017751c0947234051ba'),
     147: ('Clock147', '868dc4d08469f9f2365a1907c1d380e9cdc5db216d01636da7db76560863c5a9'),
     145: ('Release145', 'f692de82455f89fdadc80b1f261f2acae9835209a48cab1fdace3e58c5fc8a8c'),
     143: ('Ready143', '967a71669d7c03c9f3b4c2d186fad39e1943fcebe2b972c6e350256163c01b6c'),
@@ -235,8 +243,9 @@ def main(work):
         label, pin = images[number]
         return read_image(work,label,number,pin)
 
+    print(f'Checking installed {previous_version} -> {target_version}')
     oldraw, oldroot, old = load(previous_version)
-    raw, root, new = load(pairs[previous_version])
+    raw, root, new = load(target_version)
     for field in ('owner_id','layout','key_sha256','mode','owner_firmware_receipt_sha256'):
         need(old[field] == new[field], 'identity drift: '+field)
     qa = work/'qa'

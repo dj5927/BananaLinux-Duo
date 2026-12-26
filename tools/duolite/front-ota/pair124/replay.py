@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147, 147:148, 148:149, 149:150, 150:152, 152:165, 165:166, 166:167, 167:169}
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147, 147:148, 148:149, 149:150, 150:152, 152:165, 165:166, 166:167, 167:169, 169:170}
 modes = {f'--installed-{version}':version for version in pairs if version!=122}
 modes.update({'--retry-130':127, '':122})
 # Local rehearsal only. Permit skipped versions when both endpoints
@@ -31,6 +31,7 @@ previous_version = modes[mode]
 target_version = direct[mode][1] if mode in direct else pairs[previous_version]
 retry_mode = swap_client or previous_version>=130
 images = {
+    170: ('Route170', 'ea7e026cf5d09d2a1d3ad188456f934de9b0183bffb6777c712d8f19584759df'),
     169: ('Profile169', '96e014832c94042edfe0efb46c14681ac0b7434c0ef50c23e57e0f9d8ec7d6bd'),
     167: ('Psp167', '0d23016c7d838d86c46a46a9dbda07fc633be048e4ab70cf86b6702a0723da92'),
     166: ('Strip166', '3f5dc6e1120bdd9e6ca76d8be622db83cca5dc2fe567cf87a82de6b64d42c97d'),

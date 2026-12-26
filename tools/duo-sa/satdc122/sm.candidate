@@ -1,0 +1,5 @@
+c59d72ea1652891489a8b671d80891da07d98cd67ab02f70d3a9a501ee238076 usr/lib/banana/sm7750-saturn-test/libSDL2-2.0.so.0
+c59d72ea1652891489a8b671d80891da07d98cd67ab02f70d3a9a501ee238076 usr/lib/banana/sm7750-flycast-test/libSDL2-2.0.so.0
+c7bfe2999898987532b008327fec0d79b0e9a749251225a7753769e4f5a0ef5b usr/lib/banana/sm7750-flycast-test/flycast
+4c8a8374b5563565e0f57cb7dd0f93182fe1390e5bd2a48b379a88ea8aa9f0b6 usr/libexec/banana/sm7750/pirry/supervisor.py
+208973e3509db0ba2ee69e2934b10567ec264a832f96cfbf579f433e4e2b28c5 usr/libexec/banana/sm7750/dc/guest

@@ -1,0 +1,6 @@
+874b5124281f901ef241a989c04e88bbe60d2a4d27e78771470e37158ba713ff usr/libexec/banana/run-owner-ppsspp
+414a8804e81e5513bb4c5d73359ebce8c6b9f2b85db63a109f270e54e252d897 usr/libexec/banana/lite_status.py
+71f25729bf1f8b825226264b9f458985c7be30d3234d999b1b5c646ad9114e00 usr/lib/banana/owner-gpu-test/ppsspp/PPSSPPSDL
+d7add4704ae75932fbbb6a616adf1b06d9c7f9ba9ff822356084a7a561a4ce21 usr/bin/banana-ui
+26078429f9eb14666d681803803b1e55fda3f1105f4a203b0b4696d8c7bf49a2 usr/lib/banana/owner-gpu-test/ppsspp-owner-manifest.json
+335b56a0a7c7220b922b6562f46164dbb3b7d8dd154ed1af8b831398e9f6375a usr/lib/banana/owner-gpu-test/armsx2-owner-manifest.json

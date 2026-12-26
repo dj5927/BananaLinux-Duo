@@ -82,6 +82,29 @@ def playback_node(root, profile, route):
     before using it. Do not pass the sound directory or mixer to clients.
     """
     require(route in ('speaker', 'headphones'), 'not a playback route')
+    with _endpoint(root, profile, route) as pair:
+        yield pair
+
+
+@contextmanager
+def jack_reader(root, profile, control_fd, read):
+    """Borrow the service's read-only control descriptor. Never forward it."""
+    import fcntl
+    with _endpoint(root, profile, 'control') as (_, validate):
+        def sample():
+            validate(control_fd)
+            flags = fcntl.fcntl(control_fd, fcntl.F_GETFL)
+            require(not flags & os.O_PATH and flags & os.O_ACCMODE == os.O_RDONLY,
+                    'need a read-only control descriptor')
+            value = read(control_fd)
+            validate(control_fd)
+            require(type(value) is int and value in (0, 1), 'unknown headphone jack state')
+            return 'headphones' if value else 'speaker'
+        yield sample
+
+
+@contextmanager
+def _endpoint(root, profile, route):
     inventory = discover(root, profile)
     name, expected = inventory[route]
     directory = root/'dev/snd'

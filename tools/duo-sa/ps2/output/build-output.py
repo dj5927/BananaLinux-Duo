@@ -10,7 +10,9 @@ tools = Path(__file__).resolve().parent
 sys.path.insert(0, str(tools.parent/'publisher'))
 from linkfix import bind_publisher, check_engine, check_map
 
-tree, out, original, dest = (Path(p).resolve() for p in sys.argv[1:])
+args = sys.argv[1:]
+input98 = args[:1] == ['--input98']
+tree, out, original, dest = (Path(p).resolve() for p in args[int(input98):])
 sp.run(['sha256sum', '-c', tools/'result.sha256'], cwd=tree, check=True)
 dest.mkdir(mode=0o700)
 src = out/'build/banana-armsx2-28dba6071d25398032d830eda9ce3f675ac0e645'
@@ -29,6 +31,9 @@ for unit in ('GSHeadlessPresent.cpp', 'Main.cpp', 'armsx2-presenter.c'):
 for header in ('banana_owner_controls.h', 'banana_owner_profile.h'):
     shutil.copyfile(tree/'ps2'/header, dest/header)
 shutil.copyfile(tools/'owner-output.h', dest/'owner-output.h')
+if input98:
+    script = tools.parents[2]/'sm7750/ps2/input98/apply98.py'
+    sp.run([sys.executable, '-B', script, dest/'Main.cpp'], check=True)
 for name, unit in [('PCSX2', 'GSHeadlessPresent.cpp'), ('pcsx2-sdl', 'Main.cpp')]:
     folder = build/name.lower()
     d = folder/'CMakeFiles'/(name+'.dir')

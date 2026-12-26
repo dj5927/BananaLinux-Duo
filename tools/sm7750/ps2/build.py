@@ -44,6 +44,8 @@ for old,new in [
     if s.count(old)!=1:
         raise ValueError(old)
     s=s.replace(old,new)
+from input98.apply98 import apply
+s = apply(s,dest)
 (dest/'Main.cpp').write_text(s)
 for name, unit in [('PCSX2', 'GSHeadlessPresent.cpp'), ('pcsx2-sdl', 'Main.cpp')]:
     folder = build/name.lower()

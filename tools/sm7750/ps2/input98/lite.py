@@ -9,8 +9,8 @@ root, binary = [Path(arg).resolve() for arg in sys.argv[1:]]
 if root==Path('/') or (root/'etc/banana/board').read_text().strip()!='duolite':
     raise ValueError('expected Lite staging tree')
 info=json.loads((root/'etc/banana/private-ota-identity.json').read_bytes())
-if info['mode']!='private-owner-only-test' or info['release']!='0.8.0.98-beta7':
-    raise ValueError('expected private Pad98 staging overlay')
+if info['mode']!='private-owner-only-test' or info['release'] not in ('0.8.0.98-beta7','0.8.0.103-beta7'):
+    raise ValueError('expected private Pad98 or Wake103 staging overlay')
 base=root/'usr/lib/banana/owner-gpu-test'
 manifest=base/'armsx2-owner-manifest.json'
 engine=base/'armsx2/armsx2-sdl'

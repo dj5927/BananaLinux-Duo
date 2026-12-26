@@ -1,0 +1,36 @@
+--- a/src/sound.cpp
++++ b/src/sound.cpp
+@@ -515,0 +516 @@
++        Clock::time_point lastReplay{};
+@@ -769,0 +771,17 @@
++            bool unwritten = writingCue && at == 0;
++            auto abandon = [&] {
++                closeDev();
++                cur.reset();
++                // format holds the clip even if this was its final block.
++                // Never replay a prefix, a superseded cue or a launch handoff.
++                if (!unwritten || !format || closing || closeAfter || lastReplay == firstRequest)
++                    return;
++                std::lock_guard<std::mutex> lock(m);
++                if (stop || closeNow || !enabled || !duoOwned || queued ||
++                    Clock::now() - firstRequest >= std::chrono::milliseconds(250))
++                    return;
++                lastReplay = queuedAt = firstRequest;
++                queued = format;
++                closeAfterQueued = false;
++                if (trace) std::fprintf(stderr,"menu-audio retry-unwritten-cue\n");
++            };
+@@ -821,2 +839 @@
+-                        closeDev();
+-                        cur = nullptr;
++                        abandon();
+@@ -845 +862 @@
+-						closeDev(); cur = nullptr; break;
++						abandon(); break;
+@@ -856 +873 @@
+-					{ closeDev(); cur = nullptr; break; }
++					{ abandon(); break; }
+@@ -859 +876,2 @@
+-				retriedSuspend = retriedDuoError = false;
++				unwritten = false;
++                retriedSuspend = retriedDuoError = false;

@@ -31,6 +31,12 @@ def exercise(args,t,bits):
     fmt='S%dLE'%bits
     config=(args.config/'front.conf').read_text()
     if config.count('audio.format = S16LE')!=1:raise ValueError('unexpected base config')
+    if args.idle_check:
+        timeout='session.suspend-timeout-seconds = '+('180' if args.idle_check=='original' else '0')
+        if config.splitlines().count('        '+timeout)!=1 or 'node.always-process' in config:
+            raise ValueError('expected dedicated idle107 sink')
+        if args.idle_check=='control':
+            config=config.replace(timeout,'session.suspend-timeout-seconds = 1')
     if args.continuous:
         marker='node.pause-on-idle = false'
         if config.count(marker)!=1 or 'node.always-process' in config:
@@ -102,7 +108,25 @@ def exercise(args,t,bits):
         elif not args.cold:
             for ident,n in enumerate(frames,1):
                 sp.run(cmd(Path('probe').resolve(),str(ident),str(n)),env=dict(env,ALSA_CONFIG_PATH=str(t/'client.conf')),check=True,timeout=15)
-                time.sleep(.2)
+                if args.idle_check:
+                    # Inspect only our file sink, never the host sound devices.
+                    natural=args.idle_check in ('original','candidate')
+                    if natural and ident!=1:
+                        time.sleep(.25)
+                        continue
+                    time.sleep(185 if natural else 3)
+                    fds=Path('/proc')/str(processes[0].pid)/'fd'
+                    held=False
+                    for fd in fds.iterdir():
+                        try:
+                            held |= fd.samefile(pcm)
+                        except FileNotFoundError:
+                            continue
+                    print('after idle',ident,'sink open',held,flush=True)
+                    if held != (args.idle_check in ('keep','candidate')):
+                        raise ValueError('unexpected sink lifetime')
+                else:
+                    time.sleep(.2)
         if args.handoff:
             import handoff
             handoff.run(cmd,env,root,t,args.nes,args.phase_trace)
@@ -137,6 +161,12 @@ def exercise(args,t,bits):
         if len(active)<sum(frames):raise ValueError("short recording")
         split=active[sum(frames)-1]+2
     else:split=len(buf)
+    if args.idle_check in ('control','original'):
+        # Reopening ALSA's file plugin truncates it. This is not speaker loss.
+        if not buf or not any(abs(v)>200 for v in buf):
+            raise ValueError('control did not produce audio')
+        print('PASS idle control released sink')
+        return
     if not args.cold:verify(buf[:split],frames)
     if args.menu:
         marker=[i for i in range(split,len(buf),2) if abs(buf[i])>80]
@@ -175,6 +205,7 @@ if __name__=='__main__':
     for key in ['root','stage','config']:parser.add_argument(key,type=Path)
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument('--menu',action='store_true')
+    mode.add_argument('--idle-check',choices=('control','keep','original','candidate'))
     mode.add_argument('--gain',action='store_true')
     parser.add_argument("--prime",action="store_true")
     mode.add_argument('--cold',type=Path,metavar='CLIENT_CONF')
@@ -186,6 +217,8 @@ if __name__=='__main__':
                         help='fail on logged PipeWire graph or client xruns even when waveform checks pass')
     parser.add_argument('--phase-trace',action='store_true')
     args=parser.parse_args()
+    if args.idle_check and (args.continuous or not args.prime):
+        parser.error('idle comparison requires --prime without --continuous')
     if args.nes:args.handoff=True
     if args.phase_trace and not args.handoff:parser.error('--phase-trace requires --nes or --handoff')
     if args.handoff and not args.cold:parser.error('--handoff requires --cold CLIENT_CONF')
@@ -193,7 +226,7 @@ if __name__=='__main__':
         if args.prime or Path('/run/banana/asound.conf').exists():
             parser.error('cold test requires no priming delay or host route')
         args.menu=True
-    for bits in (16,32):
+    for bits in ((16,) if args.idle_check in ('original','candidate') else (16,32)):
         t=Path(tempfile.mkdtemp(prefix='sm-pcm-',dir='/tmp'))
         print(t,flush=True)
         try:

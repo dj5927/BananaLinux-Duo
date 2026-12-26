@@ -46,3 +46,18 @@ starts at the RetroArch subprocess, excluding the shell launcher and
 save setup. Audio acceptance is not acoustic latency. Leave this option
 off for the normal waveform checks. Run python3 -B test-phase-trace.py
 for the enabled and disabled paths.
+
+## Attribute logged xruns to handoff intervals
+
+Run `python3 -B test-xrun-timing.py` and then
+`python3 -B xrun_timing.py LOG ...` on complete handoff logs with
+`--phase-trace`. Each nested list represents one trace in file order.
+The intervals start at trace creation, launch, game exit, and home return.
+Elapsed times are microseconds from the corresponding interval boundary on
+the host observer clock. Log buffering and scheduling affect them.
+
+The command fails if it sees an xrun, an incomplete transition or counters
+that do not match the observed markers. A target error counted from a state
+line without a corresponding trace marker must be investigated separately.
+Use the waveform and stream checks as well. This diagnostic cannot establish
+either the cause of an xrun or an audible delay on the hardware.

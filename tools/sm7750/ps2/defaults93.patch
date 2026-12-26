@@ -1,0 +1,27 @@
+--- a/src/settings.cpp
++++ b/src/settings.cpp
+@@ -1131,0 +1132,21 @@
++            if(sm7750caps::board(board_()) && sm7750caps::gameRun("ps2","/usr/libexec/banana/run-ps2 %ROM%")) {
++                page("ps2","PlayStation 2");
++                const auto sec=emulatorDefaultsSection("PlayStation 2");
++                const bool ko = lang::current().code == "ko";
++                const char* automatic = ko ? "자동" : "Auto";
++                add(sec.c_str(),"gamepad",ko ? "에뮬레이터" : "Emulator",
++                    ko ? "게임별 설정이 우선하며 다음 실행부터 적용됩니다." : "Per-game settings take priority on the next launch.",
++                    "","ps2.owner_engine",{"ARMSX2"},{""},Item::INFO);
++                add(sec.c_str(),"screen",ko ? "내부 해상도" : "Internal resolution",
++                    ko ? "배율을 높이면 더 선명해지지만 느려질 수 있습니다. 출력 크기는 게임별로 설정합니다." : "Higher scales may reduce speed. Set output size separately per game.",
++                    df,"ps2.ps2_resolution",{automatic,"1x","1.5x","2x"},{"auto","1","1.5","2"});
++                add(sec.c_str(),"run",ko ? "EE 사이클 속도" : "EE cycle rate",
++                    ko ? "값을 낮추면 일부 게임에서 속도나 타이밍이 달라질 수 있습니다." : "Lower rates can affect game speed and timing.",
++                    df,"ps2.ee_cycle_rate",{automatic,ko ? "기본" : "Normal","-1","-2"},{"auto","0","-1","-2"});
++                add(sec.c_str(),"run",ko ? "EE 사이클 건너뛰기" : "EE cycle skip",
++                    ko ? "건너뛰면 일부 게임에서 움직임이 끊길 수 있습니다." : "Skipping cycles can cause stutter in some games.",
++                    df,"ps2.ee_cycle_skip",{automatic,ko ? "끄기" : "Off",ko ? "약하게" : "Mild"},{"auto","0","1"});
++                add(sec.c_str(),"run",ko ? "빨리 감기 속도" : "Fast forward speed",
++                    ko ? "빨리 감기 중 목표 배속입니다." : "Target speed during fast forward.",
++                    df,"ps2.turbo_speed",{automatic,"1.5x","2x"},{"auto","1.5","2"});
++            }
+@@ -2320 +2341 @@
+-			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"saturn","Sega Saturn"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"},{"ports","Ports"}})
++			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"ps2","PlayStation 2"},{"dreamcast","Dreamcast"},{"saturn","Sega Saturn"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"},{"ports","Ports"}})

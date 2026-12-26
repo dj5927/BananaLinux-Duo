@@ -14,11 +14,13 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-if sys.argv[3:] not in ([],['--installed-125'],['--installed-127']):
-    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127]')
-previous_version = int(sys.argv[3][-3:]) if sys.argv[3:] else 122
-pairs = {122:123, 125:127, 127:129}
+if sys.argv[3:] not in ([],['--installed-125'],['--installed-127'],['--installed-129'],['--retry-130']):
+    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127 | --installed-129 | --retry-130]')
+retry_mode = sys.argv[3:] == ['--retry-130']
+previous_version = 127 if retry_mode else int(sys.argv[3][-3:]) if sys.argv[3:] else 122
+pairs = {122:123, 125:127, 127:129, 129:130}
 images = {
+    130: ('Retry130', 'c48e0c84201bba10d12ad5a462024e6648e2228179f023ad993878d53cfe96d8'),
     122: ('Perf122', '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b'),
     123: ('Pair123', '75d73ffd2768485f227eb1de52a903afc068ea782fa085b11330637f31188797'),
     125: ('Pad125', '7de1e21a312d92f27d6d196324b4fd713502c545cd0ef52af30ed6e8a0db74c7'),
@@ -157,6 +159,13 @@ def download(online, t, index, url):
                 response.status = 200
                 return response
             offsets.append(offset)
+            if retry_mode and len(offsets)==2:
+                with archive.open('rb') as stream:
+                    stream.seek(offset)
+                    response = io.BytesIO(stream.read(cut))
+                response.status = 206
+                response.headers = {'Content-Range':f'bytes {offset}-{total-1}/{total}'}
+                return response
             if not offset:
                 with archive.open('rb') as stream:
                     response = io.BytesIO(stream.read(cut))
@@ -179,15 +188,16 @@ def download(online, t, index, url):
     controller = online.DirectController(updates,Offline(),'duolite',t.current,'on',trust)
     need(controller.check()['latest'] == t.version, 'unexpected version')
     part = updates/online.PARTIAL/archive.name
-    for reason in ('download stopped before signed size','bad resumed range',None):
+    for reason in ((None,) if retry_mode else ('download stopped before signed size','bad resumed range',None)):
         try:
             final = controller.download()
         except ValueError as error:
             need(str(error) == reason and part.stat().st_size == cut, 'partial transfer failed')
         else:
             need(reason is None, 'accepted invalid transfer')
-    need(offsets == [0,cut,cut], 'unexpected resume sequence')
-    print('PASS interrupted download, invalid range rejected, valid range resumed')
+    need(offsets == [0,cut,2*cut if retry_mode else cut], 'unexpected resume sequence')
+    print('PASS 130 client, two interruptions, automatic resume' if retry_mode else
+          'PASS interrupted download, invalid range rejected, valid range resumed')
     need(online.list_direct(updates,t.current,trust,lambda:None) == [(final,t.version)],
          'downloaded package not listed')
     return final
@@ -225,7 +235,11 @@ def main(work):
         # Exercise the shipped client without applying any patches.
         successor = subprocess.check_output(['unsquashfs','-cat',root,
                                              'usr/libexec/banana/duolite-leaf-online'])
-        need(client.read_bytes() == successor, 'unexpected transport change across versions')
+        expected = client.read_bytes()
+        if previous_version == 129:
+            update = runpy.run_path(str(HERE.parent/'transport130/apply.py'))['update']
+            expected = update(expected.decode()).encode()
+        need(expected == successor, 'unexpected transport change across versions')
     else:
         source = client.read_text()
         for before, after, count in runpy.run_path(str(HERE.parent/'fix.py'))['transport']:
@@ -234,6 +248,13 @@ def main(work):
         installed = subprocess.check_output(['unsquashfs','-cat',CACHE/'root-Ota124.squashfs',
                                              'usr/libexec/banana/duolite-leaf-online'])
         need(source.encode() == installed, '124 installed transport mismatch')
+        client.write_bytes(installed)
+    if retry_mode:
+        # Keep the 127 -> 129 signed fixture. Swap only the transport in the temporary QA tree.
+        update = runpy.run_path(str(HERE.parent/'transport130/apply.py'))['update']
+        installed = subprocess.check_output(['unsquashfs','-cat',CACHE/'root-Retry130.squashfs',
+                                             'usr/libexec/banana/duolite-leaf-online'])
+        need(update(client.read_text()).encode() == installed, '130 installed transport mismatch')
         client.write_bytes(installed)
     fixture = runpy.run_path(str(qa/'test-direct-prebuilt-root.py'))
     t = fixture['Tests']()

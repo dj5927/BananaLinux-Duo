@@ -15,9 +15,24 @@ ROW = re.compile(rb'duo-frame n=([1-9][0-9]{0,2}) span_ms=' + NUMBER +
 
 def summary(data):
     windows = []
+    paused = resumed = False
+    excluded = 0
     for line in data.splitlines():
+        if line == b'duo-frame-break pause':
+            paused = True
+            continue
+        if line == b'duo-frame-break resume':
+            paused = False
+            resumed = True
+            continue
         m = ROW.fullmatch(line)
         if not m:
+            continue
+        # SDL's accumulator is not reset by pausing. Its first emitted
+        # window after resume still spans the lower-menu interval.
+        if paused or resumed:
+            excluded += 1
+            resumed = False
             continue
         frames = int(m[1])
         span, fps, read, rotate, flip = map(float, m.groups()[1:])
@@ -29,10 +44,13 @@ def summary(data):
         if read + rotate + flip > span / frames + .03:
             continue
         windows.append((frames, span, read, rotate, flip))
+    counts = {'windows': len(windows)}
+    if excluded:
+        counts['excluded_menu_windows'] = excluded
     if not windows:
-        return {'windows': 0}
+        return counts
     total = sum(w[0] for w in windows)
-    result = dict(windows=len(windows), frames=total,
+    result = dict(counts, frames=total,
                   window_fps=round(total * 1000 / sum(w[1] for w in windows), 2))
     for index, key in enumerate(('read_ms','rotate_hud_ms','flip_ms'), 2):
         result[key] = round(sum(w[index]*w[0] for w in windows) / total, 3)

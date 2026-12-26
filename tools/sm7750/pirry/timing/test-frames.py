@@ -28,3 +28,19 @@ with tempfile.TemporaryDirectory() as tmp:
     path.write_bytes(b'x'+current+b'\n'+b' '*(65535-len(current)))
     assert collect(path)=={'windows':0}
 print('PASS three-decimal SDL phases and bounded log tail')
+
+pause = b'duo-frame-break pause'
+resume = b'duo-frame-break resume'
+def trace(*events):
+    return summary(b'\n'.join(events))
+
+assert trace(pause, resume, second)==dict(windows=0,excluded_menu_windows=1)
+assert trace(first, pause, resume, second, first)==dict(
+    windows=2,frames=240,window_fps=60.0,read_ms=2.0,rotate_hud_ms=1.0,
+    flip_ms=5.0,excluded_menu_windows=1)
+assert trace(resume,second,current)==dict(expected,excluded_menu_windows=1)
+assert trace(pause,first,resume,second,current)==dict(expected,excluded_menu_windows=2)
+assert trace(pause,resume,pause,resume,second,current)==dict(expected,excluded_menu_windows=1)
+assert trace(resume+b' extra',current)==expected
+assert trace(second,current)['window_fps']==5.0
+print('PASS lower-menu crossover excluded, consecutive 5 fps samples retained')

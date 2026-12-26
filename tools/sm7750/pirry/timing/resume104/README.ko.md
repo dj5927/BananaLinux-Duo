@@ -58,3 +58,13 @@ eaba29bfaf1acc481a2f384048b04a3fe5c6cd4a9a5551e6234beb6829686c90  DuoLite-Front-
 1cb2f8fa1d4b00d792c1bca6d7b7cfd3cbffb5f03cb83af4493d5c6124e21bf6  Duo-DuoLitePlus-Lab104-PRIVATE-UNTESTED.img.gz
 d4c1ef200ae2540f0958edd7188500220046fc4562dea57d90ea87e497b3f54f  Duo-DuoLitePlus-Lab104-PRIVATE-UNTESTED.img
 ~~~
+
+## 하단 메뉴와 프레임 측정 112
+
+기존 SDL2는 첫 GL 읽기부터 구간을 시작하고, 다음 구간의 시작은 직전 구간의 마지막 표시 확인 시점으로 잡는다. 하단 메뉴에서 YabauseExec을 멈추면 그 시간이 다음 표시 구간에 포함된다. 메뉴를 열어 둔 한 구간의 낮은 수치만으로 게임의 지속 속도를 판단할 수 없다.
+
+build.py와 stage.py 양쪽 명령의 첫 인자로 --pause-markers를 추가하면 두 기종용 후보 빌드가 하단 일시정지 진입과 복귀 시 표식을 한 번씩 남긴다. 옵션이 없으면 종전 104판을 유지한다. 기존 이미지에 포함된 바이너리에는 이 표식이 없다.
+
+frames.py는 일시정지 중과 복귀 직후 첫 측정 구간을 전체 통계에서 제외하고 excluded_menu_windows에 개수를 기록한다. 표식이 없는 과거 로그에서는 메뉴 시간을 분리할 수 없다. 시간 제한이나 렌더러는 변경하지 않았다. 실제 게임에서 계속 5fps가 나오는 현상은 별도 실기 분석이 필요하다.
+
+두 ARM64 실행 파일을 개별 빌드하고 임시 오버레이에서 버전, FPS 전환과 게임별 설정 48건을 확인했다. 기존 main.cpp와 비교한 변경은 표식 출력 두 줄이며 vdp2.cpp는 일치했다. 두 이미지의 ARM64 Python에서 합성 로그를 검사했다.

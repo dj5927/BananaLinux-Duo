@@ -5,7 +5,8 @@ import os
 import sys
 import tempfile
 
-root, candidate = map(lambda x: Path(x).resolve(strict=True),sys.argv[1:])
+trace = sys.argv[1:2] == ['--pause-markers']
+root, candidate = map(lambda x: Path(x).resolve(strict=True),sys.argv[2 if trace else 1:])
 if root == Path('/') or (root/'etc/banana/update-enabled').exists():
     raise ValueError('expected private staging root')
 tools = root/'usr/libexec/banana'
@@ -38,6 +39,9 @@ def read(path,sha):
     return data
 
 
+if trace:
+    new = ('284267f3f1d2c9bf2a41f66a05289630d1b9acb484b8d3edb2820ad64dc8d0c1' if lite else
+           '89d00f18f2534576eeed2e6d6bb1a22628bf31928f0a4227ae4ab170699935b5')
 read(engine,old)
 payload = read(candidate,new)
 script = read(sup,expected).replace(old.encode(),new.encode())

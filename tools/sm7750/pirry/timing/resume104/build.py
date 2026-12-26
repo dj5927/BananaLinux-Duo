@@ -4,7 +4,8 @@ import subprocess as sp
 import sys
 import resume
 
-source, fps, audio, threads, strip = [Path(p).resolve(strict=True) for p in sys.argv[1:]]
+trace = sys.argv[1:2] == ['--pause-markers']
+source, fps, audio, threads, strip = [Path(p).resolve(strict=True) for p in sys.argv[2 if trace else 1:]]
 here = Path.cwd()
 src = source/'yabause/src'
 build = source/'banana-build/src'
@@ -29,7 +30,10 @@ def compile_unit(name, text, config, extra):
 options = ['-I'+str(fps),'-I'+str(src/'retro_arena')]
 if shared:
     options += ['-I'+str(arena),'-std=c++17','-DBANANA_SM7750_OWNER_TEST']
-entry = compile_unit('main',resume.main(fps/'main.cpp',shared),main,options)
+text = resume.main(fps/'main.cpp',shared)
+if trace:
+    text = resume.markers(text)
+entry = compile_unit('main',text,main,options)
 vdp = compile_unit('vdp2',resume.limiter(src/'vdp2.cpp'),build/'CMakeFiles/yabause.dir',
                    ['-I'+str(src),'-I'+str(build)])
 link[link.index('CMakeFiles/yabause-retro-arena.dir/main.cpp.o')] = entry

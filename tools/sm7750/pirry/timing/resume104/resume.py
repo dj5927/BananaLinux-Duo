@@ -53,3 +53,13 @@ void frameSkipAndLimit() {
     framestoskip = 0;
     return;
   }''')
+
+
+def markers(text):
+    """A window spanning the lower menu includes wall time while paused."""
+    text = replace(text, '        lowerPaused = true;',
+                   '        if (!lowerPaused) fprintf(stderr, "duo-frame-break pause\\n");\n'
+                   '        lowerPaused = true;')
+    return replace(text, '        BananaSaturnResumed();',
+                   '        BananaSaturnResumed();\n'
+                   '        fprintf(stderr, "duo-frame-break resume\\n");')

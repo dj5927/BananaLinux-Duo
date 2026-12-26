@@ -1,0 +1,14 @@
+--- a/src/sound.cpp
++++ b/src/sound.cpp
+@@ -510 +510,4 @@
+-		const int TAIL = 15;
++		auto tailBlocks = [&] {
++            return frontClient && openRate==48000 && openCh==2 &&
++                routeConf.find("type pipewire")!=std::string::npos ? 6 : 15;
++        };
+@@ -563 +566 @@
+-						if (elapsed < TAIL * 10) tail = std::max(1, TAIL - int(elapsed / 10));
++						if (elapsed < tailBlocks() * 10) tail = std::max(1, tailBlocks() - int(elapsed / 10));
+@@ -785 +788 @@
+-					if (closeAfter || closing) tail = TAIL;
++					if (closeAfter || closing) tail = tailBlocks();

@@ -1,0 +1,12 @@
+--- a/menu.cpp
++++ b/menu.cpp
+@@ -17 +17,2 @@
+-        std::this_thread::sleep_for(700ms);
++        std::this_thread::sleep_for(60ms);
++        auto requested=std::chrono::steady_clock::now();
+@@ -19 +20,4 @@
+-        return sound.waitReleased(2500);
++        bool ok=sound.waitReleased(2500);
++        auto cost=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-requested).count();
++        std::fprintf(stderr,"HANDOFF %lld ms\n",(long long)cost);
++        return ok;

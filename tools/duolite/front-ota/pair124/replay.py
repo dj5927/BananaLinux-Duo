@@ -13,7 +13,10 @@ import tarfile
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-BUILD, CACHE = map(Path, sys.argv[1:])
+BUILD, CACHE = map(Path, sys.argv[1:3])
+if sys.argv[3:] not in ([],['--installed-125']):
+    raise ValueError('expected BUILD CACHE [--installed-125]')
+installed125 = bool(sys.argv[3:])
 IDENTITY = 'etc/banana/private-ota-identity.json'
 DTB = 'sm6125-retroid-pocket-duo-lite.dtb'
 
@@ -195,27 +198,39 @@ def check_pin(root, fixture, t):
 
 
 def main(work):
-    oldraw, oldroot, old = read_image(work, 'Perf122', 122,
-        '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b')
-    raw, root, new = read_image(work, 'Pair123', 123,
-        '75d73ffd2768485f227eb1de52a903afc068ea782fa085b11330637f31188797')
+    if installed125:
+        oldraw, oldroot, old = read_image(work, 'Pad125', 125,
+            '7de1e21a312d92f27d6d196324b4fd713502c545cd0ef52af30ed6e8a0db74c7')
+        raw, root, new = read_image(work, 'Priority127', 127,
+            'd7c6325dbcc47e1faa79f06b4cbc21940ffd6ac9a3329ce7e29a3bf7921bdb3e')
+    else:
+        oldraw, oldroot, old = read_image(work, 'Perf122', 122,
+            '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b')
+        raw, root, new = read_image(work, 'Pair123', 123,
+            '75d73ffd2768485f227eb1de52a903afc068ea782fa085b11330637f31188797')
     for field in ('owner_id','layout','key_sha256','mode','owner_firmware_receipt_sha256'):
         need(old[field] == new[field], 'identity drift: '+field)
     qa = work/'qa'
-    shutil.copytree(BUILD/'lite122/qa-ota',qa,ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copytree(BUILD/('lite125' if installed125 else 'lite122')/'qa-ota',qa,ignore=shutil.ignore_patterns('__pycache__'))
     for path in qa.iterdir():
         if path.is_file() and not path.name.startswith('test'):
             path.write_bytes(subprocess.check_output(['unsquashfs','-cat',oldroot,
                                                       'usr/libexec/banana/'+path.name]))
     client = qa/'duolite-leaf-online'
-    source = client.read_text()
-    for before, after, count in runpy.run_path(str(HERE.parent/'fix.py'))['transport']:
-        need(source.count(before) == count, 'unexpected installed transport')
-        source = source.replace(before, after)
-    installed = subprocess.check_output(['unsquashfs','-cat',CACHE/'root-Ota124.squashfs',
-                                         'usr/libexec/banana/duolite-leaf-online'])
-    need(source.encode() == installed, '124 installed transport mismatch')
-    client.write_bytes(installed)
+    if installed125:
+        # Exercise the shipped 125 client without applying any patches.
+        successor = subprocess.check_output(['unsquashfs','-cat',root,
+                                             'usr/libexec/banana/duolite-leaf-online'])
+        need(client.read_bytes() == successor, 'unexpected transport change in 127')
+    else:
+        source = client.read_text()
+        for before, after, count in runpy.run_path(str(HERE.parent/'fix.py'))['transport']:
+            need(source.count(before) == count, 'unexpected installed transport')
+            source = source.replace(before, after)
+        installed = subprocess.check_output(['unsquashfs','-cat',CACHE/'root-Ota124.squashfs',
+                                             'usr/libexec/banana/duolite-leaf-online'])
+        need(source.encode() == installed, '124 installed transport mismatch')
+        client.write_bytes(installed)
     fixture = runpy.run_path(str(qa/'test-direct-prebuilt-root.py'))
     t = fixture['Tests']()
     t.setUp()

@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from route import session, jack_function
+from route import session, jack_function, JackMonitor, watch
 
 graph = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(graph))
@@ -34,12 +34,15 @@ class Routes(unittest.TestCase):
         devices={}
         for name,entry in self.data.items():
             p=self.directory/name
-            p.touch()
+            if name == 'controlC2':
+                os.mkfifo(p)
+            else:
+                p.touch()
             devices[p.stat().st_ino]=entry.st_rdev
         def wrap(fn):
             def run(*args, **kwargs):
                 st=fn(*args, **kwargs)
-                if st.st_ino in devices and stat.S_ISREG(st.st_mode):
+                if st.st_ino in devices and (stat.S_ISREG(st.st_mode) or stat.S_ISFIFO(st.st_mode)):
                     return SimpleNamespace(st_mode=stat.S_IFCHR,st_ino=st.st_ino,
                                            st_dev=st.st_dev,st_rdev=devices[st.st_ino])
                 return st
@@ -48,7 +51,9 @@ class Routes(unittest.TestCase):
             mock=patch.object(os,key,wrap(getattr(os,key)))
             mock.start()
             self.addCleanup(mock.stop)
-        self.fd=os.open(self.directory/'controlC2',os.O_RDONLY)
+        self.fd=os.open(self.directory/'controlC2',os.O_RDONLY | os.O_NONBLOCK)
+        self.writer=os.open(self.directory/'controlC2',os.O_WRONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close,self.writer)
         self.addCleanup(os.close,self.fd)
         self.state=0
         self.events=[]
@@ -140,6 +145,73 @@ class Routes(unittest.TestCase):
                     pass
             self.assertTrue(self.sink.muted)
             self.assertEqual(self.events[-1],('_verb','Inactive'))
+
+    def run_watch(self, action, subscribe=0):
+        commands, writer=os.pipe()
+        self.addCleanup(os.close,commands)
+        self.addCleanup(os.close,writer)
+        os.write(writer,b'V')
+        monitor=JackMonitor(Path(os.environ['JACK_LIBRARY']))
+        monitor.read=lambda fd:self.state
+        monitor.subscribe=lambda fd:subscribe
+        self.state=1
+        self.dispatched=0
+        def command(level):
+            self.dispatched+=1
+            if self.dispatched>1:
+                raise AssertionError('command processed after unplug')
+            os.read(commands,1)
+            level.command('set',25)
+            if action=='missed':
+                self.state=0
+            elif action=='simultaneous':
+                self.state=0
+                os.write(writer,b'V')
+            elif action=='broken':
+                os.write(self.writer,b'?')
+            elif action=='replug':
+                # snd_ctl_event on the two supported 64-bit Linux ABIs.
+                import struct
+                os.write(self.writer,struct.pack('=IIIIII44sI',0,1,41,0,0,0,b'Headphone Jack',0))
+                os.write(writer,b'V')
+            else:
+                return False
+            return True
+        watch(plan,self.root,self.profile,self.fd,monitor,self.mixer,self.start,
+              'headphones',commands,command)
+
+    def test_watch_shutdown(self):
+        self.run_watch('close')
+        self.assertTrue(self.sink.muted)
+        self.assertEqual(self.events[-1],('_verb','Inactive'))
+
+    def test_watch_failure(self):
+        with self.assertRaises(ValueError):
+            self.run_watch('close',-1)
+        self.assertEqual(self.events,[])
+
+    def test_watch_without_menu_event(self):
+        with self.assertRaisesRegex(ValueError,'jack route changed'):
+            self.run_watch('missed')
+        self.assertTrue(self.sink.muted)
+        self.assertEqual(self.events[-1],('_verb','Inactive'))
+
+    def test_watch_bad_event(self):
+        with self.assertRaisesRegex(ValueError,'invalidated'):
+            self.run_watch('broken')
+        self.assertTrue(self.sink.muted)
+
+    def test_watch_unplug_priority(self):
+        with self.assertRaises(ValueError):
+            self.run_watch('simultaneous')
+        self.assertEqual(self.dispatched,1)
+        self.assertTrue(self.sink.muted)
+
+    def test_watch_replug_priority(self):
+        with self.assertRaisesRegex(ValueError,'invalidated'):
+            self.run_watch('replug')
+        self.assertEqual(self.dispatched,1)
+        self.assertTrue(self.sink.muted)
 
     def test_native_reader_on_non_device(self):
         fn=jack_function(Path(os.environ['JACK_LIBRARY']))

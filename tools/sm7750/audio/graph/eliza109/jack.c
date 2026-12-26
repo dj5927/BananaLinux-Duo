@@ -34,3 +34,41 @@ int eliza_jack(int fd)
     long state = val.value.integer.value[0];
     return state == 0 || state == 1 ? (int)state : -1;
 }
+
+#include <errno.h>
+#include <unistd.h>
+
+/* Only a dedicated nonblocking, read-only control file description. */
+static int watchable(int fd)
+{
+    int flags = fcntl(fd, F_GETFL);
+    return flags >= 0 && (flags & O_ACCMODE) == O_RDONLY && (flags & O_NONBLOCK);
+}
+
+int eliza_subscribe(int fd)
+{
+    int enable = 1;
+    if (!watchable(fd))
+        return -1;
+    return ioctl(fd, SNDRV_CTL_IOCTL_SUBSCRIBE_EVENTS, &enable);
+}
+
+int eliza_changes(int fd)
+{
+    if (!watchable(fd))
+        return -1;
+    /* A disconnect and reconnect can occur between two identical samples. */
+    for (int n = 0; n < 64; ++n) {
+        struct snd_ctl_event event = {0};
+        ssize_t size = read(fd, &event, sizeof(event));
+        if (size < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            return 0;
+        if (size != sizeof(event) || event.type != SNDRV_CTL_EVENT_ELEM)
+            return -1;
+        if (event.data.elem.mask == SNDRV_CTL_EVENT_MASK_REMOVE ||
+            (event.data.elem.mask & SNDRV_CTL_EVENT_MASK_ADD) ||
+            !memcmp(event.data.elem.id.name, jack_name, sizeof(jack_name)))
+            return 1;
+    }
+    return -1; /* a flooded queue must not starve shutdown */
+}

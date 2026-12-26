@@ -49,3 +49,51 @@ def session(plan, root, model, control, read, ucm, start, requested):
                     ucm('_disdev',device)
             finally:
                 ucm('_verb','Inactive')
+
+
+class JackMonitor:
+    """One dedicated nonblocking ALSA descriptor per session. Close it on exit."""
+    def __init__(self, library):
+        lib = CDLL(str(library.resolve(strict=True)))
+        self.subscribe = lib.eliza_subscribe
+        self.changes = lib.eliza_changes
+        self.read = lib.eliza_jack
+        for fn in (self.subscribe, self.changes, self.read):
+            fn.argtypes = [c_int]
+            fn.restype = c_int
+
+    def sample(self, fd):
+        if self.changes(fd) != 0:
+            raise ValueError('ELIZA route invalidated')
+        state = self.read(fd)
+        if self.changes(fd) != 0:
+            raise ValueError('ELIZA route changed while sampling')
+        return state
+
+
+def watch(plan, root, model, control, monitor, ucm, start, requested,
+          commands, dispatch):
+    """Process jack events before menu commands. dispatch handles one ready
+    command and returns False to end the session. It must not block.
+    The caller owns the dedicated control and command descriptors.
+    """
+    import select
+    if control == commands:
+        raise ValueError('separate menu and control descriptors required')
+    poller = select.poll()
+    poller.register(control, select.POLLIN)
+    poller.register(commands, select.POLLIN)
+    with plan.jack_reader(root, model, control, monitor.read) as initial:
+        if initial() != requested or monitor.subscribe(control) != 0:
+            raise ValueError('cannot monitor requested route')
+    with plan.jack_reader(root, model, control, monitor.sample) as sample:
+        with session(plan, root, model, control, monitor.sample, ucm, start, requested) as level:
+            while True:
+                events = dict(poller.poll(250))
+                if any(mask & (select.POLLHUP | select.POLLERR | select.POLLNVAL)
+                       for mask in events.values()):
+                    raise OSError('audio supervisor descriptor lost')
+                if sample() != requested:
+                    raise ValueError('jack route changed')
+                if events.get(commands, 0) & select.POLLIN and not dispatch(level):
+                    return

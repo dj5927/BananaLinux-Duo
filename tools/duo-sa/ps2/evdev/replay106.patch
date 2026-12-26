@@ -1,0 +1,144 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -2078,36 +2078,72 @@
+                 settings.ownerSaLaunchStatus("running",sys=="saturn"?"FPS on":"Fast forward on",caps);
+                 settings.gameRender();
+                 if(!save(1,o.headless+sys+"-running.png"))return 2;
+-                InputEvent f{}; f.key=Key::MENU; f.code=BTN_MODE;
+                 Settings::GameAction action=Settings::G_NONE;
+-                f.type=InputEvent::PRESS;settings.rpgKeyEvent(f,action);
+-                f.type=InputEvent::RELEASE;
+-                if(!settings.rpgKeyEvent(f,action) || action!=Settings::G_NONE)return 2;
++                int pipeFd[2];
++                if(pipe2(pipeFd,O_NONBLOCK|O_CLOEXEC))return 2;
++                Input replay;
++                replay.addTestPad(pipeFd[0]);
++                auto fnEdge=[&](bool down){
++                    input_event edge{};
++                    edge.type=EV_KEY;edge.code=getenv("TEST_F1")?KEY_F1:BTN_MODE;
++                    edge.value=down?1:0;
++                    if(write(pipeFd[1],&edge,sizeof edge)!=sizeof edge)return false;
++                    int count=0;bool good=true;
++                    replay.read(pipeFd[0],[&](const InputEvent& e){
++                        ++count;
++                        good &= e.key==Key::MENU && e.type==(down?InputEvent::PRESS:InputEvent::RELEASE);
++                        settings.rpgKeyEvent(e,action);
++                        good &= action==Settings::G_NONE;
++                    });
++                    return count==1 && good;
++                };
++                auto rawPad=[&](Key key){
++                    bool stick=getenv("TEST_STICK")!=nullptr;
++                    bool button=getenv("TEST_BUTTON")!=nullptr;
++                    input_event ev[2]{};
++                    const bool horizontal=key==Key::LEFT || key==Key::RIGHT;
++                    const bool axis=!button && (horizontal || key==Key::DOWN);
++                    ev[0].type=axis?EV_ABS:EV_KEY;
++                    ev[0].code=horizontal?(axis?(stick?ABS_X:ABS_HAT0X):(key==Key::LEFT?BTN_DPAD_LEFT:BTN_DPAD_RIGHT)):
++                        key==Key::R?BTN_TR:key==Key::L?BTN_TL:key==Key::START?BTN_START:
++                        key==Key::MENU?(getenv("TEST_F1")?KEY_F1:BTN_MODE):key==Key::DOWN?(button?BTN_DPAD_DOWN:stick?ABS_Y:ABS_HAT0Y):key==Key::A?BTN_EAST:BTN_SOUTH;
++                    ev[1]=ev[0];ev[0].value=axis?(stick?100:1)*(key==Key::LEFT?-1:1):1;
++                    if(write(pipeFd[1],ev,sizeof ev)!=sizeof ev)return false;
++                    int edges=0;bool handled=false,bad=false;
++                    replay.read(pipeFd[0],[&](const InputEvent& event){
++                        bad|=event.key!=key || event.type!=(edges?InputEvent::RELEASE:InputEvent::PRESS);
++                        handled|=settings.rpgKeyEvent(event,action);
++                        bad|=action!=Settings::G_NONE;
++                        ++edges;
++                    });
++                    return edges==2 && handled && !bad;
++                };
++                if(!rawPad(Key::MENU) || !settings.ownerPageOpen())return 2;
+                 settings.gameRender();
+                 if(!save(1,o.headless+sys+"-menu.png"))return 2;
+                 if(settings.ownerSaturnPauseRequested()!=(sys=="saturn"))return 2;
+-                auto pad=[&](Key key){
+-                    InputEvent e{};e.key=key;e.type=InputEvent::PRESS;
+-                    bool ok=settings.rpgKeyEvent(e,action) && action==Settings::G_NONE;
+-                    e.type=InputEvent::RELEASE;settings.rpgKeyEvent(e,action);return ok;
+-                };
++                auto pad=rawPad;
+                 if(sys=="ps2"){
+-                    settings.ownerPs2Ready=false;
+-                    f.type=InputEvent::PRESS;
+-                    if(!settings.rpgKeyEvent(f,action))return 2;
++                    banana::Armsx2OwnerMenu menu;
++                    std::string sent;
++                    if(!menu.request(100))return 2;
++                    menu.tick(101,true,[&](const std::string& line){sent=line;return true;});
++                    if(sent!="BANANA_MENU PAUSE 1\n")return 2;
++                    settings.ownerPs2Ready=false;if(!pad(Key::DOWN))return 2;
++                    for(auto reply:{"","BANANA_MENU PAUSE OK 2","BANANA_MENU RESUME OK 1"}){
++                        menu.consume(reply,120);
++                        settings.ownerPs2Ready=menu.editorOpen();
++                        if(settings.ownerPs2Ready || !pad(Key::RIGHT)||settings.saQuickSlot()!=3||!pad(Key::A)||!settings.ownerPageOpen())return 2;
++                    }
++                    if(!fnEdge(true))return 2;
+                     for(auto k:{Key::RIGHT,Key::LEFT,Key::R,Key::L,Key::START}){
+-                        if(!pad(k)||settings.saQuickSlot()!=3){
+-                            logf("FAIL PS2 pending chord key=%d slot=%d",int(k),settings.saQuickSlot());
+-                            return 2;
+-                        }
++                        if(!pad(k)||settings.saQuickSlot()!=3||!settings.ownerPageOpen())return 2;
+                     }
+-                    f.type=InputEvent::RELEASE;
+-                    settings.rpgKeyEvent(f,action);
+-                    if(!settings.ownerPageOpen())return 2;
+-                    logf("PASS PS2 pending chords");
+-                    if(!pad(Key::DOWN)||!pad(Key::RIGHT)||settings.saQuickSlot()!=3||
+-                       !pad(Key::A)||!settings.ownerPageOpen())return 2;
+-                    settings.ownerPs2Ready=true;
++                    if(!fnEdge(false)||!settings.ownerPageOpen())return 2;
++                    logf("PASS PS2 pending evdev chords");
++                    menu.consume("BANANA_MENU PAUSE OK 1",450);
++                    settings.ownerPs2Ready=menu.editorOpen();
++                    if(!settings.ownerPs2Ready)return 2;
+                     if(!pad(Key::DOWN)||!pad(Key::A))return 2;
+                 } else if(tap(45,182)!=Settings::G_NONE)return 2;
+                 settings.gameRender();
+@@ -2129,7 +2165,11 @@
+                 if(sys=="ps2"){
+                     for(int i=0;i<3;++i)if(!pad(Key::DOWN))return 2;
+                     for(int i=0;i<4;++i){
+-                        if(!pad(Key::A) || (i<3 && !pad(Key::DOWN)))return 2;
++                        const char* keys[]={"ps2_resolution","ee_cycle_rate","ee_cycle_skip","turbo_speed"};
++                        const char* second[]={"1.5","-1","1","2"};
++                        auto value=[&](){return getConfValue(o.data+"/rpg-per-game.conf",rpg::key("ps2/Fixture.iso")+"."+keys[i],"");};
++                        if(!pad(Key::RIGHT)||!pad(Key::RIGHT)||value()!=second[i]||
++                           !pad(Key::LEFT)||(i<3 && !pad(Key::DOWN)))return 2;
+                     }
+                     settings.gameRender();
+                     if(!save(1,o.headless+sys+"-changed.png"))return 2;
+@@ -2137,7 +2177,8 @@
+                 } else if(tap(55,(sys=="gameandwatch")?218:sys=="duckstation"?250:354)!=Settings::G_NONE || tap(55,218)!=Settings::G_NONE)return 2;
+                 settings.gameRender();
+                 if(sys=="ps2"){
+-                    if(!pad(Key::DOWN)||!pad(Key::DOWN)||!pad(Key::A))return 2;
++                    if(!pad(Key::DOWN)||!pad(Key::DOWN)||!pad(Key::RIGHT))return 2;
++                    if(!pad(Key::LEFT)||getConfValue(o.data+"/rpg-per-game.conf",rpg::key("ps2/Fixture.iso")+".ps2_output","")!="640x360"||!pad(Key::RIGHT))return 2;
+                     if(tap(100,300)!=Settings::G_NONE || tap(100,300)!=Settings::G_NONE)return 2;
+                     settings.gameRender();
+                 }
+@@ -2148,6 +2189,7 @@
+                 if(tap(550,350)!=Settings::G_QUIT)return 2;
+                 settings.ownerSaLaunchStatus("failed","See game log","");
+                 if(tap(60,350)!=Settings::G_NONE || tap(550,350)!=Settings::G_QUIT)return 2;
++                ::close(pipeFd[1]);
+                 settings.gameClose();
+             }
+             logf("PASS SA dashboard 6 engines; exact reviewed DuckStation, ARMSX2 and Saturn action admission, unsupported actions disabled");
+--- a/src/input.h
++++ b/src/input.h
+@@ -77,6 +77,12 @@
+ 			int stickMid[2] = { 0, 0 }, stickHalf[2] = { 1, 1 }, stickDir[2] = { 0, 0 };
+ 		};
+ 		std::vector<Dev> devs;
++    public:
++        void addTestPad(int fd) {
++            Dev d; d.fd=fd; d.builtinPad=true; d.stick=true; d.stickHalf[0]=d.stickHalf[1]=100;
++            devs.push_back(d);
++        }
++    private:
+ 		int pw = 640, ph = 480, tw = 0;
+ 		int watch = -1;
+ 		bool rescan = false;

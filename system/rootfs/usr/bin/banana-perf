@@ -25,44 +25,93 @@ duolite|retroid-duo|retroid-duo-lite-plus)
         ui|powersave|balanced|steady|performance|superdrastic) ;;
         *) exit 1 ;;
     esac
-    for cpu in /sys/devices/system/cpu/cpufreq/policy[0-9]*; do
-        [ -d "$cpu" ] || continue
-        read -r lo < "$cpu/cpuinfo_min_freq" || continue
-        read -r hi < "$cpu/scaling_max_freq" || continue
-        case "$lo:$hi" in *[!0-9:]*|:*|*:) continue ;; esac
-        [ "$lo" -gt 0 ] && [ "$hi" -ge "$lo" ] || continue
-        read -r governors < "$cpu/scaling_available_governors" || continue
+    # Snapshot only. A single sample cannot establish sustained game clocks.
+    online=unknown
+    if [ -r /sys/devices/system/cpu/online ]; then
+        read -r online < /sys/devices/system/cpu/online || online=unknown
+    fi
+    printf 'banana-perf %s online=%s\n' "$profile" "$online" >&2
+    errors=0
+    cpus=0
+    gpus=0
+    fail() {
+        printf 'banana-perf profile=%s node=%s error=%s\n' "$profile" "$1" "$2" >&2
+        errors=1
+    }
+    # Read after each change. Existing thermal caps can round the requested
+    # CPU floor, so report the actual floor separately from the governor.
+    apply_cpu() {
+        read -r lo < "$cpu/cpuinfo_min_freq" || return 1
+        read -r hi < "$cpu/scaling_max_freq" || return 1
+        case "$lo" in ''|*[!0-9]*) return 1 ;; esac
+        case "$hi" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$lo" -gt 0 ] && [ "$hi" -ge "$lo" ] || return 1
+        read -r governors < "$cpu/scaling_available_governors" || return 1
         gov=schedutil
         floor=$lo
         case "$profile" in
             performance|superdrastic) gov=performance ;;
             powersave) gov=powersave ;;
             steady)
-                # Select an actual OPP, including when the table is descending.
                 if [ -r "$cpu/scaling_available_frequencies" ]; then
-                    read -r freqs < "$cpu/scaling_available_frequencies"
+                    read -r freqs < "$cpu/scaling_available_frequencies" || return 1
                     for f in $freqs; do
                         case "$f" in *[!0-9]*) continue ;; esac
                         if [ "$f" -le "$((hi * 3 / 4))" ] && [ "$f" -gt "$floor" ]; then floor=$f; fi
                     done
                 fi ;;
         esac
-        case " $governors " in *" $gov "*) ;; *) gov=schedutil ;; esac
-        case " $governors " in *" $gov "*) ;; *) continue ;; esac
-        printf '%s\n' "$floor" > "$cpu/scaling_min_freq" || continue
-        printf '%s\n' "$gov" > "$cpu/scaling_governor" || continue
+        case " $governors " in
+            *" $gov "*) ;;
+            *) fail "$cpu" "unsupported-$gov"; gov=schedutil ;;
+        esac
+        case " $governors " in *" $gov "*) ;; *) return 1 ;; esac
+        printf '%s\n' "$floor" > "$cpu/scaling_min_freq" || return 1
+        printf '%s\n' "$gov" > "$cpu/scaling_governor" || return 1
+        read -r actual < "$cpu/scaling_governor" || return 1
+        read -r minimum < "$cpu/scaling_min_freq" || return 1
+        current=unknown
+        ceiling=unknown
+        if [ -r "$cpu/scaling_cur_freq" ]; then read -r current < "$cpu/scaling_cur_freq" || current=unknown; fi
+        if [ -r "$cpu/cpuinfo_max_freq" ]; then read -r ceiling < "$cpu/cpuinfo_max_freq" || ceiling=unknown; fi
+        printf 'banana-perf %s %s gov=%s min_khz=%s max_khz=%s cur_khz=%s hw_max_khz=%s\n' \
+            "$profile" "${cpu##*/}" "$actual" "$minimum" "$hi" "$current" "$ceiling" >&2
+        [ "$actual" = "$gov" ]
+    }
+    for cpu in /sys/devices/system/cpu/cpufreq/policy[0-9]*; do
+        [ -d "$cpu" ] || continue
+        cpus=$((cpus+1))
+        apply_cpu || fail "$cpu" cpu-apply
     done
-    for gpu in /sys/class/devfreq/*.gpu; do
-        [ -r "$gpu/available_governors" ] || continue
-        read -r governors < "$gpu/available_governors" || continue
+    [ "$cpus" -gt 0 ] || fail cpufreq no-policy
+    apply_gpu() {
+        read -r governors < "$gpu/available_governors" || return 1
         case "$profile" in
             performance) gov=performance ;;
             powersave) gov=powersave ;;
             *) gov=simple_ondemand ;;
         esac
-        case " $governors " in *" $gov "*) printf '%s\n' "$gov" > "$gpu/governor" ;; esac
+        case " $governors " in
+            *" $gov "*) ;;
+            *) fail "$gpu" "unsupported-$gov"; return 1 ;;
+        esac
+        printf '%s\n' "$gov" > "$gpu/governor" || return 1
+        read -r actual < "$gpu/governor" || return 1
+        limit=unknown
+        if [ -r "$gpu/max_freq" ]; then read -r limit < "$gpu/max_freq" || limit=unknown; fi
+        current=unknown
+        if [ -r "$gpu/cur_freq" ]; then read -r current < "$gpu/cur_freq" || current=unknown; fi
+        printf 'banana-perf %s %s gov=%s max_hz=%s cur_hz=%s\n' \
+            "$profile" "${gpu##*/}" "$actual" "$limit" "$current" >&2
+        [ "$actual" = "$gov" ]
+    }
+    for gpu in /sys/class/devfreq/*.gpu; do
+        [ -d "$gpu" ] || continue
+        gpus=$((gpus+1))
+        apply_gpu || fail "$gpu" gpu-apply
     done
-    exit 0 ;;
+    [ "$gpus" -gt 0 ] || fail devfreq no-gpu
+    exit "$errors" ;;
 esac
 CPU=/sys/devices/system/cpu/cpufreq/policy0
 GPU=

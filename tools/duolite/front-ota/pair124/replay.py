@@ -14,13 +14,14 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-if sys.argv[3:] not in ([],['--installed-125'],['--installed-127'],['--installed-129'],['--installed-130'],['--retry-130']):
-    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127 | --installed-129 | --installed-130 | --retry-130]')
+if sys.argv[3:] not in ([],['--installed-125'],['--installed-127'],['--installed-129'],['--installed-130'],['--installed-131'],['--retry-130']):
+    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127 | --installed-129 | --installed-130 | --installed-131 | --retry-130]')
 swap_client = sys.argv[3:] == ['--retry-130']
-retry_mode = swap_client or sys.argv[3:] == ['--installed-130']
+retry_mode = swap_client or sys.argv[3:] in (['--installed-130'],['--installed-131'])
 previous_version = 127 if swap_client else int(sys.argv[3][-3:]) if sys.argv[3:] else 122
-pairs = {122:123, 125:127, 127:129, 129:130, 130:131}
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133}
 images = {
+    133: ('Clock133', 'c95412f3005207d51d5c11fca96395788bb94bc6a3f5762814d5102c56a6377d'),
     131: ('Focus131', 'edc291008ba415fcc517cd16bec1d986dedbaa6c33522112a075a7e1ece2a5b1'),
     130: ('Retry130', 'c48e0c84201bba10d12ad5a462024e6648e2228179f023ad993878d53cfe96d8'),
     122: ('Perf122', '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b'),
@@ -198,7 +199,7 @@ def download(online, t, index, url):
         else:
             need(reason is None, 'accepted invalid transfer')
     need(offsets == [0,cut,2*cut if retry_mode else cut], 'unexpected resume sequence')
-    print('PASS 130 client, two interruptions, automatic resume' if retry_mode else
+    print(f'PASS {130 if swap_client else previous_version} client, two interruptions, automatic resume' if retry_mode else
           'PASS interrupted download, invalid range rejected, valid range resumed')
     need(online.list_direct(updates,t.current,trust,lambda:None) == [(final,t.version)],
          'downloaded package not listed')

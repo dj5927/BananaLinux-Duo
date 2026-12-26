@@ -137,5 +137,34 @@ class Playback(unittest.TestCase):
         with self.assertRaises(ValueError): audio.plan(self.root, self.profile, change)
 
 
+    def test_diagnose_visibility(self):
+        for profile in audio.PROFILES:
+            self.identity(profile)
+            self.assertEqual(audio.diagnose(self.root, profile, self.inspect), dict(stage='nodes-matched'))
+            for missing in ('snd', 'controlC2', 'pcmC2D0p', 'pcmC2D1p'):
+                def hidden(path):
+                    if path.name == missing:
+                        raise FileNotFoundError(str(path))
+                    return self.inspect(path)
+                report = audio.diagnose(self.root, profile, hidden)
+                self.assertEqual(report['stage'], 'visibility')
+                self.assertIn(missing, report['reason'])
+
+    def test_diagnose_registration(self):
+        (self.sound/'card2').unlink()
+        report = audio.diagnose(self.root, self.profile, lambda path: self.fail('unexpected /dev access'))
+        self.assertEqual(report['stage'], 'registration')
+
+    def test_diagnose_hotplug(self):
+        def unplug(path):
+            (self.sound/'card2').unlink(missing_ok=True)
+            raise FileNotFoundError(str(path))
+        self.assertEqual(audio.diagnose(self.root, self.profile, unplug)['stage'], 'registration')
+
+    def test_diagnose_invalid_node(self):
+        self.data['pcmC2D0p'].st_mode = stat.S_IFREG
+        self.assertEqual(audio.diagnose(self.root, self.profile, self.inspect)['stage'], 'visibility')
+
+
 if __name__ == '__main__':
     unittest.main()

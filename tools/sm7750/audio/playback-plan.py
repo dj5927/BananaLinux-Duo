@@ -73,8 +73,31 @@ def plan(root, profile, inspect=os.lstat):
             for key, (name, dev) in entries.items()}
 
 
+def diagnose(root, profile, inspect=os.lstat):
+    """Classify registration separately from visibility in the caller's /dev."""
+    try:
+        expected = discover(root, profile)
+    except (OSError, ValueError) as error:
+        return dict(stage='registration', reason=str(error))
+    try:
+        plan(root, profile, inspect)
+        require(discover(root, profile) == expected, 'inventory changed')
+    except (OSError, ValueError) as error:
+        try:
+            require(discover(root, profile) == expected, 'inventory changed')
+        except (OSError, ValueError) as change:
+            return dict(stage='registration', reason=str(change))
+        return dict(stage='visibility', reason=str(error))
+    return dict(stage='nodes-matched')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile', choices=PROFILES)
+    parser.add_argument('--diagnose', action='store_true', help='report registration or visibility failures')
     args = parser.parse_args()
+    if args.diagnose:
+        result = diagnose(Path('/'), args.profile)
+        print(json.dumps(result, sort_keys=True))
+        raise SystemExit(0 if result['stage'] == 'nodes-matched' else 1)
     print(json.dumps(plan(Path('/'), args.profile), sort_keys=True))

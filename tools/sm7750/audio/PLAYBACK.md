@@ -29,3 +29,22 @@ It must never substitute for verifying the actual opened device.
 
 Eleven synthetic tests passed on the host and with Lab82 ARM64 Python under
 QEMU. No hardware, audio stream or mixer was accessed by these tests.
+
+## Identify the failed step
+
+Run the source tool in the session being checked. Use the matching board ID.
+
+    python3 -B playback-plan.py retroid-duo --diagnose
+    python3 -B playback-plan.py retroid-duo-lite-plus --diagnose
+
+* `registration` means the board or sysfs card and playback inventory could
+  not be verified, including removal during the check. Inspect the reason
+  before attributing it to a driver.
+* `visibility` means discovery succeeded but the current session could not
+  verify the sound directory and all three expected nodes. The restricted
+  game session can intentionally hide the control interface.
+* `nodes-matched` means the snapshot passed. It makes no claim about open
+  permissions, DSP startup, mixer state, speaker calibration or audible output.
+
+Failures return exit status 1. Default output is unchanged. Lab89 does not
+install this diagnostic. The 15 host and ARM64 tests use synthetic metadata.

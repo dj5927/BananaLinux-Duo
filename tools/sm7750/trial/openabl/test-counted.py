@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from counted import observe, need
+from counted import observe, need, confirmation_state
 
 
 def wire(text):
@@ -100,18 +100,38 @@ def run(root,model,pair,picker,runner,confirm,lab=None):
                 prepare=poll.copy()
                 prepare[-3]='prepare-confirm'
                 need(subprocess.check_output(prepare,cwd=root,text=True).strip()=='ready')
-                need(record.exists())
+                expected=f'{pair[0]} {pair[1]} {version} {digest} {n+1}\n'.encode()
+                def state(snapshot, body, cfg):
+                    return confirmation_state(model,pair[0],pins,n+1,snapshot,cfg,body,expected)
+                def rejected(snapshot, body, cfg):
+                    try:
+                        state(snapshot,body,cfg)
+                    except ValueError:
+                        return
+                    raise AssertionError('accepted inconsistent confirmation')
+                close()
+                mount()
+                pending=inventory()
+                cfg=config.read_bytes()
+                need(state(pending,record.read_bytes(),cfg)=='await-rename')
+                rejected(pending,None,cfg)
+                rejected(pending,expected[:-1],cfg)
                 (entries/picked[1]).rename(entries/(trial+'.conf'))
                 close()
                 mount()
                 stable=inventory()
                 need(stable=={trial+'.conf':bodies['trial'],previous:bodies['previous']})
                 need(subprocess.check_output(args+sorted(stable),text=True).splitlines()==[trial+'.conf'])
-                need(record.exists())
+                need(state(stable,record.read_bytes(),config.read_bytes())=='await-guard')
+                rejected({**stable,**pending},expected,cfg)
+                rejected({**stable,previous:b'wrong'},expected,cfg)
+                rejected(stable,expected,cfg.replace(b'default ',b'default wrong-'))
+                rejected(stable,expected+b' ',cfg)
                 need(subprocess.check_output(poll,cwd=root,text=True).strip()=='confirmed')
                 close()
                 mount()
                 need(not record.exists() and inventory()==stable)
+                need(state(inventory(),None,config.read_bytes())=='record-cleared')
                 close()
                 break
         close()

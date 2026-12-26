@@ -1,0 +1,5 @@
+cc48a92bb89a0921efb794584954bacbf0ca9cce39199670e75c78b87ea915e8 usr/libexec/banana/sm7750/psp/supervisor.py
+414a8804e81e5513bb4c5d73359ebce8c6b9f2b85db63a109f270e54e252d897 usr/libexec/banana/sm7750/psp/lite_status.py
+70dcb50099bb7d2ae6f314093509d2e99ebd26c16c800e60d5fb314c61eb132b usr/lib/banana/sm7750-psp-test/ppsspp/PPSSPPSDL
+a0b290e70be8302fc330f83e41069913d90a7a01079e1b3ae440b35030e62613 usr/bin/banana-ui
+c41a1f5b896a0156964c9346846b46fe2a41f895b4f329bdfd808c78561f31ef usr/lib/banana/sm7750-psp-test/ppsspp-owner-manifest.json

@@ -21,7 +21,7 @@ sm137-release의 공용 메뉴 재생 코드는 전용 48kHz 스테레오 경로
 - 기존 부분 빌드는 sound-a1.o를 재사용한다. build.sh는 기존 객체를 임시 복사본에서
   제거한 뒤 원본과 수정본을 각각 재컴파일해 실행 파일과 객체의 변화를 확인한다.
 
-공용판 146의 부팅 설정은 바꾸지 않았다. 155는 별도 UI 후보이며 SD 이미지에 들어 있지 않다.
+공용판 146은 그대로 두었다. 155는 별도 비공개 SD 이미지의 A 슬롯에 포함했다.
 가상 파일 출력 시험은 물리 앰프 초기화와 사람에게 들리는 시점을 측정할 수 없다.
 부분 쓰기가 실기 첫 소리 지연의 원인인지는 확인되지 않았다.
 
@@ -42,4 +42,38 @@ check.sh의 기본 ALSA 요청은 메뉴에 맞춘 40ms다. 두 빌드의 banana
 ~~~
 5a40bc117d9659f153d003a56cf9555d010f39f37ac40b33428bb8fb7463bd1e  original
 d4fbfd37f631903e41e64a3bc1b5544566ecc118b986b4c8794efaa4c4791e18  candidate
+~~~
+
+## 공용 SD 이미지
+
+이미지의 A 슬롯은 155, B 슬롯은 기존 131 복구 루트다. 146의 A와 비교한
+9,094개 항목 중 banana-ui만 변경됐다. 기존 GPU 전용 부팅과 음소거 설정은
+유지했다. 153과 154의 가상 재생 서버를 실기 서비스로 설치하지 않았다.
+양쪽 모델의 한글·영문 PS2 설정 이동, 저장 및 재시작을 QEMU로 검사했다.
+원본 커널과 두 기기 트리, 압축을 푼 두 슬롯의 해시와 경계, exFAT 기본 및
+백업 영역, 압축 CRC 및 원본 이미지 해시를 확인했다. 물리 부팅은 미검증이다.
+
+~~~bash
+export TMPDIR=/dev/shm
+unshare -m --propagation private bash "$K/image.sh"
+unshare -m --propagation private bash "$K/compare.sh"
+bash "$K/verify.sh"
+bash "$K/recovery.sh"
+bash "$K/pair.sh"
+bash "$K/readback.sh"
+~~~
+
+기존 131·146 빌드 입력과 155 UI 캐시가 필요하다. 출력 경로가 이미 존재하면
+다시 조립하지 않고 읽기 검사를 사용한다.
+
+pair.sh는 실제 배포 구성과 별도의 임시 조합으로 A에 146, B에 155를 둔다.
+두 시스템의 고정 해시와 길이에 맞춰 부팅 코드를 각각 다시 빌드한다.
+정상 선택, 손상 시 반대편 선택, 양쪽 손상 시 중단을 검사한다.
+첫 실행에서 파티션 자료의 상대 경로가 잘못되어 수정한 뒤 두 모델과 양쪽 슬롯에서
+다시 통과했다. 이 검사는 ESP 변경이나 온라인 설치를 수행하지 않는다.
+기존 부팅 파일에 155 루트만 복사하면 검증에 실패한다.
+
+~~~
+0080ded9fabf730c19ff9b75e7898d2d9617d20b5453b262cbc314e90b3e44cf  Duo-DuoLitePlus-Lab155-PRIVATE-UNTESTED.img
+9aacf29bc783070226905a5606277e324ffed0cfe7a6f239cc76daffc0c506ab  Duo-DuoLitePlus-Lab155-PRIVATE-UNTESTED.img.gz
 ~~~

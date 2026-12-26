@@ -61,6 +61,69 @@ class Playback(unittest.TestCase):
     def check(self):
         return audio.plan(self.root, self.profile, self.inspect)
 
+    def test_playback_descriptors(self):
+        from unittest.mock import patch
+        from contextlib import ExitStack
+        directory = self.root/'dev/snd'
+        directory.mkdir(parents=True)
+        nodes = {}
+        for name, meta in self.data.items():
+            path = directory/name
+            path.touch()
+            nodes[path.stat().st_ino] = meta
+        real_stat, real_lstat = os.fstat, os.lstat
+
+        def metadata(st):
+            # Real file descriptors and inode changes, synthetic ALSA metadata.
+            if not stat.S_ISREG(st.st_mode) or st.st_ino not in nodes:
+                return st
+            return SimpleNamespace(st_mode=stat.S_IFCHR, st_dev=st.st_dev,
+                                   st_ino=st.st_ino, st_rdev=nodes[st.st_ino].st_rdev)
+
+        with ExitStack() as scope:
+            scope.enter_context(patch.object(os, 'fstat', lambda fd: metadata(real_stat(fd))))
+            scope.enter_context(patch.object(os, 'lstat', lambda *a, **k: metadata(real_lstat(*a, **k))))
+            for model in audio.PROFILES:
+                self.identity(model)
+                for route, name in [('speaker','pcmC2D0p'), ('headphones','pcmC2D1p')]:
+                    with audio.playback_node(self.root, model, route) as (node, check):
+                        self.assertFalse(os.get_inheritable(node))
+                        with self.assertRaises(OSError):
+                            os.read(node, 1)
+                        with (directory/name).open('rb') as stream:
+                            check(stream.fileno())
+                        for other in ('controlC2','pcmC2D2c','pcmC0D0p','pcmC2D4p'):
+                            with (directory/other).open('rb') as stream:
+                                with self.assertRaises(ValueError):
+                                    check(stream.fileno())
+                    with self.assertRaises(OSError):
+                        real_stat(node)
+            with audio.playback_node(self.root, model, 'speaker') as (node, check):
+                path = directory/'pcmC2D0p'
+                path.rename(directory/'old')
+                path.touch()
+                nodes[path.stat().st_ino] = self.data[path.name]
+                with self.assertRaises(ValueError):
+                    check(node)
+                with path.open('rb') as replacement:
+                    with self.assertRaises(ValueError):
+                        check(replacement.fileno())
+            with audio.playback_node(self.root, model, 'speaker') as (node, check):
+                directory.rename(directory.parent/'removed')
+                directory.mkdir()
+                with self.assertRaises(ValueError):
+                    check(node)
+
+    def test_playback_refusals(self):
+        directory = self.root/'dev/snd'
+        directory.mkdir(parents=True)
+        (directory/'pcmC2D0p').touch()
+        (directory/'pcmC2D1p').symlink_to('pcmC2D0p')
+        for route in ('speaker','headphones','control','capture','../pcmC2D0p'):
+            with self.assertRaises(ValueError):
+                with audio.playback_node(self.root,self.profile,route):
+                    self.fail('non-PCM accepted')
+
     def test_models(self):
         for profile in audio.PROFILES:
             self.profile = profile

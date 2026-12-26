@@ -48,3 +48,22 @@ Run the source tool in the session being checked. Use the matching board ID.
 
 Failures return exit status 1. Default output is unchanged. Lab89 does not
 install this diagnostic. The 15 host and ARM64 tests use synthetic metadata.
+
+### Lab101 playback descriptor checks
+
+The Lab101 read-only audit found 29 audio/PAS module paths and 19 firmware
+paths per model. Only GPU was active. Both DTB topology tests and the virtual
+ELIZA UCM speaker/headphone check passed. The boot device scan still creates
+an empty sound directory and the session uses muted ALSA.
+
+Use playback_node(root, profile, route) in a trusted service with an existing
+devtmpfs tree. Only speaker and headphones are accepted. Within the context,
+the first value is an O_PATH reference for identity, and the second is a
+function to check the actual PCM device descriptor before playback. A mixer,
+capture, USB card, replaced directory or different PCM inode must not be used.
+Keep both descriptors under service ownership. On a device change, stop
+using the stream and resolve the card again. The check is point-in-time.
+
+The Linux host and Lab101 ARM64 Python under QEMU each passed 17 tests.
+Tests use real file descriptors with synthetic sysfs and character device
+metadata. No amplifier, PCM stream, gain or boot policy is changed here.

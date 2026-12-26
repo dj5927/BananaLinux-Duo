@@ -1,5 +1,6 @@
 """Read-only SM7750 playback inventory. Never open or create sound devices."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -71,6 +72,40 @@ def plan(root, profile, inspect=os.lstat):
     require(initial == snapshot(), 'device nodes replaced during discovery')
     return {key: dict(name=name, major=os.major(dev), minor=os.minor(dev))
             for key, (name, dev) in entries.items()}
+
+
+@contextmanager
+def playback_node(root, profile, route):
+    """Hold one playback node by O_PATH for the trusted audio service.
+
+    O_PATH cannot stream samples. Revalidate a subsequently opened PCM
+    before using it. Do not pass the sound directory or mixer to clients.
+    """
+    require(route in ('speaker', 'headphones'), 'not a playback route')
+    inventory = discover(root, profile)
+    name, expected = inventory[route]
+    directory = root/'dev/snd'
+    flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
+    parent = os.open(directory, flags | os.O_DIRECTORY)
+    try:
+        node = os.open(name, flags, dir_fd=parent)
+        try:
+            def check(fd):
+                info = os.fstat(fd)
+                require(stat.S_ISCHR(info.st_mode) and info.st_rdev == expected,
+                        'wrong playback endpoint')
+                require(os.path.samestat(os.fstat(node), info), 'different opened PCM')
+                require(os.path.samestat(os.fstat(parent), os.lstat(directory)),
+                        'sound directory replaced')
+                require(os.path.samestat(info, os.lstat(directory/name)),
+                        'playback node replaced')
+                require(discover(root, profile) == inventory, 'ALSA card changed')
+            check(node)
+            yield node, check
+        finally:
+            os.close(node)
+    finally:
+        os.close(parent)
 
 
 def diagnose(root, profile, inspect=os.lstat):

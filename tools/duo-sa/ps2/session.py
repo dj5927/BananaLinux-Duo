@@ -35,6 +35,55 @@ def summary(values):
                           min=ordered[0],p95=ordered[(95*len(samples)-1)//100],max=ordered[-1])
     return result
 
+class MenuTrace:
+    """Pair launcher acknowledgements per run. Do not expose IDs or raw lines."""
+    control=re.compile(rb'Owner ARMSX2 control ([1-9][0-9]{0,18}) (pause|resume) 1 menu_token=([1-9][0-9]{0,9})')
+    result=re.compile(rb'Owner ARMSX2 result ([1-9][0-9]{0,18}) (pause|resume) (pause_ok|resume_ok|failed|blocked) menu_token=([1-9][0-9]{0,9})')
+    def __init__(self):
+        self.pending=None
+        self.seq=self.token=0
+        self.paused=False
+        self.stats=collections.Counter()
+    def feed(self,raw):
+        line=raw.strip()
+        if b'PS2: native game settings not saved' in line:
+            self.stats['ini_errors']+=1
+        req=self.control.fullmatch(line)
+        if req:
+            seq,op,token=int(req[1]),req[2],int(req[3])
+            if self.pending:self.stats['missing_reply']+=1
+            self.pending=None
+            if seq<=self.seq or not self.token<token<=2147483647:
+                self.stats['invalid_request']+=1
+                return
+            self.seq,self.token=seq,token
+            self.pending=op
+            return
+        ack=self.result.fullmatch(line)
+        if not ack:return
+        op,token=ack[2],int(ack[4])
+        # A pending resume can adopt a newer UI token without another VM command.
+        retry=op==b'resume' and self.token<token<=2147483647
+        if self.pending!=op or self.seq!=int(ack[1]) or (token!=self.token and not retry):
+            self.stats['unmatched_reply']+=1
+            return
+        if retry:self.stats['resume_retargeted']+=1
+        self.token=token
+        self.pending=None
+        if ack[3]!=op+b'_ok':
+            self.stats['not_accepted']+=1
+        elif op==b'pause':
+            if self.paused:self.stats['repeated_pause']+=1
+            self.paused=True
+        elif self.paused:
+            self.stats['paired_resume']+=1
+            self.paused=False
+        else:self.stats['unpaired_resume']+=1
+    def finish(self):
+        if self.pending:self.stats['missing_reply']+=1
+        if self.paused:self.stats['paused_at_log_end']+=1
+        return self.stats
+
 def report(folder):
     values=collections.defaultdict(list)
     counts=collections.Counter()
@@ -82,9 +131,11 @@ def report(folder):
     for raw in lines(folder/'owner-armsx2.log'):
         header=HEADER.match(raw)
         if header:
-            runs.append(dict(output=header[1].decode(),counts=collections.Counter(),values=collections.defaultdict(list)))
+            trace=MenuTrace()
+            runs.append(dict(menu=trace,output=header[1].decode(),counts=collections.Counter(),values=collections.defaultdict(list)))
             continue
         if not runs:continue
+        trace.feed(raw)
         item=event(raw)
         if not item:continue
         run=runs[-1]
@@ -93,7 +144,9 @@ def report(folder):
         if 'command' in item:run['counts'][item['command']+'.'+item['result']]+=1
         if 'command_timeout' in item:run['counts'][item['command_timeout']+'.timeout']+=1
         if 'first_frame_timeout' in item:run['counts']['first_frame_timeout']+=1
-    for run in runs:run['values']=summary(run['values'])
+    for run in runs:
+        run['menu']=run['menu'].finish()
+        run['values']=summary(run['values'])
     return dict(timing=summary(values),events=counts,ps2=runs,
                 audio_acceptance_is_speaker_latency=False,display_trace_present=any(k.startswith('display.') for k in values))
 if __name__=='__main__':

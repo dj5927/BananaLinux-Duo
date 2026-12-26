@@ -52,3 +52,25 @@ with tempfile.TemporaryDirectory() as td:
     except OSError:pass
     else:raise AssertionError('followed symlink')
 print('PASS numeric report, partial lines, missing trace, two PS2 runs and link rejection')
+
+with tempfile.TemporaryDirectory() as td:
+    base=Path(td)
+    req=b'Owner ARMSX2 control 1 pause 1 menu_token=12345\n'
+    ack=b'Owner ARMSX2 result 1 pause pause_ok menu_token=12345\n'
+    resume=b'Owner ARMSX2 control 3 resume 1 menu_token=12346\n'
+    reply=b'Owner ARMSX2 result 3 resume resume_ok menu_token=12346\n'
+    (base/'owner-armsx2.log').write_bytes(
+        header+req+ack+resume+reply+
+        header+req+ack+resume+reply.replace(b'12346',b'12347')+
+        header+req+ack+resume+reply.replace(b'12346',b'12345')+
+        header+reply+req+ack+b'PS2: native game settings not saved during shutdown\n'+
+        header+req+ack.replace(b'pause_ok',b'blocked')+resume+reply)
+    data=report(base)
+    assert '1234' not in json.dumps(data)
+    assert [r['menu'] for r in data['ps2']]==[
+        {'paired_resume':1},
+        {'paired_resume':1,'resume_retargeted':1},
+        {'unmatched_reply':1,'missing_reply':1,'paused_at_log_end':1},
+        {'unmatched_reply':1,'ini_errors':1,'paused_at_log_end':1},
+        {'not_accepted':1,'unpaired_resume':1}]
+print('PASS paired pause/resume, retarget, stale ACK, run reset, blocked pause and INI error')

@@ -89,7 +89,8 @@ gl = pinned(donor/'SDLGLGraphicsContext-owner-v4.cpp','d7095167b69c367c94a81afe2
 entry = 'int main(int argc, char *argv[]) {'
 m = replace(m,entry,entry+guard.replace('return -1;', 'return 1;')+"""
     const char *driver = getenv("SDL_VIDEO_DRIVER");
-    if (!driver || strcmp(driver,"kmsdrm") || !getenv("BANANA_PSP_CONTROL") ||
+    if (!driver || strcmp(driver,"kmsdrm") ||
+        !lowerChannel(getenv("BANANA_SA_PAUSE_FILE"),getenv("BANANA_PSP_CONTROL")) ||
         !getenv("BANANA_OWNER_GPU_WORKDIR")) return 1;
 """)
 m = m.replace('duolite-gles-v1','sm7750-gles-v1').replace('Lite PSP','SM PSP')
@@ -98,9 +99,32 @@ start = m.index('if (!liteVK || backend != GPUBackend::VULKAN)')
 m = m[:start]+'return false;'+m[m.index('\n',m.index('ctx=off;',start)):]
 start = m.index('int swapped=LitePump(window);')
 m = m[:start]+'int swapped=0;\n'+m[m.index('            std::string work',start):]
+joy = pinned(psp/'SDL/SDLJoystick.cpp','0ab338afa095221dfd3065fc8b7d45d5e15e321a5da2eb8b89af543f0fa06641')
+# The initial nonzero sample after attach was cached without being dispatched.
+joy = replace(joy, '''if (iter == prevAxisValue_.end()) {
+            prevAxisValue_[key] = value;
+        } else if (iter->second != value) {'''.replace('    ', '\t'),
+              'if (iter == prevAxisValue_.end() || iter->second != value) {')
+joy = replace(joy, 'iter->second = value;', 'prevAxisValue_[key] = value;')
+(dest/'lower-pad.h').write_bytes(Path(__file__).with_name('lower-pad.h').read_bytes())
+(dest/'channel97.h').write_bytes(Path(__file__).with_name('channel97.h').read_bytes())
+m = replace(m, 'static bool duoLowerMenu=false;', '''#include "lower-pad.h"
+#include "channel97.h"
+static LowerPad lowerPad;
+static bool duoLowerMenu=false;''')
+m = replace(m, '    if (duoLowerMenu && (event.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN ||\n        event.type==SDL_EVENT_GAMEPAD_AXIS_MOTION || event.type==SDL_EVENT_KEY_DOWN))return;',
+            '''    if (lowerPad.consume(event)) return;
+    if (duoLowerMenu && event.type==SDL_EVENT_KEY_DOWN) return;''')
+hook = '                    duoLowerMenu=requested;'
+if m.count(hook)!=2 or 'joystick->registerEventHandler(' in m:
+    raise ValueError('unexpected PSP input dispatch')
+m = m.replace(hook,hook+'''
+                    lowerPad.route(requested, [](const SDL_Event &e){
+                        if (joystick) joystick->ProcessInput(e);
+                    });''')
 db = json.loads((q/'compile_commands.json').read_text())
 link = shlex.split((q/'CMakeFiles/PPSSPPSDL.dir/link.txt').read_text())
-for name, data in [('SDLMain.cpp',m),('SDLGLGraphicsContext.cpp',gl)]:
+for name, data in [('SDLMain.cpp',m),('SDLJoystick.cpp',joy),('SDLGLGraphicsContext.cpp',gl)]:
     local = dest/name
     local.write_text(data)
     obj = dest/(name+'.o')

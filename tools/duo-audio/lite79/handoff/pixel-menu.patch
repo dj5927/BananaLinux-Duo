@@ -1,0 +1,9 @@
+--- menu.cpp
++++ menu.cpp
+@@ -16,2 +16,4 @@
+-        sound.play("select");
+-        std::this_thread::sleep_for(60ms);
++        sound.playAnimation("ready");
++        std::this_thread::sleep_for(143ms);
++        sound.playAnimation("insert");
++        std::this_thread::sleep_for(217ms);

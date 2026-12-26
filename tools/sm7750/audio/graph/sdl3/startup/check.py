@@ -2,10 +2,12 @@
 import re,sys
 from pathlib import Path
 from statistics import median
-def check(s):
+def check(s,*,launch=False):
     for fmt in ('S16LE','S32LE'):
         if len(re.findall('^'+fmt+r' \d+ frames captured$',s,re.M))!=1:return False
-    for cue,length in [('scroll',1679),('select',6720)]:
+    second=('ready',22080) if launch else ('select',6720)
+    if ('select.wav' if launch else 'ready.wav') in s:return False
+    for cue,length in [('scroll',1679),second]:
         errors=re.findall(r'^'+cue+r'\.wav '+str(length)+r' frames max difference (\d+)$',s,re.M)
         if len(errors)!=4 or any(int(x)>4 for x in errors):return False
     for kind in ('graph','target'):

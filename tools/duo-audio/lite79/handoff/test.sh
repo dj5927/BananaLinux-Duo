@@ -23,7 +23,7 @@ export PLUGIN="$root/usr/lib/alsa-lib" SDL71_CANDIDATE=1 TEST_FRAMES=960
 case "${3:-repeat}" in
     repeat) runs=(1 2 3);;
     timings) runs=(20 120 180);;
-    margin)
+    margin|pixel)
         runs=(20 60 120 180)
         arrival="$graph/sdl3/startup/arrival"
         cp "$arrival/arrival.c" .
@@ -31,6 +31,20 @@ case "${3:-repeat}" in
         patch --fuzz=0 -p0 <"$here/last.patch"
         patch --fuzz=0 -p0 <"$here/stamp.patch"
         bash "$arrival/build.sh"
+        if [[ $3 == pixel ]];then
+            patch --fuzz=0 -p0 <"$here/pixel-graph.patch"
+            patch --fuzz=0 -p0 <"$here/pixel-menu.patch"
+            for kind in stock fast;do
+                source_file="$ui/src/sound.cpp"
+                if [[ $kind == fast ]];then source_file=src/sound.cpp;fi
+                "$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$ui" -I"$ui/src" menu.cpp "$source_file" -lasound -lpthread -o menu-handoff
+                for device in 0 1;do
+                    FIXTURE_PCM=$device python3 -Bu graph.py "$root" "$root" "$root/usr/share/pipewire" \
+                        --handoff --phase-trace --cold "$root/usr/share/banana/front-audio/client.conf" >"$kind$device.log" 2>&1
+                done
+            done
+            exec python3 -B "$here/pixel.py" "$graph/sdl3/startup" {stock,fast}{0,1}.log
+        fi
         ;;
     *) exit 2;;
 esac

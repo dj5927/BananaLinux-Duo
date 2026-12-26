@@ -1,0 +1,15 @@
+--- graph.py
++++ graph.py
+@@ -67 +67,8 @@
+-        route.write_text((t/'client.conf').read_text())
++        import runpy
++        convert=runpy.run_path(str(root/'usr/libexec/banana/front_audio.py'))['client_route']
++        device=os.environ['FIXTURE_PCM']
++        assert device in ('0','1')
++        before='pcm.!default { type asym playback.pcm { type plug slave.pcm "hw:0,'+device+'" } capture.pcm "hw:0,2" }\n'
++        after=convert(before,'0 [RetroidPocketDuoLite]: fixture\n')
++        assert after and 'capture.pcm "hw:0,2"' in after and 'playback_node "banana-local"' in after
++        route.write_text(after)
+@@ -163 +170 @@
+-        for block,name in zip(blocks,("scroll.wav","select.wav")*(len(blocks)//2)):
++        for block,name in zip(blocks,("scroll.wav","ready.wav")*(len(blocks)//2)):

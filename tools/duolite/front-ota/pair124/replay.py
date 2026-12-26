@@ -14,13 +14,17 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-if sys.argv[3:] not in ([],['--installed-125'],['--installed-127'],['--installed-129'],['--installed-130'],['--installed-131'],['--retry-130']):
-    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127 | --installed-129 | --installed-130 | --installed-131 | --retry-130]')
-swap_client = sys.argv[3:] == ['--retry-130']
-retry_mode = swap_client or sys.argv[3:] in (['--installed-130'],['--installed-131'])
-previous_version = 127 if swap_client else int(sys.argv[3][-3:]) if sys.argv[3:] else 122
-pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133}
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136}
+modes = {f'--installed-{version}':version for version in pairs if version!=122}
+modes.update({'--retry-130':127, '':122})
+mode = sys.argv[3] if len(sys.argv)==4 else ''
+if sys.argv[3:] and (len(sys.argv)!=4 or not mode or mode not in modes):
+    raise ValueError('expected BUILD CACHE ['+' | '.join(filter(None,modes))+']')
+swap_client = mode == '--retry-130'
+previous_version = modes[mode]
+retry_mode = swap_client or previous_version>=130
 images = {
+    136: ('Gpu136', '8331479cc3f6a8d01737d332d7d7ef8fd1168aa787fd3e0e95a00493a76caf58'),
     133: ('Clock133', 'c95412f3005207d51d5c11fca96395788bb94bc6a3f5762814d5102c56a6377d'),
     131: ('Focus131', 'edc291008ba415fcc517cd16bec1d986dedbaa6c33522112a075a7e1ece2a5b1'),
     130: ('Retry130', 'c48e0c84201bba10d12ad5a462024e6648e2228179f023ad993878d53cfe96d8'),

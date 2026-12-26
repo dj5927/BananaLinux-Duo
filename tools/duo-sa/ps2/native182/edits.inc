@@ -1,0 +1,26 @@
+    Menu edit;
+    const char* cfg="menu.conf";
+    const char* game="PS2/한글.iso";
+    const std::string prefix="5053322fed959ceab8802e69736f.";
+    const auto fresh=VMManager::GetGameSettingsPath(serial,crc+2);
+    edit.begin(cfg,game,serial,crc+2);
+    std::ofstream(cfg)<<prefix<<"ps2_resolution = 1.5\n"<<prefix<<"fast_boot = true\n"
+        <<"ff.ps2_resolution = 2\n"<<prefix<<"ps2_output = 640x360\n";
+    CHECK(edit.finish(cfg,serial,crc+2));
+    INISettingsInterface saved(fresh);
+    CHECK(saved.Load());
+    CHECK(saved.GetStringValue("EmuCore/GS","upscale_multiplier",&val)&&val=="1.5");
+    CHECK(saved.GetStringValue("EmuCore","EnableFastBoot",&val)&&val=="true");
+    CHECK(!saved.ContainsValue("EmuCore/GS","ps2_output"));
+    edit.begin(cfg,game,serial,crc+2);
+    std::ofstream(cfg,std::ios::app)<<prefix<<"ps2_resolution = 2\n";
+    CHECK(!edit.finish(cfg,serial,crc+3));
+    CHECK(access(VMManager::GetGameSettingsPath(serial,crc+3).c_str(),F_OK)!=0);
+    edit.begin(cfg,game,serial,crc+2);
+    std::ofstream(cfg,std::ios::app)<<prefix<<"fast_boot = auto\n";
+    CHECK(edit.finish(cfg,serial,crc+2));
+    INISettingsInterface changed(fresh);
+    CHECK(changed.Load());
+    CHECK(!changed.ContainsValue("EmuCore","EnableFastBoot"));
+    CHECK(changed.GetStringValue("EmuCore/GS","upscale_multiplier",&val)&&val=="1.5");
+    puts("PASS menu diff: Korean key, disc change, output exclusion, selective auto");

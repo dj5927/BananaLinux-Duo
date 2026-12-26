@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147, 147:148, 148:149, 149:150, 150:152, 152:165, 165:166, 166:167, 167:169, 169:170, 170:176, 176:177, 177:179, 179:181}
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147, 147:148, 148:149, 149:150, 150:152, 152:165, 165:166, 166:167, 167:169, 169:170, 170:176, 176:177, 177:179, 179:181, 181:182}
 modes = {f'--installed-{version}':version for version in pairs if version!=122}
 modes.update({'--retry-130':127, '':122})
 # Local rehearsal only. Permit skipped versions when both endpoints
@@ -31,6 +31,7 @@ previous_version = modes[mode]
 target_version = direct[mode][1] if mode in direct else pairs[previous_version]
 retry_mode = swap_client or previous_version>=130
 images = {
+    182: ('Native182', 'f1fe508b26abbc6246b5002eaabfdc0b41a3f25b35c16c14dffce0c115adaa78'),
     181: ('Writer181', 'f2b0ffcb7129932b6f0bbe7eb5c8272810529d7507d36e9f95f3f597c803544f'),
     179: ('Pairs179', 'f8a23eceac7c55a66484c45824631b3f53239a04551ed5b9d6e14329bdd13b66'),
     177: ('Resume177', '920508d7e30f2b373e6552d8b6fd0ea3cc75e375e853a9ecde4301d7b2245baa'),

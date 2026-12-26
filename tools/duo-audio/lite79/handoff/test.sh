@@ -23,16 +23,25 @@ export PLUGIN="$root/usr/lib/alsa-lib" SDL71_CANDIDATE=1 TEST_FRAMES=960
 case "${3:-repeat}" in
     repeat) runs=(1 2 3);;
     timings) runs=(20 120 180);;
+    margin)
+        runs=(20 60 120 180)
+        arrival="$graph/sdl3/startup/arrival"
+        cp "$arrival/arrival.c" .
+        patch --fuzz=0 -p0 <"$arrival/arrival.patch"
+        patch --fuzz=0 -p0 <"$here/last.patch"
+        patch --fuzz=0 -p0 <"$here/stamp.patch"
+        bash "$arrival/build.sh"
+        ;;
     *) exit 2;;
 esac
 for i in "${runs[@]}";do
     fixture=menu.cpp
-    if [[ ${3:-repeat} == timings ]];then
+    if [[ ${3:-repeat} != repeat ]];then
         fixture="cue$i.cpp"
         grep -Fq 'sleep_for(60ms)' menu.cpp
         sed "s/sleep_for(60ms)/sleep_for(${i}ms)/" menu.cpp >"$fixture"
     fi
-    if [[ $i == 1 || ${3:-repeat} == timings ]];then
+    if [[ $i == 1 || ${3:-repeat} != repeat ]];then
         "$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$ui" -I"$ui/src" "$fixture" "$ui/src/sound.cpp" -lasound -lpthread -o stock
         "$CXX" -O2 -std=c++17 -DBANANA_ALSA -I"$ui" -I"$ui/src" "$fixture" src/sound.cpp -lasound -lpthread -o fast
     fi
@@ -41,6 +50,9 @@ for i in "${runs[@]}";do
         python3 -Bu graph.py "$root" "$root" "$root/usr/share/pipewire" --handoff --phase-trace --cold "$root/usr/share/banana/front-audio/client.conf" >"$kind$i.log" 2>&1 || echo failed >>"$kind$i.log"
     done
 done
+if [[ ${3:-repeat} == margin ]];then
+    exec python3 -B "$here/margin.py" "$graph/sdl3/startup" {stock,fast}{20,60,120,180}.log
+fi
 if [[ ${3:-repeat} == timings ]];then
     exec python3 -B "$here/timings.py" .
 fi

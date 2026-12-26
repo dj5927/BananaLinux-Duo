@@ -1,0 +1,11 @@
+--- menu.cpp
++++ menu.cpp
+@@ -18,6 +18,8 @@
+         auto requested=std::chrono::steady_clock::now();
+         sound.releaseForGuest(false,false);
+         bool ok=sound.waitReleased(2500);
++        const auto stamp=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++        std::fprintf(stderr,"released_us=%lld\n",(long long)stamp);
+         auto cost=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-requested).count();
+         std::fprintf(stderr,"HANDOFF %lld ms\n",(long long)cost);
+         return ok;

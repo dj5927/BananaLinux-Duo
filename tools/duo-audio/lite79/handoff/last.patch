@@ -1,0 +1,19 @@
+--- arrival.c
++++ arrival.c
+@@ -8 +8,7 @@
+-struct meter { snd_pcm_extplug_t plug; unsigned quiet; };
++struct meter { snd_pcm_extplug_t plug; unsigned quiet; long long last; };
++
++static void end_burst(struct meter *m)
++{
++    if(m->last) fprintf(stderr,"end_transfer_us=%lld\n",m->last);
++    m->last=0;
++}
+@@ -32 +38 @@
+-            if (m->quiet<4800) ++m->quiet;
++            if (m->quiet<4800 && ++m->quiet==4800) end_burst(m);
+@@ -36,0 +43 @@
++            m->last=(long long)ts.tv_sec*1000000+ts.tv_nsec/1000;
+@@ -43 +50 @@
+-static int finish(snd_pcm_extplug_t *p){free(p->private_data);return 0;}
++static int finish(snd_pcm_extplug_t *p){end_burst(p->private_data);free(p->private_data);return 0;}

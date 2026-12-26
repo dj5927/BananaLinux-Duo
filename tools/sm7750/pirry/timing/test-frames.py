@@ -8,3 +8,23 @@ assert summary(first.replace(b'5.00',b'55.00'))=={'windows':0}
 assert summary(b'other line\n'+first+b'\n'+second)==dict(
     windows=2,frames=135,window_fps=27.0,read_ms=2.667,rotate_hud_ms=1.333,flip_ms=6.0)
 print('PASS weighted timings, rejected private and invalid rows')
+
+from frames import collect
+from pathlib import Path
+import tempfile
+
+current = (b'duo-frame n=15 span_ms=3000.00 presented_fps=5.00 '
+           b'read_ms=8.123 rotate_hud_ms=4.001 flip_ms=14.125')
+expected = dict(windows=1,frames=15,window_fps=5.0,read_ms=8.123,
+                rotate_hud_ms=4.001,flip_ms=14.125)
+assert summary(current)==expected
+for invalid in (current+b'1', current.replace(b'5.00 ',b'5.000 '),
+                current.replace(b'8.123',b'8.1'), current+b' /data/roms/private'):
+    assert summary(invalid)=={'windows':0}
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/'log'
+    path.write_bytes(b'x'*70000+b'\n'+current+b'\n')
+    assert collect(path)==expected
+    path.write_bytes(b'x'+current+b'\n'+b' '*(65535-len(current)))
+    assert collect(path)=={'windows':0}
+print('PASS three-decimal SDL phases and bounded log tail')

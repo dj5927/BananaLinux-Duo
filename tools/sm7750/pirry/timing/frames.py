@@ -6,9 +6,12 @@ import stat
 import sys
 
 NUMBER = rb'([0-9]{1,9}\.[0-9]{2})'
-ROW = re.compile(rb'duo-frame n=([1-9][0-9]{0,2}) ' + b' '.join(
-    name + b'=' + NUMBER for name in
-    (b'span_ms', b'presented_fps', b'read_ms', b'rotate_hud_ms', b'flip_ms')))
+# The shipped SDL2 libraries use %.2f for span/FPS, %.3f for phases.
+# Older captures and the original diagnostic fixtures round phases to %.2f.
+PHASE = rb'([0-9]{1,9}\.[0-9]{2,3})'
+ROW = re.compile(rb'duo-frame n=([1-9][0-9]{0,2}) span_ms=' + NUMBER +
+                 b' presented_fps=' + NUMBER + b' read_ms=' + PHASE +
+                 b' rotate_hud_ms=' + PHASE + b' flip_ms=' + PHASE)
 
 def summary(data):
     windows = []

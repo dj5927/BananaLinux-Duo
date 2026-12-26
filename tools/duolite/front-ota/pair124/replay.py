@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147, 147:148, 148:149, 149:150}
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131, 131:133, 133:136, 136:137, 137:138, 138:140, 140:141, 141:142, 142:143, 143:145, 145:147, 147:148, 148:149, 149:150, 150:152}
 modes = {f'--installed-{version}':version for version in pairs if version!=122}
 modes.update({'--retry-130':127, '':122})
 # Local rehearsal only. Permit skipped versions when both endpoints
@@ -31,6 +31,7 @@ previous_version = modes[mode]
 target_version = direct[mode][1] if mode in direct else pairs[previous_version]
 retry_mode = swap_client or previous_version>=130
 images = {
+    152: ('Flip152', 'e218f5d601fd8622389264ad049b73c2556314b5ee4b553752e0bbadc8ce858b'),
     150: ('Cadence150', 'bc35566300f6a5bf496c63cee43ac623888246263eefdce56b04c8610cf020dc'),
     149: ('Rows149', 'cf9695b3b2ad05232f46847118ea0bdab8b6df40d10bd018858f4c97c19a986f'),
     148: ('Gba148', 'e4e7cc8cfbfb0e4ccbfcd85bf001d3b96d6276eec23bf017751c0947234051ba'),

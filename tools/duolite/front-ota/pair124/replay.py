@@ -14,12 +14,14 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD, CACHE = map(Path, sys.argv[1:3])
-if sys.argv[3:] not in ([],['--installed-125'],['--installed-127'],['--installed-129'],['--retry-130']):
-    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127 | --installed-129 | --retry-130]')
-retry_mode = sys.argv[3:] == ['--retry-130']
-previous_version = 127 if retry_mode else int(sys.argv[3][-3:]) if sys.argv[3:] else 122
-pairs = {122:123, 125:127, 127:129, 129:130}
+if sys.argv[3:] not in ([],['--installed-125'],['--installed-127'],['--installed-129'],['--installed-130'],['--retry-130']):
+    raise ValueError('expected BUILD CACHE [--installed-125 | --installed-127 | --installed-129 | --installed-130 | --retry-130]')
+swap_client = sys.argv[3:] == ['--retry-130']
+retry_mode = swap_client or sys.argv[3:] == ['--installed-130']
+previous_version = 127 if swap_client else int(sys.argv[3][-3:]) if sys.argv[3:] else 122
+pairs = {122:123, 125:127, 127:129, 129:130, 130:131}
 images = {
+    131: ('Focus131', 'edc291008ba415fcc517cd16bec1d986dedbaa6c33522112a075a7e1ece2a5b1'),
     130: ('Retry130', 'c48e0c84201bba10d12ad5a462024e6648e2228179f023ad993878d53cfe96d8'),
     122: ('Perf122', '5054d285344b3978bbec0fb8381091e05dd0a69f67c9e109d604e2893453b97b'),
     123: ('Pair123', '75d73ffd2768485f227eb1de52a903afc068ea782fa085b11330637f31188797'),
@@ -249,7 +251,7 @@ def main(work):
                                              'usr/libexec/banana/duolite-leaf-online'])
         need(source.encode() == installed, '124 installed transport mismatch')
         client.write_bytes(installed)
-    if retry_mode:
+    if swap_client:
         # Keep the 127 -> 129 signed fixture. Swap only the transport in the temporary QA tree.
         update = runpy.run_path(str(HERE.parent/'transport130/apply.py'))['update']
         installed = subprocess.check_output(['unsquashfs','-cat',CACHE/'root-Retry130.squashfs',

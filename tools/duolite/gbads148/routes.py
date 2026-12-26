@@ -9,10 +9,12 @@ def selected(mode):
     return result['previous_version'],result['target_version'],result['swap_client']
 assert selected('--installed-145')==(145,147,False)
 assert selected('--installed-147')==(147,148,False)
+assert selected('--installed-148')==(148,149,False)
+assert selected('--installed-145-to-149')==(145,149,False)
 assert selected('--installed-145-to-148')==(145,148,False)
 assert selected('--retry-130')==(127,129,True)
-for mode in ('--installed-148-to-145','--installed-145-to-145','--installed-145-to-149','--installed-145-to-146','--installed-127-to-148'):
+for mode in ('--installed-148-to-145','--installed-145-to-145','--installed-145-to-999999','--installed-145-to-146','--installed-127-to-148'):
     try:selected(mode)
     except ValueError:pass
     else:raise AssertionError(mode)
-print('PASS previous routes, 145 to 148, unknown target and downgrade rejected')
+print('PASS previous routes, 145 through 149, unknown target and downgrade rejected')

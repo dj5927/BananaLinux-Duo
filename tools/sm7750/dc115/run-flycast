@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -eu
+umask 077
+deny() { echo 'Dreamcast private owner session unavailable' >&2; exit 69; }
+[ "$#" = 1 ] || deny
+case "$1" in /data/roms/dreamcast/*) ;; *) deny;; esac
+[ "$(readlink -f "$1")" = "$1" ] || deny
+unset LD_PRELOAD LD_AUDIT LD_LIBRARY_PATH PYTHONHOME PYTHONPATH DISPLAY WAYLAND_DISPLAY SDL_KMSDRM_FIRST SDL_BANANA_TOP_LOGICAL SDL_BANANA_READBACK EGL_PLATFORM BANANA_LITE_HALF
+dir=/usr/libexec/banana/sm7750
+board=$(/usr/bin/python3 -I -B -S "$dir/shared-owner-runtime.py") || deny
+case "$board" in retroid-duo|retroid-duo-lite-plus) ;; *) deny;; esac
+[ "${BANANA_BOARD:-}" = "$board" ] &&
+[ "${BANANA_SM7750_SA_TOP_LEASE:-}" = "$board" ] &&
+[ "${BANANA_FLYCAST_OWNER_TEST_SESSION:-}" = sm7750-flycast-owner-test-v1 ] &&
+[ "${BANANA_SYSTEM:-}" = dreamcast ] &&
+[ "${BANANA_TOP:-}:${BANANA_BOTTOM:-}:${BANANA_TOP_ROTATION:-}" = DSI-1:DSI-2:270 ] &&
+[ "${BANANA_RA_CMD:-}" = /run/banana/retroarch.cmd ] &&
+[ -p "$BANANA_RA_CMD" ] && [ ! -L "$BANANA_RA_CMD" ] &&
+[ "${BANANA_EASY_STATUS_FILE:-}" = "/run/banana/mkxp-status-$$" ] &&
+[ -f /run/banana-dc-net ] && [ ! -L /run/banana-dc-net ] || deny
+runtime=/usr/lib/banana/sm7750-flycast-test
+work=$(/usr/bin/python3 -I -B "$dir/dc/storage.py" "$1") || deny
+export HOME="$work" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+export XDG_CONFIG_DIRS="$work/config" XDG_DATA_DIRS="$work/data" XDG_RUNTIME_DIR=/run/banana
+export BANANA_FLYCAST_OWNER_TEST=1 SDL_VIDEODRIVER=offscreen SDL_BANANA_PANELS=top SDL_BANANA_TOP=DSI-1 SDL_AUDIODRIVER=alsa
+cd "$work"
+video=$(/usr/bin/python3 -I -B "$dir/dc/profile.py") || deny
+export LD_LIBRARY_PATH="$runtime"
+if [ -n "$video" ]; then
+    exec "$runtime/flycast" -config "$video" "$1"
+fi
+exec "$runtime/flycast" "$1"

@@ -8,8 +8,7 @@ using live sysfs, verified GPT and mountinfo, not through user-editable flags.
 from installer import LABELS, BOOT, ROOT, MIN_DATA, COMPAT, ESP, LINUX, BASIC, need
 
 
-def resolve(gpt, *, compatible, kind, parent, running_root, boot, data,
-            cmdline, data_writable, boot_readonly, inactive_mounted):
+def targets(gpt, *, compatible, kind, parent, running_root, cmdline):
     need(COMPAT.issubset(compatible) and not any('plus' in x.lower() for x in compatible), 'wrong board')
     need(kind=='MMC' and parent not in ('','SD'), 'wrong storage parent')
     slots={}
@@ -28,8 +27,6 @@ def resolve(gpt, *, compatible, kind, parent, running_root, boot, data,
     need(len(tokens)==1 and tokens[0].startswith('root=PARTUUID='),'exact PARTUUID root required')
     root=tokens[0].split('=',2)[2].lower()
     need(root==running_root.lower() and root in (a.id,c.id),'running root is not an internal Banana root')
-    need(boot.lower()==b.id and data.lower()==d.id,'boot/data UUIDs must be from the same internal parent')
-    need(boot_readonly and data_writable and not inactive_mounted,'mount state unsafe for A/B update')
     slot='a' if root==a.id else 'b'
     active,inactive=(a,c) if slot=='a' else (c,a)
     # This function constructs NO writes. The separate production OTA backend
@@ -38,3 +35,11 @@ def resolve(gpt, *, compatible, kind, parent, running_root, boot, data,
                 boot_uuid=b.id,data_uuid=d.id,active_number=active.number,
                 inactive_number=inactive.number,boot_number=b.number,data_number=d.number,
                 storage_parent=parent,update_enabled=False)
+
+
+def resolve(gpt, *, compatible, kind, parent, running_root, boot, data,
+            cmdline, data_writable, boot_readonly, inactive_mounted):
+    route=targets(gpt,compatible=compatible,kind=kind,parent=parent,running_root=running_root,cmdline=cmdline)
+    need(boot.lower()==route['boot_uuid'] and data.lower()==route['data_uuid'],'boot/data UUIDs must be from the same internal parent')
+    need(boot_readonly and data_writable and not inactive_mounted,'mount state unsafe for A/B update')
+    return route

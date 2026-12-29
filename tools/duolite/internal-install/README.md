@@ -124,3 +124,51 @@ boards, wrong storage type and unsafe mount state. It does not enable OTA.
 MIT for the new original Python source; existing project and external components
 retain their own licenses. No proprietary files, raw device logs, ROMs, saves or
 user data included.
+
+## Beta 64 internal-root development candidate
+
+The exact public [Beta 64 OTA](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta64)
+was inspected locally with its published SHA-256. The on-device `rcS` and
+`update-duolite-boot` hashes match the extracted payload, not the older source
+snapshot. `stage_root.py` pins the root SHA plus both script digests, patches
+only the internal mount segment, adds the internal boot resolver and explicitly
+refuses the existing SD updater entry points in the internal candidate. It
+uses a SquashFS pseudo-file metadata/data round-trip and rechecks the complete
+unchanged inventory and file data hashes. No vendor binaries are committed.
+The normal external SD image and the normal GitHub OTA feed are not changed.
+
+`runtime_probe.py` verifies the active kernel root by PARTUUID, device-tree,
+MMC parent, GPT and live mountinfo; it detects matching boot/data partitions
+without assuming SD numbers or eMMC numbering, refuses unknown holders and
+Android/inactive mounts, and rechecks after the vfat/exfat mount. The internal
+candidate never invokes SD firstboot or formats missing partitions. No actual
+hardware boot has been demonstrated.
+
+The offline `stage_partitions.py` prepares a checked 256 MiB FAT16 boot with
+both BLS entries, two 1 GiB root volumes, and an exFAT data volume, using
+**synthetic** UUIDs. `assemble_test_disk.py` writes them only into a brand-new
+ordinary `.test.img` built from the specifically named synthetic stock fixture;
+checks GPT and partition payload readback and protects the pre-userdata prefix.
+These outputs are intentionally not flashable. Tooling was pinned from Debian
+packages (squashfs-tools 4.6.1, dosfstools 4.2, mtools 4.0.48, exfatprogs 1.2.9).
+No actual Android userdata, device dump, or generated firmware is uploaded.
+
+Actual installation remains blocked on a real Android recovery/backup and
+snapshot/update preflight, hardware boot qualification, and a reviewed live
+write transaction; internal-specific OTA/rollback is separate and is not
+exposed by this candidate. Do not install the normal Beta 64 SD OTA to eMMC.
+
+### Portable capacity selection (not tied to the developer's handheld)
+
+`capacity_menu.py` derives the range and suggested choices from the current
+read-only GPT. On an SD-booted Lite use the source scripts together to preview
+`python3 capacity_menu.py` or `python3 capacity_menu.py --interactive`. This
+is only a read-only planning menu, not the finished installer. The user chooses
+Android capacity; no hard-coded device identifier, user UUID, userdata offset,
+fixed eMMC index, or exact capacity is required. Newly generated PARTUUIDs are
+unique for the selected plan. The root candidate's Beta 64 SHA is a **firmware
+version pin**, not a per-owner restriction. Normal 64 GB / 128 GB marketing
+capacities, alternative usable geometry, changing MMC index and different
+partition UUIDs are covered by `test_capacity.py`; physical cross-device
+installation and Android recovery/OTA tests are still outstanding. Do not
+advertise all-device compatibility until those tests pass. Duo/Plus are excluded.

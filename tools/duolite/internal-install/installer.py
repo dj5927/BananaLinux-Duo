@@ -201,7 +201,7 @@ def collect_live():
             'layout':g.manifest(),'fingerprint':g.fingerprint(), 'write_supported':False}
 
 
-def plan(g, android_gib):
+def plan(g, android_gib, *, synthetic_ids=None):
     """First-install only. Refuse any trailing partition or previous Linux install."""
     need(type(android_gib) is int and android_gib >= MIN_ANDROID*SECTOR//GIB,'Android reserve must be an integer >= 8 GiB (development floor, not measured OTA headroom)')
     userdata=[p for p in g.partitions if p.name=='userdata']
@@ -228,9 +228,10 @@ def plan(g, android_gib):
     updated=replace(ud,end=end-1)
     # IDs intentionally differ from the SD and remain stable in the plan.
     occupied={p.id for p in g.partitions}|{g.disk_id}
+    if synthetic_ids is not None: need(len(synthetic_ids)==4 and all(str(uuid.UUID(x))==x and uuid.UUID(x).int for x in synthetic_ids),'invalid synthetic partition UUIDs')
     parts=[]
     for i,(name,typ,length) in enumerate(zip(LABELS,(ESP,LINUX,LINUX,BASIC),(BOOT,ROOT,ROOT,limit-cursor-BOOT-2*ROOT)),1):
-        ident=str(uuid.uuid4()); need(ident not in occupied,'UUID collision'); occupied.add(ident)
+        ident=str(uuid.uuid4()) if synthetic_ids is None else synthetic_ids[i-1]; need(ident not in occupied,'UUID collision'); occupied.add(ident)
         parts.append(Partition(ud.number+i,typ,ident,cursor,cursor+length-1,0,name)); cursor+=length
     result=replace(g,entries=entry_count,partitions=tuple(updated if p==ud else p for p in g.partitions)+tuple(parts))
     return result,ud
@@ -272,7 +273,7 @@ def digest_extent(fd,start,length):
     return h.hexdigest()
 
 
-def simulate(source, output, android_gib):
+def simulate(source, output, android_gib, *, synthetic_ids=None):
     """Create a NEW sparse GPT image. Only regular input/output files.
 
     Copies the pre-userdata prefix byte-for-byte (except primary GPT metadata).
@@ -283,7 +284,7 @@ def simulate(source, output, android_gib):
     target=None
     try:
         size=os.fstat(src).st_size; need(size%SECTOR==0,'bad image size')
-        old=read_gpt(src,size//SECTOR); new,ud=plan(old,android_gib)
+        old=read_gpt(src,size//SECTOR); new,ud=plan(old,android_gib,synthetic_ids=synthetic_ids)
         out=Path(output).absolute(); need(out.parent.resolve(strict=True)==out.parent,'canonical output parent required')
         need(out.suffix=='.img','output must end in .img')
         target=os.open(out,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)

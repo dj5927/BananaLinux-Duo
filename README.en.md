@@ -29,6 +29,8 @@ This is still a **beta**. Emulator performance, graphics, sound, suspend/resume 
 
 ## Getting started (Duo Lite only)
 
+**Boot prerequisite:** A device-appropriate ABL setup is required before booting BananaOS Duo from external microSD. This document does not cover ABL installation or modification.
+
 ### New installation
 
 1. From the [Beta 25 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/tag/duolite-sd-0.8.0.42-beta25), download `banana-duolite-rgds-0.8.0.42-beta25.img.gz` and the checksum file.

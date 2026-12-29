@@ -172,3 +172,32 @@ capacities, alternative usable geometry, changing MMC index and different
 partition UUIDs are covered by `test_capacity.py`; physical cross-device
 installation and Android recovery/OTA tests are still outstanding. Do not
 advertise all-device compatibility until those tests pass. Duo/Plus are excluded.
+
+### Rescue, uninstall and rollback are different operations
+
+OpenABL v1.4 documents **Auto** as internal-first. A connected rescue SD is
+not evidence of external boot. Hardware qualification must explicitly select
+the SD boot source even while internal Linux is present, then verify that the
+running root belongs to the SD, not eMMC. Test Android boot and Android
+Recovery independently; do not infer either from successful Linux startup.
+
+OpenABL's [GPT classification](https://github.com/OpenHandheldCollective/OpenABL/blob/v1.4/Core/Gpt.c#L185-L203)
+is based on physical location after userdata, not Banana partition names.
+Its [uninstall operation](https://github.com/OpenHandheldCollective/OpenABL/blob/v1.4/Core/Gpt.c#L428-L461)
+removes such entries and expands userdata, and a separate
+[recovery request](https://github.com/OpenHandheldCollective/OpenABL/blob/v1.4/Efi/Uninstall.c#L524-L556)
+requests a userdata wipe. **This is a destructive exit, not a backup restore
+or Banana A/B rollback.** The restored geometry may match the stock extent,
+but the expanded GPT table can remain at 128 entries instead of its original
+88; Android applications, user files and Linux saves are not restored.
+Do not use uninstall CFW as a routine OTA recovery.
+
+Run `python3 test_recovery_contract.py` for offline assertions against the
+64 GB and 128 GB synthetic layouts. The test verifies that the four proposed
+Linux partitions are exactly the physical trailing entries, verifies intact
+Android predecessor entries and expected userdata geometry, and demonstrates
+why foreign trailing partitions must be refused. It does not run OpenABL or
+modify a device. Physical 128 GB status: read-only plan validated on one unit;
+64 GB status: synthetic validation only. Neither has passed a full internal
+installation or recovery cycle. Release requires physical qualification of
+both capacities, and independently verified backups and rollback/recovery.

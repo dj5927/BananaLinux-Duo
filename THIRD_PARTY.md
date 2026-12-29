@@ -1,6 +1,29 @@
-# Scope of this public source preview
+# License and source attribution / 라이선스 및 출처
 
-Only the owner-clean source seed is offered. Historical descriptions below preserve upstream Banana/RGDS attribution; their references to "bundled", "both images", firmware, runtime binaries, downloaded apps and standalone emulators are NOT claims about this preview. No compiled image, vendor firmware, ROM/BIOS, proprietary emulator payload, OTA or device-specific owner data is published. The 14 requested libretro packages are source configuration intent, not verified installed binaries. The noncommercial Genesis Plus GX, PicoDrive and Snes9x source licenses retain their restrictions. No blanket commercial or redistribution permission is granted. Optional SA work remains inactive. See docs/PUBLIC-PREVIEW-COMPONENTS.md and docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md.
+**English · 한국어**
+
+## Scope of this repository
+
+BananaOS Duo is derived from the BananaOS RG DS Korean edition. The original JorreFog and Banana contributors' [MIT notice](LICENSE) remains intact and applies to code licensed under MIT. It does not replace the individual terms of the Linux kernel, drivers, emulators, libraries, fonts, artwork or other components. Keep all original copyright, attribution and license texts. Genesis Plus GX, PicoDrive and Snes9x retain their non-commercial terms. See the [component inventory and pinned sources](docs/PUBLIC-PREVIEW-COMPONENTS.md).
+
+The default branch is an owner-independent **source preview** with 14 candidate Libretro recipes. The historical RG DS donor descriptions below (including references to bundled software and images) are retained for provenance; they are not a list of what is shipped in a Duo Lite release. No vendor/owner firmware, BIOS, ROM, proprietary emulator payload, private history or OTA payload is in this source-preview profile. The [public-source build profile](docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md) remains incomplete; existing build restrictions are unchanged.
+
+For a published Duo Lite beta, use the corresponding [release](https://github.com/dj5927/BananaLinux-Duo/releases), tag and component-specific license notices / corresponding sources identified by that release. For example, the [Beta 59 release](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59) identifies its modified 3DS source archive and reproduction instructions. This page does not assert that the historical donor inventory covers every binary in every release or that the release contents are licensed under MIT as a whole.
+
+## 적용 범위
+
+원본 BananaOS의 MIT 고지와 각 구성 요소의 저작권·라이선스는 그대로 유지합니다. 커널과 외부 에뮬레이터, 글꼴, 이미지 등은 각자의 라이선스를 따르며, 일부 코어에는 비상업 이용 조건이 적용됩니다. 기본 브랜치의 공개 소스 후보 구성과 실제 베타 배포판을 구분하고, 해당 배포판의 릴리즈·소스·고지를 함께 확인하세요.
+
+## Project references / 주요 출처
+
+| Project | Role / 역할 |
+| --- | --- |
+| [BananaLinux](https://github.com/Bananalinux/BananaLinux) | Original BananaOS (JorreFog and contributors) |
+| [BananaOS RG DS Korean edition](https://github.com/dj5927/BananaLinux) | Shared application layer and Korean localization |
+| [ROCKNIX](https://github.com/ROCKNIX/distribution) | Hardware, kernel and device source donors; exact pins in board provenance |
+| [ROCKNIXDS](https://github.com/JorreFog/ROCKNIXDS) | UI engine and related assets; original notices retained |
+| [Armada](https://github.com/armada-os/armada) | SM7750 hardware research reference, not an assertion that its entire OS is included |
+| [Peel 3DS](https://github.com/ievy3/Peel) | 3DS project; release-specific changes and notices are documented separately |
 
 # Third-party parts
 

@@ -29,6 +29,8 @@ Duo Lite용 펌웨어를 Duo 또는 Plus에 설치하지 마세요. 기기마다
 
 ## 시작하기 (Duo Lite 전용)
 
+**부팅 전제 조건:** 외장 microSD로 BananaOS Duo를 부팅하려면 기종에 맞는 ABL 작업이 사전에 완료되어 있어야 합니다. 이 문서에서는 ABL 작업 방법은 다루지 않습니다.
+
 ### 신규 설치
 
 1. [Beta 25 풀 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/tag/duolite-sd-0.8.0.42-beta25)의 Assets에서 `banana-duolite-rgds-0.8.0.42-beta25.img.gz`와 체크섬 파일을 받으세요.

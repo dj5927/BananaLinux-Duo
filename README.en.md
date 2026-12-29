@@ -27,6 +27,68 @@ Do not install the Duo Lite firmware on Duo or Plus. Display, touch, input, boot
 
 This is still a **beta**. Emulator performance, graphics, sound, suspend/resume and long-session stability remain under testing. Features can vary by release; full compatibility with every game or device is not guaranteed.
 
+## Supported systems and emulators
+
+Based on [Duo Lite 0.8.0.42 Beta 59](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59). The actual published OTA's system registry, packaged modules and launch routes were inspected: **31 configured ROM folder paths, 21 general-purpose Libretro cores and 14 standalone emulators/game engines** were identified. The core and SA binaries are all ARM64 ELF files.
+
+**Cores** are Libretro modules used with BananaFront or RetroArch; **SA** means a standalone emulator or game engine. **†** identifies a device-specific experimental launch route. Inclusion does not guarantee that every game has been validated on physical hardware.
+
+### Nintendo
+
+| System | ROM folder | Core (Libretro) | Standalone (SA) |
+| --- | --- | --- | --- |
+| **Nintendo DS** | `roms/nds` | – | BananaDS † · SuperDrastic † |
+| **Nintendo 3DS** | `roms/3ds` | – | Peel 3DS |
+| **Nintendo 64** | `roms/n64` | Mupen64Plus-Next | – |
+| **Super Nintendo / Super Famicom** | `roms/snes` | Snes9x | – |
+| **NES / Famicom** | `roms/nes` | BananaNES · FCEUmm | – |
+| **Game Boy / Game Boy Color** | `roms/gb` · `roms/gbc` | Gambatte · mGBA | – |
+| **Game Boy Advance** | `roms/gba` | gpSP · mGBA | GBA DS † |
+| **Game & Watch** | `roms/gameandwatch` | – | MAME (Game & Watch) |
+
+### PlayStation · Sega
+
+| System | ROM folder | Core (Libretro) | Standalone (SA) |
+| --- | --- | --- | --- |
+| **PlayStation (PS1)** | `roms/psx` | PCSX ReARMed · SwanStation | DuckStation † |
+| **PlayStation Portable (PSP)** | `roms/psp` | – | PPSSPP 2.0.2 † |
+| **PlayStation 2 (PS2)** | `roms/ps2` | – | ARMSX2 † |
+| **Mega Drive / Genesis** | `roms/megadrive` | PicoDrive · Genesis Plus GX | – |
+| **Sega Saturn** | `roms/saturn` | – | Yaba Sanshiro (Pirry) † |
+| **Dreamcast** | `roms/dreamcast` | – | Flycast † |
+
+### Arcade · Other consoles
+
+| System | ROM folder | Core (Libretro) | Standalone (SA) |
+| --- | --- | --- | --- |
+| **PC Engine / PC Engine CD** | `roms/pcengine` · `roms/pcenginecd` | Beetle PCE Fast | – |
+| **WonderSwan / WonderSwan Color** | `roms/wonderswan` · `roms/wonderswancolor` | Beetle WonderSwan | – |
+| **Neo Geo Pocket / Neo Geo Pocket Color** | `roms/ngp` · `roms/ngpc` | Beetle NeoPop | – |
+| **Arcade (including Neo Geo and CPS)** | `roms/fbneo` | FinalBurn Neo (FBNeo) | – |
+
+### Computers · Game engines
+
+| System | ROM folder | Core (Libretro) | Standalone (SA) |
+| --- | --- | --- | --- |
+| **MS-DOS** | `roms/dos` | DOSBox Pure | – |
+| **NEC PC-98** | `roms/pc98` | Kairo98 | Kyuhachi X † |
+| **MSX** | `roms/msx` | blueMSX | – |
+| **Commodore 64** | `roms/c64` | VICE x64sc | – |
+| **ZX Spectrum** | `roms/zxspectrum` | Fuse | – |
+| **PICO-8** | `roms/pico-8` | Fake-08 | – |
+| **RPG Maker 2000 / 2003** | `roms/easyrpg` | – | EasyRPG Player |
+| **RPG Maker XP / VX / VX Ace** | `roms/mkxp` | – | mkxp-z |
+| **ScummVM adventure games** | `roms/scummvm` | – | ScummVM |
+
+**Usage notes**
+
+- For systems with multiple emulators, use the available options in **Settings → Other systems → Emulator** or the game-list **X** menu.
+- **DS:** This list covers standard DS game launch routes, not DSi-exclusive games, NAND support or NanoDS.
+- **3DS:** Peel is launched separately; its internal OpenGL/Vulkan cores are not counted among the 21 general-purpose Libretro modules.
+- **PSP:** PPSSPP is standalone only. **PC-98:** Kairo98 and standalone Kyuhachi X are included; NP2kai is not bundled in the listed build.
+- Some systems require user-supplied BIOS files. **Ports** (`roms/ports`) uses PortMaster, a separate installation and launch environment; compatibility varies by port.
+- Duo and Plus remain in development; do not use this table as their compatibility list.
+
 ## Getting started (Duo Lite only)
 
 **Boot prerequisite:** A device-appropriate ABL setup is required before booting BananaOS Duo from external microSD. This document does not cover ABL installation or modification.

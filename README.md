@@ -27,6 +27,68 @@ Duo Lite용 펌웨어를 Duo 또는 Plus에 설치하지 마세요. 기기마다
 
 아직 **시험판**입니다. 에뮬레이터별 성능, 그래픽, 소리, 절전·복귀 및 장시간 안정성은 계속 검증 중이며 지원 목록은 릴리즈마다 달라질 수 있습니다. 모든 기종·게임의 완전한 호환을 보장하지 않습니다.
 
+## 지원 게임기와 에뮬레이터
+
+[Duo Lite 0.8.0.42 Beta 59](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59) 기준입니다. 공개 OTA의 실제 시스템 목록, 설치된 모듈과 실행 경로를 확인했습니다. **31개 ROM 폴더 경로, 21개 일반 Libretro 코어 및 14개 SA/게임 엔진**이 확인되었습니다. 코어와 SA 실행 파일은 모두 ARM64 ELF 형식입니다.
+
+**코어**는 BananaFront 또는 RetroArch에서 사용하는 Libretro 모듈이며, **SA**는 별도로 실행되는 에뮬레이터나 게임 엔진입니다. **†**는 기기 전용 시험 실행 경로입니다. 표의 포함 여부는 실기에서 모든 게임이 정상 구동된다는 보증이 아닙니다.
+
+### Nintendo
+
+| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
+| --- | --- | --- | --- |
+| **Nintendo DS** | `roms/nds` | – | BananaDS † · SuperDrastic † |
+| **Nintendo 3DS** | `roms/3ds` | – | Peel 3DS |
+| **Nintendo 64** | `roms/n64` | Mupen64Plus-Next | – |
+| **Super Nintendo / Super Famicom** | `roms/snes` | Snes9x | – |
+| **NES / Famicom** | `roms/nes` | BananaNES · FCEUmm | – |
+| **Game Boy / Game Boy Color** | `roms/gb` · `roms/gbc` | Gambatte · mGBA | – |
+| **Game Boy Advance** | `roms/gba` | gpSP · mGBA | GBA DS † |
+| **Game & Watch** | `roms/gameandwatch` | – | MAME (Game & Watch) |
+
+### PlayStation · Sega
+
+| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
+| --- | --- | --- | --- |
+| **PlayStation (PS1)** | `roms/psx` | PCSX ReARMed · SwanStation | DuckStation † |
+| **PlayStation Portable (PSP)** | `roms/psp` | – | PPSSPP 2.0.2 † |
+| **PlayStation 2 (PS2)** | `roms/ps2` | – | ARMSX2 † |
+| **Mega Drive / Genesis** | `roms/megadrive` | PicoDrive · Genesis Plus GX | – |
+| **Sega Saturn** | `roms/saturn` | – | Yaba Sanshiro (Pirry) † |
+| **Dreamcast** | `roms/dreamcast` | – | Flycast † |
+
+### 아케이드 · 기타 콘솔
+
+| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
+| --- | --- | --- | --- |
+| **PC Engine / PC Engine CD** | `roms/pcengine` · `roms/pcenginecd` | Beetle PCE Fast | – |
+| **WonderSwan / WonderSwan Color** | `roms/wonderswan` · `roms/wonderswancolor` | Beetle WonderSwan | – |
+| **Neo Geo Pocket / Neo Geo Pocket Color** | `roms/ngp` · `roms/ngpc` | Beetle NeoPop | – |
+| **아케이드 (Neo Geo·CPS 포함)** | `roms/fbneo` | FinalBurn Neo (FBNeo) | – |
+
+### 컴퓨터 · 게임 엔진
+
+| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
+| --- | --- | --- | --- |
+| **MS-DOS** | `roms/dos` | DOSBox Pure | – |
+| **NEC PC-98** | `roms/pc98` | Kairo98 | Kyuhachi X † |
+| **MSX** | `roms/msx` | blueMSX | – |
+| **Commodore 64** | `roms/c64` | VICE x64sc | – |
+| **ZX Spectrum** | `roms/zxspectrum` | Fuse | – |
+| **PICO-8** | `roms/pico-8` | Fake-08 | – |
+| **RPG Maker 2000 / 2003** | `roms/easyrpg` | – | EasyRPG Player |
+| **RPG Maker XP / VX / VX Ace** | `roms/mkxp` | – | mkxp-z |
+| **ScummVM 어드벤처** | `roms/scummvm` | – | ScummVM |
+
+**사용 팁**
+
+- 에뮬레이터가 여러 개면 **설정 → 기타 게임기 → 에뮬레이터** 또는 게임 목록의 **X** 메뉴에서 해당 기종에 제공되는 옵션을 선택할 수 있습니다.
+- **DS:** 현재 표는 일반 DS 게임의 실행 경로 기준입니다. DSi 전용 게임·NAND 및 NanoDS는 지원 목록에 포함하지 않습니다.
+- **3DS:** Peel은 독립 실행 경로로 연결되며 OpenGL·Vulkan용 내부 코어는 일반 RetroArch 코어 21개 집계에 포함하지 않았습니다.
+- **PSP:** PPSSPP는 SA 전용입니다. **PC-98:** Kairo98 코어와 Kyuhachi X SA가 포함되며 NP2kai는 기본 포함 목록에 없습니다.
+- 일부 시스템은 사용자가 준비한 BIOS 등이 필요합니다. **Ports** (`roms/ports`)의 PortMaster는 별도 설치·실행 환경이며, 모든 포트의 구동을 보장하지 않습니다.
+- Duo/Plus는 개발 중이므로 이 목록을 해당 기기의 지원 목록으로 사용하지 마세요.
+
 ## 시작하기 (Duo Lite 전용)
 
 **부팅 전제 조건:** 외장 microSD로 BananaOS Duo를 부팅하려면 기종에 맞는 ABL 작업이 사전에 완료되어 있어야 합니다. 이 문서에서는 ABL 작업 방법은 다루지 않습니다.

@@ -90,10 +90,11 @@ class GPT:
     disk_id: str
     entries: int
     partitions: tuple[Partition, ...]
+    table_padding_zero: bool = True
 
     def manifest(self):
         return dict(sectors=self.sectors, first=self.first, last=self.last,
-                    disk_id=self.disk_id, entries=self.entries,
+                    disk_id=self.disk_id, entries=self.entries, table_padding_zero=self.table_padding_zero,
                     partitions=[asdict(p) for p in self.partitions])
 
     def fingerprint(self):
@@ -116,15 +117,23 @@ def read_gpt(fd, sectors):
         need((magic,version,sz,reserved,here,width)==(b'EFI PART',0x10000,92,0,where,128), 'unsupported GPT header')
         need(1 <= count <= 1024 and count*width % SECTOR == 0, 'unsupported GPT table size')
         n = count*width//SECTOR
-        need(other == (sectors-1 if where==1 else 1) and at == (2 if where==1 else sectors-1-n), 'unexpected GPT array location')
-        need(first >= 2+n and first <= last < sectors-1-n and any(disk), 'bad GPT usable bounds')
+        # Qualcomm stock: 88 entries in 32 reserved sectors, leaving ten
+        # sectors of padding on each side. The backup array begins directly
+        # after last usable LBA, not necessarily immediately before its header.
+        need(other == (sectors-1 if where==1 else 1) and at == (2 if where==1 else last+1), 'unexpected GPT array location')
+        need(2+n <= first <= last and last+1+n <= sectors-1 and any(disk), 'bad GPT usable bounds')
+        gap=(first-2-n) if where==1 else (sectors-1-at-n)
+        need(0<=gap<=32, 'unsupported GPT reserved array geometry')
         raw=bytearray(h[:sz]); raw[16:20]=b'\0'*4
         need(crc(raw)==hcrc, 'GPT header CRC mismatch')
         table=pread(fd,at*SECTOR,count*width)
         need(crc(table)==tcrc, 'GPT table CRC mismatch')
-        return first,last,uid(disk),count,table
-    first,last,disk,count,table=header(1)
-    need(header(sectors-1)==(first,last,disk,count,table), 'primary/backup GPT disagree')
+        padding=pread(fd,(at+n)*SECTOR,gap*SECTOR)
+        return first,last,uid(disk),count,table,not any(padding)
+    first,last,disk,count,table,pad1=header(1)
+    backup=header(sectors-1)
+    need(backup[:5]==(first,last,disk,count,table), 'primary/backup GPT disagree')
+    padding_zero=pad1 and backup[5]
     parts=[]
     for i in range(count):
         row=table[i*128:(i+1)*128]
@@ -139,7 +148,7 @@ def read_gpt(fd, sectors):
     need(len(set(p.id for p in parts))==len(parts) and disk not in {p.id for p in parts}, 'duplicate partition UUID')
     ordered=sorted(parts,key=lambda p:p.start)
     need(all(a.end < b.start for a,b in zip(ordered,ordered[1:])), 'overlapping GPT partitions')
-    return GPT(sectors,first,last,disk,count,tuple(parts))
+    return GPT(sectors,first,last,disk,count,tuple(parts),padding_zero)
 
 
 def inspect_file(path):
@@ -199,11 +208,21 @@ def plan(g, android_gib):
     need(len(userdata)==1,'exactly one Android userdata partition required')
     ud=userdata[0]
     need(all(p.end<ud.start and p.number<ud.number for p in g.partitions if p!=ud),'unexpected trailing partition or prior Linux installation; never erase it')
-    need(ud.start%ALIGN==0,'userdata start is not MiB-aligned')
-    need(ud.number+4<=g.entries,'GPT has insufficient free entries; cannot grow table automatically')
+    need(ud.start%(4096//SECTOR)==0,'userdata start is not 4 KiB-aligned')
+    need(g.table_padding_zero,'nonzero data in reserved GPT padding; refuse changes')
+    entry_count=g.entries
+    if ud.number+4>entry_count:
+        # Only expand within already reserved, verified-zero storage; never
+        # shift existing partitions or the usable disk boundaries.
+        capacity=min(g.first-2,g.sectors-1-(g.last+1))*SECTOR//128
+        need(entry_count<128 and ud.number+4<=128 and capacity>=128,
+             'GPT has insufficient free entries and reserved space')
+        entry_count=128
     need(ud.sectors>android_gib*GIB//SECTOR,'requested Android allocation does not shrink userdata')
-    end=ud.start+android_gib*GIB//SECTOR
-    cursor=align_up(end)
+    # Preserve the stock userdata starting LBA exactly (Retroid starts on
+    # a 512 KiB boundary). Only align the new end and subsequent partitions.
+    end=align_up(ud.start+android_gib*GIB//SECTOR)
+    cursor=end
     limit=align_down(min(ud.end+1,g.last+1))
     need(limit-cursor >= BOOT+2*ROOT+MIN_DATA,'not enough space within existing userdata for boot, A/B, and 6 GiB data')
     updated=replace(ud,end=end-1)
@@ -213,7 +232,7 @@ def plan(g, android_gib):
     for i,(name,typ,length) in enumerate(zip(LABELS,(ESP,LINUX,LINUX,BASIC),(BOOT,ROOT,ROOT,limit-cursor-BOOT-2*ROOT)),1):
         ident=str(uuid.uuid4()); need(ident not in occupied,'UUID collision'); occupied.add(ident)
         parts.append(Partition(ud.number+i,typ,ident,cursor,cursor+length-1,0,name)); cursor+=length
-    result=replace(g,partitions=tuple(updated if p==ud else p for p in g.partitions)+tuple(parts))
+    result=replace(g,entries=entry_count,partitions=tuple(updated if p==ud else p for p in g.partitions)+tuple(parts))
     return result,ud
 
 
@@ -236,7 +255,9 @@ def encode_gpt(g):
         ENTRY.pack_into(table,(p.number-1)*128,raw_uid(p.type),raw_uid(p.id),p.start,p.end,p.flags,label.ljust(72,b'\0'))
     def head(where,other,at):
         h=bytearray(SECTOR); HEADER.pack_into(h,0,b'EFI PART',0x10000,92,0,0,where,other,g.first,g.last,raw_uid(g.disk_id),at,g.entries,128,crc(table)); struct.pack_into('<I',h,16,crc(h[:92])); return bytes(h)
-    return ((1,head(1,g.sectors-1,2)),(2,bytes(table)),(g.sectors-1-n,bytes(table)),(g.sectors-1,head(g.sectors-1,1,g.sectors-1-n)))
+    backup_at=g.last+1
+    need(g.first>=2+n and backup_at+n<=g.sectors-1,'GPT arrays exceed reserved space')
+    return ((1,head(1,g.sectors-1,2)),(2,bytes(table)),(backup_at,bytes(table)),(g.sectors-1,head(g.sectors-1,1,backup_at)))
 
 
 def pwrite_exact(fd, data, off):
@@ -284,7 +305,7 @@ def simulate(source, output, android_gib):
                 if p!=ud:
                     need(digest_extent(src,p.start*SECTOR,p.sectors*SECTOR)==digest_extent(verify,p.start*SECTOR,p.sectors*SECTOR),f'protected partition changed: {p.name}')
             # Also protect unused gaps outside the primary GPT metadata.
-            begin=(2+old.entries*128//SECTOR)*SECTOR
+            begin=new.first*SECTOR
             length=ud.start*SECTOR-begin
             need(digest_extent(src,begin,length)==digest_extent(verify,begin,length),'protected pre-userdata prefix changed')
             need(pread(src,0,SECTOR)==pread(verify,0,SECTOR),'protective MBR changed')
@@ -307,7 +328,7 @@ def main():
     try:
         if a.command=='inspect-live': res=collect_live()
         elif a.command=='plan-live':
-            res=collect_live(); d=res['layout']; g=GPT(d['sectors'],d['first'],d['last'],d['disk_id'],d['entries'],tuple(Partition(**i) for i in d['partitions'])); new,_=plan(g,a.android_gib)
+            res=collect_live(); d=res['layout']; g=GPT(d['sectors'],d['first'],d['last'],d['disk_id'],d['entries'],tuple(Partition(**i) for i in d['partitions']),d['table_padding_zero']); new,_=plan(g,a.android_gib)
             res['proposed_layout']=new.manifest(); res['staged_bls']=boot_entries(new); res['userdata_would_be_erased']=True
             res['blockers']=['Android snapshot/OTA state unknown', 'Android and Linux backups/recovery not verified', 'Internal root boot and OTA integration not qualified']; res['write_supported']=False
         elif a.command=='inspect-image': g=inspect_file(a.image); res={'layout':g.manifest(),'fingerprint':g.fingerprint()}

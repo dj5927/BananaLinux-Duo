@@ -22,6 +22,14 @@ existing Android partitions | userdata (user choice) | internal boot 256 MiB
                             | internal data (remaining original userdata space)
 ```
 
+Retroid stock GPT may have 88 entries in a 32-sector reserved array rather than
+128 entries. The simulator grows the table only into verified-zero reserved
+padding on both copies, with unchanged usable LBAs and existing partitions.
+It preserves the original userdata start, including a stock non-MiB-aligned
+but 4 KiB-aligned start; the new end rounds up to the next MiB boundary. The
+protective MBR's saturated length sentinel is preserved and independently
+checked against both valid GPT headers. This is not a live installation.
+
 The new internal boot partition has an EFI System Partition type, independent
 UUIDs and names (`banana-int-*`) to avoid collisions with an installed SD card.
 The planned BLS entries choose roots by unique PARTUUID, not by label or fixed

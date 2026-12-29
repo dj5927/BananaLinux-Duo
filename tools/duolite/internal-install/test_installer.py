@@ -82,6 +82,34 @@ class InstallerTests(unittest.TestCase):
         for start,count in [(2,0xffffffff),(1,12345),(0,self.g.sectors-1)]:
             with self.src.open('r+b') as f:f.seek(454);f.write(struct.pack('<II',start,count))
             with self.assertRaisesRegex(i.Refusal,'MBR bounds'):i.inspect_file(self.src)
+    def vendor_88(self, userdata_start=8192):
+        path=self.d/('vendor-'+str(userdata_start)+'.img')
+        sectors=244285440
+        parts=tuple(i.Partition(k,i.BASIC,str(uuid.uuid4()),40+(k-1)*2,40+(k-1)*2+1,0,'protected-'+str(k)) for k in range(1,87))
+        parts+=(i.Partition(87,i.BASIC,str(uuid.uuid4()),userdata_start,sectors-34,0,'userdata'),)
+        g=i.GPT(sectors,34,sectors-34,str(uuid.uuid4()),88,parts)
+        with path.open('xb') as f:
+            f.truncate(sectors*512); m=bytearray(512);m[450]=0xee;struct.pack_into('<II',m,454,1,0xffffffff);m[510:512]=b'\x55\xaa';f.write(m)
+            for at,raw in i.encode_gpt(g):f.seek(at*512);f.write(raw)
+            for p in parts[:-1]:f.seek(p.start*512);f.write(p.name.encode())
+        return path,g
+    def test_vendor_88_reserved_array_geometry(self):
+        path,g=self.vendor_88(28990464); self.assertEqual(i.inspect_file(path),g)
+        result,_=i.plan(g,32);self.assertEqual(result.entries,128);self.assertEqual(result.first,34);self.assertEqual(result.last,244285406);self.assertEqual(result.partitions[:86],g.partitions[:86]);self.assertEqual([p.number for p in result.partitions[-4:]],[88,89,90,91]);self.assertEqual(result.partitions[86].start,28990464);self.assertEqual(result.partitions[87].start%i.ALIGN,0);self.assertEqual(result.partitions[86].end+1,result.partitions[87].start)
+    def test_vendor_88_image_growth_and_protected_readback(self):
+        path,g=self.vendor_88(); out=self.d/'grown.img';res=i.simulate(path,out,32)
+        self.assertFalse(res['bootable']);self.assertEqual(i.inspect_file(out).entries,128);self.assertEqual(i.inspect_file(out).partitions[:86],g.partitions[:86]);self.assertEqual(i.inspect_file(path),g)
+        with path.open('rb') as f,out.open('rb') as h:self.assertEqual(f.read(512),h.read(512))
+    def test_vendor_88_nonzero_padding_refuses_growth(self):
+        path,g=self.vendor_88()
+        for pad in (24,g.last+1+22):
+            with path.open('r+b') as f:f.seek(pad*512);f.write(b'x')
+            parsed=i.inspect_file(path);self.assertFalse(parsed.table_padding_zero)
+            with self.assertRaisesRegex(i.Refusal,'padding'):i.plan(parsed,32)
+            with path.open('r+b') as f:f.seek(pad*512);f.write(b'\0')
+    def test_vendor_88_no_extra_reserved_space_refuses_growth(self):
+        _,g=self.vendor_88(); reduced=replace(g,first=24,last=g.sectors-24)
+        with self.assertRaisesRegex(i.Refusal,'insufficient free entries and reserved space'):i.plan(reduced,32)
     def test_corrupt_primary_header(self):
         with self.src.open('r+b') as f:f.seek(512+16);f.write(b'xxxx')
         with self.assertRaisesRegex(i.Refusal,'header CRC'):i.inspect_file(self.src)
@@ -107,7 +135,7 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaises(i.Refusal):i.plan(self.g,n)
     def test_unaligned_userdata(self):
         p=replace(self.g.partitions[-1],start=8193)
-        with self.assertRaisesRegex(i.Refusal,'not MiB-aligned'):i.plan(replace(self.g,partitions=(*self.g.partitions[:-1],p)),32)
+        with self.assertRaisesRegex(i.Refusal,'not 4 KiB-aligned'):i.plan(replace(self.g,partitions=(*self.g.partitions[:-1],p)),32)
     def test_no_gpt_entries_left(self):
         ud=replace(self.g.partitions[-1],number=126)
         with self.assertRaisesRegex(i.Refusal,'insufficient free entries'):i.plan(replace(self.g,partitions=(*self.g.partitions[:-1],ud)),32)

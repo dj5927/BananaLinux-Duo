@@ -72,6 +72,16 @@ class InstallerTests(unittest.TestCase):
     def test_mbr_invalid(self):
         with self.src.open('r+b') as f:f.seek(510);f.write(b'xx')
         with self.assertRaisesRegex(i.Refusal,'protective GPT'): i.inspect_file(self.src)
+    def test_retroid_saturated_protective_mbr(self):
+        with self.src.open('r+b') as f:f.seek(458);f.write(struct.pack('<I',0xffffffff))
+        self.assertEqual(i.inspect_file(self.src),self.g)
+        out=self.d/'retroid-saturated.img'
+        i.simulate(self.src,out,32)
+        with self.src.open('rb') as a,out.open('rb') as b:self.assertEqual(a.read(512),b.read(512))
+    def test_invalid_mbr_geometry_still_refused(self):
+        for start,count in [(2,0xffffffff),(1,12345),(0,self.g.sectors-1)]:
+            with self.src.open('r+b') as f:f.seek(454);f.write(struct.pack('<II',start,count))
+            with self.assertRaisesRegex(i.Refusal,'MBR bounds'):i.inspect_file(self.src)
     def test_corrupt_primary_header(self):
         with self.src.open('r+b') as f:f.seek(512+16);f.write(b'xxxx')
         with self.assertRaisesRegex(i.Refusal,'header CRC'):i.inspect_file(self.src)

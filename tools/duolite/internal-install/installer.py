@@ -105,7 +105,11 @@ def read_gpt(fd, sectors):
     m = pread(fd, 0, SECTOR)
     need(m[510:512] == b'\x55\xaa' and m[450] == 0xee and not any(m[462:510]),
          'not an exclusive protective GPT MBR; hybrid/MBR refused')
-    need(struct.unpack_from('<II',m,454)==(1,min(sectors-1,0xffffffff)), 'protective MBR bounds invalid')
+    # Retroid's stock SM6125 eMMC uses a saturated protective MBR length
+    # even on disks smaller than 2 TiB. Trust neither variant for geometry:
+    # both GPT headers, usable bounds and tables are independently verified.
+    start, count = struct.unpack_from('<II',m,454)
+    need(start == 1 and count in (min(sectors-1,0xffffffff),0xffffffff), 'protective MBR bounds invalid')
     def header(where):
         h = pread(fd, where * SECTOR, SECTOR)
         magic, version, sz, hcrc, reserved, here, other, first, last, disk, at, count, width, tcrc = HEADER.unpack_from(h)

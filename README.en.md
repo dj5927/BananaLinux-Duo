@@ -2,7 +2,7 @@
 
 [한국어](README.md) · **English**
 
-[SD installation image](https://github.com/dj5927/BananaLinux-Duo/releases/tag/duolite-sd-0.8.0.42-beta25) · [Latest beta update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59) · [All releases](https://github.com/dj5927/BananaLinux-Duo/releases) · [Report an issue](https://github.com/dj5927/BananaLinux-Duo/issues)
+[Stable 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) · [Full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [OTA update](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.update.tar) · [SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt) · [Report an issue](https://github.com/dj5927/BananaLinux-Duo/issues)
 
 BananaOS Duo is community-built Linux custom firmware for the **Retroid Pocket Duo family**. It adapts the menu, game library, settings and launcher architecture of the [BananaOS RG DS Korean edition](https://github.com/dj5927/BananaLinux) to Qualcomm-based dual-screen handhelds. It is not official Retroid firmware.
 
@@ -10,26 +10,26 @@ BananaOS Duo is community-built Linux custom firmware for the **Retroid Pocket D
 
 | Device | Status | Installation and updates |
 | --- | --- | --- |
-| **Retroid Pocket Duo Lite** (SM6125) | 🟢 Beta support | External microSD image and dedicated beta OTA available |
+| **Retroid Pocket Duo Lite** (SM6125) | 🟢 Stable 0.8.0.50 | Full microSD image and signed OTA |
 | **Retroid Pocket Duo** (SM7750) | 🟡 In development | Public installation release in preparation |
 | **Retroid Pocket Duo Lite Plus** (SM7750, Plus) | 🟡 In development | Public installation release in preparation |
 
 Do not install the Duo Lite firmware on Duo or Plus. Display, touch, input, boot and power requirements differ by model. Each needs its own qualified release. See the [device support plan](docs/DUO-FAMILY.md).
 
-## Development status
+## First stable release for Duo Lite
 
-**As of 29 December 2026 · Duo Lite 0.8.0.42 Beta 59**
+**1 January 2027 · Duo Lite 0.8.0.50**
 
-- **Dual screens:** Work on independent panel output, transitions, per-game display settings and settings menus is ongoing.
-- **Games and emulators:** BananaFront and RetroArch cores, alongside standalone emulators, are being adapted for the hardware. Published betas contain changes for GBA DS, PPSSPP, Flycast, Saturn, PS2, EasyRPG and 3DS. See [Beta 25](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta25) and [Beta 37](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta37).
-- **3DS optimization:** Recent betas improve the system OpenGL rendering path and game-specific processing. Beta 59 includes throughput comparisons on a physical Duo Lite, limited to selected game segments; full installation, reboot and complete game compatibility were not established by those tests. See [measurements and limitations](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59).
-- **Localization and shared features:** The goal is to retain the RG DS Korean edition's localized UI, common menus and save-management conventions, extending support as model-specific compatibility and performance are verified.
+- **Tube-AIO** lets you browse on the lower display and play video on the upper display. It prefers Korean audio when available.
+- **3DS** reuses work across repeated graphics commands and prioritizes shaders needed in the current frame. Peanuts Native retains the Korean Resonance optimizations.
+- **Mega Drive** fixes launch checks for some BIN, SMD and archived ROMs in Genesis Plus GX. Each core keeps its own saves.
+- **WinSCP and SFTP** expose `/Internal` and `/SD`. Use `/roms2`, `/bios2`, `/saves2` and `/states2` for the corresponding folders on SD.
 
-This is still a **beta**. Emulator performance, graphics, sound, suspend/resume and long-session stability remain under testing. Features can vary by release; full compatibility with every game or device is not guaranteed.
+When booted from SD, `/SD` points to the current card. With an internal installation and no card, `/SD` shows a notice. The existing `/data` and `/roms` paths keep their behavior.
 
 ## Supported systems and emulators
 
-Based on [Duo Lite 0.8.0.42 Beta 59](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59). The actual published OTA's system registry, packaged modules and launch routes were inspected: **31 configured ROM folder paths, 21 general-purpose Libretro cores and 14 standalone emulators/game engines** were identified. The core and SA binaries are all ARM64 ELF files.
+Use the following folder and launcher guide for Duo Lite. Compatibility and speed vary by system and game.
 
 **Cores** are Libretro modules used with BananaFront or RetroArch; **SA** means a standalone emulator or game engine. **†** identifies a device-specific experimental launch route. Inclusion does not guarantee that every game has been validated on physical hardware.
 
@@ -79,12 +79,13 @@ Based on [Duo Lite 0.8.0.42 Beta 59](https://github.com/dj5927/BananaLinux-Duo/r
 | **RPG Maker 2000 / 2003** | `roms/easyrpg` | – | EasyRPG Player |
 | **RPG Maker XP / VX / VX Ace** | `roms/mkxp` | – | mkxp-z |
 | **ScummVM adventure games** | `roms/scummvm` | – | ScummVM |
+| **Peanuts Native** | `roms/peanuts` | – | Peanuts Native |
 
 **Usage notes**
 
 - For systems with multiple emulators, use the available options in **Settings → Other systems → Emulator** or the game-list **X** menu.
 - **DS:** This list covers standard DS game launch routes, not DSi-exclusive games, NAND support or NanoDS.
-- **3DS:** Peel is launched separately; its internal OpenGL/Vulkan cores are not counted among the 21 general-purpose Libretro modules.
+- **3DS** launches through Peel, which uses its own OpenGL and Vulkan modules.
 - **PSP:** PPSSPP is standalone only. **PC-98:** Kairo98 and standalone Kyuhachi X are included; NP2kai is not bundled in the listed build.
 - Some systems require user-supplied BIOS files. **Ports** (`roms/ports`) uses PortMaster, a separate installation and launch environment; compatibility varies by port.
 - Duo and Plus remain in development; do not use this table as their compatibility list.
@@ -95,16 +96,16 @@ Based on [Duo Lite 0.8.0.42 Beta 59](https://github.com/dj5927/BananaLinux-Duo/r
 
 ### New installation
 
-1. From the [Beta 25 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/tag/duolite-sd-0.8.0.42-beta25), download `banana-duolite-rgds-0.8.0.42-beta25.img.gz` and the checksum file.
-2. Back up files and saves. Use a spare microSD card; **writing the image erases the selected card**. Verify SHA-256 and follow the release's instructions for writing it to external SD.
+1. Download the [full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) and [SHA-256 checksums](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt).
+2. Back up your files and check SHA-256. Extract the `.img` and write it to a spare microSD with a disk imaging tool. **Writing the image erases the selected card.**
 3. Boot on the appropriate device with a compatible external-SD boot environment. Allow first-boot initialization to finish. Do not overwrite internal Android storage or bootloaders.
-4. New-card physical boot and subsequent OTA installation for that full image were not verified by its release tests.
+4. Both slots start on 0.8.0.50. Rolling back requires a different version in the other slot.
 
 ### Updating an existing installation
 
-- Check your model and installed version, then select the beta channel in system updates.
-- Starting from Beta 25, consult [Beta 37](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta37) and [Beta 59](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59) for the supported upgrade sequence. Beta 59 notes list Beta 37–52 as eligible predecessors.
-- Use `.img.gz` for new installations and `.update.tar` for compatible updates. A source-code ZIP is not a flashable image. Never mix RG DS, old Duo fork or different Duo model update packages.
+- **Duo Lite 0.8.0.42 beta74–89** can use the system updater with test releases enabled or disabled. Earlier builds cannot update directly to this release.
+- For a [local update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50), put the intact `.update.tar` and its matching `.release-manifest.json` and `.release-manifest.sig` in `/data/banana/updates/`. Keep all three filenames unchanged.
+- This build passed image and signature checks and ARM64 simulations. A fresh boot and a reboot after OTA on physical hardware remain unverified for this build.
 
 ## Development and source code
 

@@ -2,7 +2,7 @@
 
 **한국어** · [English](README.en.md)
 
-[설치 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/tag/duolite-sd-0.8.0.42-beta25) · [최신 베타 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59) · [전체 릴리즈](https://github.com/dj5927/BananaLinux-Duo/releases) · [문제 제보](https://github.com/dj5927/BananaLinux-Duo/issues)
+[정식판 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) · [전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [OTA 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.update.tar) · [SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt) · [문제 제보](https://github.com/dj5927/BananaLinux-Duo/issues)
 
 BananaOS Duo는 **Retroid Pocket Duo 시리즈**를 위한 커뮤니티 리눅스 커스텀 펌웨어입니다. [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLinux)의 메뉴, 게임 라이브러리, 설정 및 실행기 구조를 바탕으로, Qualcomm 기반 듀얼 화면 기기에 맞춰 이식하고 있습니다. Retroid의 공식 펌웨어는 아닙니다.
 
@@ -10,26 +10,26 @@ BananaOS Duo는 **Retroid Pocket Duo 시리즈**를 위한 커뮤니티 리눅�
 
 | 기기 | 개발 상태 | 설치 및 업데이트 |
 | --- | --- | --- |
-| **Retroid Pocket Duo Lite** (SM6125) | 🟢 베타 지원 | 외장 microSD 풀 이미지 및 전용 베타 OTA 제공 |
+| **Retroid Pocket Duo Lite** (SM6125) | 🟢 정식 0.8.0.50 | 전체 microSD 이미지 및 서명된 OTA |
 | **Retroid Pocket Duo** (SM7750) | 🟡 개발 중 | 공개 설치판 준비 중 |
 | **Retroid Pocket Duo Lite Plus** (SM7750, Plus) | 🟡 개발 중 | 공개 설치판 준비 중 |
 
 Duo Lite용 펌웨어를 Duo 또는 Plus에 설치하지 마세요. 기기마다 화면, 터치, 입력, 부트 및 전원 관리 설정이 다르므로 각 기종에 맞는 검증과 배포가 필요합니다. [기기별 개발 계획](docs/DUO-FAMILY.md)을 참고하세요.
 
-## 현재 개발 상태
+## 듀오 라이트 첫 정식판
 
-**2026년 12월 29일 기준 · Duo Lite 0.8.0.42 Beta 59**
+**2027년 1월 1일 · Duo Lite 0.8.0.50**
 
-- **듀얼 화면:** 상·하단 독립 출력, 화면 전환, 게임별 화면 및 설정 메뉴 개선을 진행하고 있습니다.
-- **게임 및 에뮬레이터:** BananaFront·RetroArch 기반 코어와 독립 실행 에뮬레이터를 기기에 맞게 이식하고 있습니다. 베타 릴리즈에는 GBA DS, PPSSPP, Flycast, 새턴, PS2, EasyRPG, 3DS 관련 변경이 포함되어 있습니다. [Beta 25](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta25) · [Beta 37](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta37)
-- **3DS 최적화:** 최근 베타에서는 시스템 OpenGL과 게임별 처리 경로를 개선했습니다. Beta 59는 Duo Lite 실기 일부 구간에서 처리량을 비교했지만 모든 게임의 정상 속도나 전체 설치·재부팅까지 검증한 것은 아닙니다. [측정 결과 및 한계](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59)
-- **한국어 및 공통 기능:** RG DS판의 한국어 인터페이스와 공통 메뉴·세이브 관리 방식을 유지하고, 기종별 호환성과 성능을 검증하면서 확장하는 것이 목표입니다.
+- **Tube-AIO**에서 하단 화면으로 목록을 탐색하고 상단 화면으로 영상을 재생할 수 있습니다. 한국어 음성이 제공되면 우선 선택합니다.
+- **3DS**에서 반복되는 그래픽 명령 처리와 셰이더 준비를 개선했습니다. Peanuts Native에는 레조넌스 한국어판 최적화가 포함됩니다.
+- **Mega Drive**에서 Genesis Plus GX를 선택했을 때 일부 BIN·SMD·압축 ROM의 실행을 막던 검사를 고쳤습니다. 코어별 세이브 분리는 유지합니다.
+- **WinSCP·SFTP**에서 `/Internal`과 `/SD`로 저장소를 구분합니다. `/roms2`, `/bios2`, `/saves2`, `/states2`는 SD의 해당 폴더로 연결됩니다.
 
-아직 **시험판**입니다. 에뮬레이터별 성능, 그래픽, 소리, 절전·복귀 및 장시간 안정성은 계속 검증 중이며 지원 목록은 릴리즈마다 달라질 수 있습니다. 모든 기종·게임의 완전한 호환을 보장하지 않습니다.
+SD에서 부팅하면 `/SD`가 현재 카드로 연결됩니다. 내장 부팅 상태에서 외장 SD가 없으면 `/SD`에 안내만 표시됩니다. 기존 `/data`와 `/roms`의 동작은 유지됩니다.
 
 ## 지원 게임기와 에뮬레이터
 
-[Duo Lite 0.8.0.42 Beta 59](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59) 기준입니다. 공개 OTA의 실제 시스템 목록, 설치된 모듈과 실행 경로를 확인했습니다. **31개 ROM 폴더 경로, 21개 일반 Libretro 코어 및 14개 SA/게임 엔진**이 확인되었습니다. 코어와 SA 실행 파일은 모두 ARM64 ELF 형식입니다.
+듀오 라이트에서 사용하는 ROM 폴더와 실행기 안내입니다. 기종과 게임에 따라 지원 범위와 성능이 달라질 수 있습니다.
 
 **코어**는 BananaFront 또는 RetroArch에서 사용하는 Libretro 모듈이며, **SA**는 별도로 실행되는 에뮬레이터나 게임 엔진입니다. **†**는 기기 전용 시험 실행 경로입니다. 표의 포함 여부는 실기에서 모든 게임이 정상 구동된다는 보증이 아닙니다.
 
@@ -79,12 +79,13 @@ Duo Lite용 펌웨어를 Duo 또는 Plus에 설치하지 마세요. 기기마다
 | **RPG Maker 2000 / 2003** | `roms/easyrpg` | – | EasyRPG Player |
 | **RPG Maker XP / VX / VX Ace** | `roms/mkxp` | – | mkxp-z |
 | **ScummVM 어드벤처** | `roms/scummvm` | – | ScummVM |
+| **Peanuts Native** | `roms/peanuts` | – | Peanuts Native |
 
 **사용 팁**
 
 - 에뮬레이터가 여러 개면 **설정 → 기타 게임기 → 에뮬레이터** 또는 게임 목록의 **X** 메뉴에서 해당 기종에 제공되는 옵션을 선택할 수 있습니다.
 - **DS:** 현재 표는 일반 DS 게임의 실행 경로 기준입니다. DSi 전용 게임·NAND 및 NanoDS는 지원 목록에 포함하지 않습니다.
-- **3DS:** Peel은 독립 실행 경로로 연결되며 OpenGL·Vulkan용 내부 코어는 일반 RetroArch 코어 21개 집계에 포함하지 않았습니다.
+- **3DS**는 Peel로 실행합니다. Peel의 OpenGL·Vulkan 모듈은 내부용입니다.
 - **PSP:** PPSSPP는 SA 전용입니다. **PC-98:** Kairo98 코어와 Kyuhachi X SA가 포함되며 NP2kai는 기본 포함 목록에 없습니다.
 - 일부 시스템은 사용자가 준비한 BIOS 등이 필요합니다. **Ports** (`roms/ports`)의 PortMaster는 별도 설치·실행 환경이며, 모든 포트의 구동을 보장하지 않습니다.
 - Duo/Plus는 개발 중이므로 이 목록을 해당 기기의 지원 목록으로 사용하지 마세요.
@@ -95,16 +96,16 @@ Duo Lite용 펌웨어를 Duo 또는 Plus에 설치하지 마세요. 기기마다
 
 ### 신규 설치
 
-1. [Beta 25 풀 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/tag/duolite-sd-0.8.0.42-beta25)의 Assets에서 `banana-duolite-rgds-0.8.0.42-beta25.img.gz`와 체크섬 파일을 받으세요.
-2. 기존 파일과 세이브를 백업하고 여분의 microSD를 사용하세요. **이미지를 기록하면 선택한 카드의 데이터가 지워집니다.** SHA-256 확인 후 릴리즈에 안내된 방식으로 외장 카드에 기록하세요.
+1. [전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)와 [SHA-256 목록](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt)을 받으세요.
+2. 자료를 백업하고 SHA-256을 확인하세요. 압축을 풀어 `.img`를 여분의 microSD에 이미지 기록 도구로 기록하세요. **선택한 카드의 기존 데이터가 지워집니다.**
 3. 정확한 기종의 외장 SD 부팅 환경에서 부팅하고 최초 초기화가 끝날 때까지 기다리세요. 내부 Android 저장소나 부트로더를 덮어쓰지 마세요.
-4. Beta 25 풀 이미지 자체의 실기 신규 부팅·후속 OTA 검증은 해당 릴리즈 설명에 명시된 범위까지만 완료됐습니다.
+4. 첫 설치 시 A와 B 모두 0.8.0.50입니다. 이전 버전으로 복원하려면 서로 다른 버전의 슬롯이 필요합니다.
 
 ### 기존 설치 업데이트
 
-- 현재 버전과 기종을 확인하고 시스템 업데이트 메뉴에서 베타 채널을 선택하세요.
-- Beta 25에서 시작한다면 [Beta 37](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta37) 이후 [Beta 59](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.42-beta59)로 이어지는 지원 경로를 각 릴리즈 설명에서 확인하세요. Beta 59의 안내 대상은 Beta 37~52입니다.
-- `.img.gz`는 신규 설치용, `.update.tar`는 기존 설치 업데이트용입니다. 소스 코드 ZIP은 펌웨어 이미지가 아닙니다. RG DS, 기존 Duo 포크 및 다른 Duo 기종의 업데이트 파일과 섞지 마세요.
+- **듀오 라이트 0.8.0.42 베타74~89**에서 시스템 업데이트 메뉴로 0.8.0.50을 설치할 수 있습니다. 시험판 표시 설정과 관계없이 정식판이 검색됩니다. 그 이전 버전의 직접 업데이트는 지원하지 않습니다.
+- [서명된 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)를 수동으로 준비할 때는 `.update.tar`와 이름이 같은 `.release-manifest.json` 및 `.release-manifest.sig`를 함께 `/data/banana/updates/`에 두세요. TAR는 압축을 풀지 마세요.
+- 이 버전은 이미지·서명 검사와 ARM64 모의 시험을 거쳤습니다. 이 빌드로 실기 신규 부팅과 OTA 적용 후 재부팅은 아직 확인하지 못했습니다.
 
 ## 개발·소스 코드
 

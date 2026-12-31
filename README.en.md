@@ -2,7 +2,7 @@
 
 [한국어](README.md) · **English**
 
-[Stable 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) · [Full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [OTA update](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.update.tar) · [SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt) · [Report an issue](https://github.com/dj5927/BananaLinux-Duo/issues)
+[Stable update 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51) · [Full SD image 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [Update SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.51/SHA256SUMS-duolite-rgds.txt) · [Report an issue](https://github.com/dj5927/BananaLinux-Duo/issues)
 
 BananaOS Duo is community-built Linux custom firmware for the **Retroid Pocket Duo family**. It adapts the menu, game library, settings and launcher architecture of the [BananaOS RG DS Korean edition](https://github.com/dj5927/BananaLinux) to Qualcomm-based dual-screen handhelds. It is not official Retroid firmware.
 
@@ -10,11 +10,19 @@ BananaOS Duo is community-built Linux custom firmware for the **Retroid Pocket D
 
 | Device | Status | Installation and updates |
 | --- | --- | --- |
-| **Retroid Pocket Duo Lite** (SM6125) | 🟢 Stable 0.8.0.50 | Full microSD image and signed OTA |
+| **Retroid Pocket Duo Lite** (SM6125) | 🟢 Stable 0.8.0.51 | Install the 0.8.0.50 image, then update once |
 | **Retroid Pocket Duo** (SM7750) | 🟡 In development | Public installation release in preparation |
 | **Retroid Pocket Duo Lite Plus** (SM7750, Plus) | 🟡 In development | Public installation release in preparation |
 
 Do not install the Duo Lite firmware on Duo or Plus. Display, touch, input, boot and power requirements differ by model. Each needs its own qualified release. See the [device support plan](docs/DUO-FAMILY.md).
+
+## Duo Lite stable update 0.8.0.51
+
+**For a new installation, boot the [0.8.0.50 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) and run System Update once.** If you already have 0.8.0.50, update directly.
+
+- During initial NUP preparation, Peanuts Native shows progress by stage, temperature and charge status on the lower display. Stages with unknown totals show elapsed time.
+- Fan speed ramps up above 65°C and reaches the board maximum at 80°C. The rumble waveform now runs at about 165Hz.
+- When booting from internal storage with a game SD mounted, the latest 512KiB of each of `banana-ui.log` and `game.log` are copied to `/run/sd2/banana/logs/`. Deleted copies are recreated. Review game names and paths before sharing logs.
 
 ## First stable release for Duo Lite
 
@@ -100,12 +108,14 @@ Use the following folder and launcher guide for Duo Lite. Compatibility and spee
 2. Back up your files and check SHA-256. Extract the `.img` and write it to a spare microSD with a disk imaging tool. **Writing the image erases the selected card.**
 3. Boot on the appropriate device with a compatible external-SD boot environment. Allow first-boot initialization to finish. Do not overwrite internal Android storage or bootloaders.
 4. Both slots start on 0.8.0.50. Rolling back requires a different version in the other slot.
+5. Connect to Wi-Fi and power. Install **0.8.0.51** from **System Update**, then check the version after reboot.
 
 ### Updating an existing installation
 
-- **Duo Lite 0.8.0.42 beta74–89** can use the system updater with test releases enabled or disabled. Earlier builds cannot update directly to this release.
-- For a [local update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50), put the intact `.update.tar` and its matching `.release-manifest.json` and `.release-manifest.sig` in `/data/banana/updates/`. Keep all three filenames unchanged.
-- This build passed image and signature checks and ARM64 simulations. A fresh boot and a reboot after OTA on physical hardware remain unverified for this build.
+- From **0.8.0.50** or **0.8.0.42 beta75–89**, back up your data, connect to power and select **0.8.0.51** in System Update. You can leave test releases disabled. No card rewrite is needed.
+- On beta74, use the [three local update files for 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) first, then update to 0.8.0.51. Earlier releases are outside the direct upgrade range.
+- For a [local update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51), put the intact `.update.tar` and its matching `.release-manifest.json` and `.release-manifest.sig` in `/data/banana/updates/`. Keep all three filenames unchanged.
+- The update passed signature checks, ARM64 simulations and A/B update and rollback tests on disposable disks. OTA installation and reboot on a physical device are still unverified for 0.8.0.51.
 
 ## Development and source code
 

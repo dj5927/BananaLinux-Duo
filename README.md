@@ -2,7 +2,7 @@
 
 **한국어** · [English](README.en.md)
 
-[정식판 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) · [전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [OTA 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.update.tar) · [SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt) · [문제 제보](https://github.com/dj5927/BananaLinux-Duo/issues)
+[정식 업데이트 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51) · [설치용 전체 SD 이미지 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [업데이트 SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.51/SHA256SUMS-duolite-rgds.txt) · [문제 제보](https://github.com/dj5927/BananaLinux-Duo/issues)
 
 BananaOS Duo는 **Retroid Pocket Duo 시리즈**를 위한 커뮤니티 리눅스 커스텀 펌웨어입니다. [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLinux)의 메뉴, 게임 라이브러리, 설정 및 실행기 구조를 바탕으로, Qualcomm 기반 듀얼 화면 기기에 맞춰 이식하고 있습니다. Retroid의 공식 펌웨어는 아닙니다.
 
@@ -10,11 +10,19 @@ BananaOS Duo는 **Retroid Pocket Duo 시리즈**를 위한 커뮤니티 리눅�
 
 | 기기 | 개발 상태 | 설치 및 업데이트 |
 | --- | --- | --- |
-| **Retroid Pocket Duo Lite** (SM6125) | 🟢 정식 0.8.0.50 | 전체 microSD 이미지 및 서명된 OTA |
+| **Retroid Pocket Duo Lite** (SM6125) | 🟢 정식 0.8.0.51 | 0.8.0.50 전체 이미지로 설치 후 OTA 1회 |
 | **Retroid Pocket Duo** (SM7750) | 🟡 개발 중 | 공개 설치판 준비 중 |
 | **Retroid Pocket Duo Lite Plus** (SM7750, Plus) | 🟡 개발 중 | 공개 설치판 준비 중 |
 
 Duo Lite용 펌웨어를 Duo 또는 Plus에 설치하지 마세요. 기기마다 화면, 터치, 입력, 부트 및 전원 관리 설정이 다르므로 각 기종에 맞는 검증과 배포가 필요합니다. [기기별 개발 계획](docs/DUO-FAMILY.md)을 참고하세요.
+
+## 듀오 라이트 정식 업데이트 0.8.0.51
+
+**처음 설치한다면 [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)로 부팅한 뒤 시스템 업데이트를 한 번 실행하세요.** 이미 0.8.0.50을 사용 중이라면 바로 업데이트하세요.
+
+- 피넛 네이티브에서 NUP를 처음 준비할 때 하단 화면에 단계별 진행 상황과 온도, 충전 상태를 표시합니다. 전체 작업량을 알 수 없는 단계는 경과 시간을 표시합니다.
+- CPU 온도가 65°C를 넘으면 팬 속도를 점차 높여 80°C부터 최대로 구동합니다. 진동 파형은 약 165Hz로 조정했습니다.
+- 내장 부팅 시 게임용 SD에 `banana-ui.log`와 `game.log`의 최근 기록을 파일당 최대 512KiB까지 복사합니다. `/run/sd2/banana/logs/`에서 사본을 삭제해도 다시 생성됩니다. 로그를 공유하기 전에 게임 이름과 파일 경로를 확인하세요.
 
 ## 듀오 라이트 첫 정식판
 
@@ -100,12 +108,14 @@ SD에서 부팅하면 `/SD`가 현재 카드로 연결됩니다. 내장 부팅 �
 2. 자료를 백업하고 SHA-256을 확인하세요. 압축을 풀어 `.img`를 여분의 microSD에 이미지 기록 도구로 기록하세요. **선택한 카드의 기존 데이터가 지워집니다.**
 3. 정확한 기종의 외장 SD 부팅 환경에서 부팅하고 최초 초기화가 끝날 때까지 기다리세요. 내부 Android 저장소나 부트로더를 덮어쓰지 마세요.
 4. 첫 설치 시 A와 B 모두 0.8.0.50입니다. 이전 버전으로 복원하려면 서로 다른 버전의 슬롯이 필요합니다.
+5. Wi-Fi와 전원을 연결하고 **시스템 업데이트**에서 **0.8.0.51**을 설치하세요. 재부팅한 뒤 버전이 0.8.0.51인지 확인하세요.
 
 ### 기존 설치 업데이트
 
-- **듀오 라이트 0.8.0.42 베타74~89**에서 시스템 업데이트 메뉴로 0.8.0.50을 설치할 수 있습니다. 시험판 표시 설정과 관계없이 정식판이 검색됩니다. 그 이전 버전의 직접 업데이트는 지원하지 않습니다.
-- [서명된 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)를 수동으로 준비할 때는 `.update.tar`와 이름이 같은 `.release-manifest.json` 및 `.release-manifest.sig`를 함께 `/data/banana/updates/`에 두세요. TAR는 압축을 풀지 마세요.
-- 이 버전은 이미지·서명 검사와 ARM64 모의 시험을 거쳤습니다. 이 빌드로 실기 신규 부팅과 OTA 적용 후 재부팅은 아직 확인하지 못했습니다.
+- **0.8.0.50** 또는 **0.8.0.42 베타75~89** 사용자는 자료를 백업하고 전원을 연결한 뒤 시스템 업데이트에서 **0.8.0.51**을 선택하세요. 시험판 표시를 꺼도 됩니다. 카드를 다시 기록할 필요가 없습니다.
+- 베타74에서는 [0.8.0.50 업데이트 파일 3개](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)로 먼저 수동 업데이트한 뒤 0.8.0.51로 올리세요. 더 오래된 버전은 직접 업데이트 대상에서 제외됩니다.
+- [서명된 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)를 수동으로 준비할 때는 `.update.tar`와 이름이 같은 `.release-manifest.json` 및 `.release-manifest.sig`를 함께 `/data/banana/updates/`에 두세요. TAR는 압축을 풀지 마세요.
+- 0.8.0.51은 서명 검사, ARM64 모의 시험, 임시 디스크의 A/B 업데이트 및 복원 시험을 통과했습니다. 이 버전의 실기 OTA와 재부팅은 아직 확인하지 못했습니다.
 
 ## 개발·소스 코드
 

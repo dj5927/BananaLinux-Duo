@@ -1,137 +1,143 @@
 # BananaOS Duo
 
-[한국어](README.md) · **English**
+[한국어](README.md) · **English** · [Setup and updates](#setup-and-updates) · [Emulators](#emulators) · [RPG Maker and game engines](#rpg-maker-and-game-engines) · [Storage and logs](#storage-and-logs) · [Report an issue](https://github.com/dj5927/BananaLinux-Duo/issues)
 
-[Stable update 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51) · [Full SD image 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [Update SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.51/SHA256SUMS-duolite-rgds.txt) · [Report an issue](https://github.com/dj5927/BananaLinux-Duo/issues)
+BananaOS Duo is community-built Linux firmware for dual-screen handhelds, based on the [Korean edition of BananaOS for RG DS](https://github.com/dj5927/BananaLinux). Play on the upper display and use the lower one for menus and per-game settings. This project is independent of Retroid.
 
-BananaOS Duo is community-built Linux custom firmware for the **Retroid Pocket Duo family**. It adapts the menu, game library, settings and launcher architecture of the [BananaOS RG DS Korean edition](https://github.com/dj5927/BananaLinux) to Qualcomm-based dual-screen handhelds. It is not official Retroid firmware.
+> [!IMPORTANT]
+> **The stable release is for Retroid Pocket Duo Lite (SM6125) only.** The standard Duo and Duo Lite Plus (SM7750) are in development. Do not install these files on either model or on RG DS.
 
-## Supported devices
+| Starting point | What to do |
+| --- | --- |
+| New installation | Boot the [0.8.0.50 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz), then **update once to 0.8.0.51** |
+| Stable 0.8.0.50 or 0.8.0.42 beta75–89 | Install [stable 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51) from **System Update** |
+| 0.8.0.42 beta74 | [Install 0.8.0.50 manually](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50), then update to 0.8.0.51 |
 
-| Device | Status | Installation and updates |
-| --- | --- | --- |
-| **Retroid Pocket Duo Lite** (SM6125) | 🟢 Stable 0.8.0.51 | Install the 0.8.0.50 image, then update once |
-| **Retroid Pocket Duo** (SM7750) | 🟡 In development | Public installation release in preparation |
-| **Retroid Pocket Duo Lite Plus** (SM7750, Plus) | 🟡 In development | Public installation release in preparation |
-
-Do not install the Duo Lite firmware on Duo or Plus. Display, touch, input, boot and power requirements differ by model. Each needs its own qualified release. See the [device support plan](docs/DUO-FAMILY.md).
-
-## Duo Lite stable update 0.8.0.51
-
-**For a new installation, boot the [0.8.0.50 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) and run System Update once.** If you already have 0.8.0.50, update directly.
-
-- During initial NUP preparation, Peanuts Native shows progress by stage, temperature and charge status on the lower display. Stages with unknown totals show elapsed time.
-- Fan speed ramps up above 65°C and reaches the board maximum at 80°C. The rumble waveform now runs at about 165Hz.
-- When booting from internal storage with a game SD mounted, the latest 512KiB of each of `banana-ui.log` and `game.log` are copied to `/run/sd2/banana/logs/`. Deleted copies are recreated. Review game names and paths before sharing logs.
-
-## First stable release for Duo Lite
-
-**1 January 2027 · Duo Lite 0.8.0.50**
-
-- **Tube-AIO** lets you browse on the lower display and play video on the upper display. It prefers Korean audio when available.
-- **3DS** reuses work across repeated graphics commands and prioritizes shaders needed in the current frame. Peanuts Native retains the Korean Resonance optimizations.
-- **Mega Drive** fixes launch checks for some BIN, SMD and archived ROMs in Genesis Plus GX. Each core keeps its own saves.
-- **WinSCP and SFTP** expose `/Internal` and `/SD`. Use `/roms2`, `/bios2`, `/saves2` and `/states2` for the corresponding folders on SD.
-
-When booted from SD, `/SD` points to the current card. With an internal installation and no card, `/SD` shows a notice. The existing `/data` and `/roms` paths keep their behavior.
-
-## Supported systems and emulators
-
-Use the following folder and launcher guide for Duo Lite. Compatibility and speed vary by system and game.
-
-**Cores** are Libretro modules used with BananaFront or RetroArch; **SA** means a standalone emulator or game engine. **†** identifies a device-specific experimental launch route. Inclusion does not guarantee that every game has been validated on physical hardware.
-
-### Nintendo
-
-| System | ROM folder | Core (Libretro) | Standalone (SA) |
-| --- | --- | --- | --- |
-| **Nintendo DS** | `roms/nds` | – | BananaDS † · SuperDrastic † |
-| **Nintendo 3DS** | `roms/3ds` | – | Peel 3DS |
-| **Nintendo 64** | `roms/n64` | Mupen64Plus-Next | – |
-| **Super Nintendo / Super Famicom** | `roms/snes` | Snes9x | – |
-| **NES / Famicom** | `roms/nes` | BananaNES · FCEUmm | – |
-| **Game Boy / Game Boy Color** | `roms/gb` · `roms/gbc` | Gambatte · mGBA | – |
-| **Game Boy Advance** | `roms/gba` | gpSP · mGBA | GBA DS † |
-| **Game & Watch** | `roms/gameandwatch` | – | MAME (Game & Watch) |
-
-### PlayStation · Sega
-
-| System | ROM folder | Core (Libretro) | Standalone (SA) |
-| --- | --- | --- | --- |
-| **PlayStation (PS1)** | `roms/psx` | PCSX ReARMed · SwanStation | DuckStation † |
-| **PlayStation Portable (PSP)** | `roms/psp` | – | PPSSPP 2.0.2 † |
-| **PlayStation 2 (PS2)** | `roms/ps2` | – | ARMSX2 † |
-| **Mega Drive / Genesis** | `roms/megadrive` | PicoDrive · Genesis Plus GX | – |
-| **Sega Saturn** | `roms/saturn` | – | Yaba Sanshiro (Pirry) † |
-| **Dreamcast** | `roms/dreamcast` | – | Flycast † |
-
-### Arcade · Other consoles
-
-| System | ROM folder | Core (Libretro) | Standalone (SA) |
-| --- | --- | --- | --- |
-| **PC Engine / PC Engine CD** | `roms/pcengine` · `roms/pcenginecd` | Beetle PCE Fast | – |
-| **WonderSwan / WonderSwan Color** | `roms/wonderswan` · `roms/wonderswancolor` | Beetle WonderSwan | – |
-| **Neo Geo Pocket / Neo Geo Pocket Color** | `roms/ngp` · `roms/ngpc` | Beetle NeoPop | – |
-| **Arcade (including Neo Geo and CPS)** | `roms/fbneo` | FinalBurn Neo (FBNeo) | – |
-
-### Computers · Game engines
-
-| System | ROM folder | Core (Libretro) | Standalone (SA) |
-| --- | --- | --- | --- |
-| **MS-DOS** | `roms/dos` | DOSBox Pure | – |
-| **NEC PC-98** | `roms/pc98` | Kairo98 | Kyuhachi X † |
-| **MSX** | `roms/msx` | blueMSX | – |
-| **Commodore 64** | `roms/c64` | VICE x64sc | – |
-| **ZX Spectrum** | `roms/zxspectrum` | Fuse | – |
-| **PICO-8** | `roms/pico-8` | Fake-08 | – |
-| **RPG Maker 2000 / 2003** | `roms/easyrpg` | – | EasyRPG Player |
-| **RPG Maker XP / VX / VX Ace** | `roms/mkxp` | – | mkxp-z |
-| **ScummVM adventure games** | `roms/scummvm` | – | ScummVM |
-| **Peanuts Native** | `roms/peanuts` | – | Peanuts Native |
-
-**Usage notes**
-
-- For systems with multiple emulators, use the available options in **Settings → Other systems → Emulator** or the game-list **X** menu.
-- **DS:** This list covers standard DS game launch routes, not DSi-exclusive games, NAND support or NanoDS.
-- **3DS** launches through Peel, which uses its own OpenGL and Vulkan modules.
-- **PSP:** PPSSPP is standalone only. **PC-98:** Kairo98 and standalone Kyuhachi X are included; NP2kai is not bundled in the listed build.
-- Some systems require user-supplied BIOS files. **Ports** (`roms/ports`) uses PortMaster, a separate installation and launch environment; compatibility varies by port.
-- Duo and Plus remain in development; do not use this table as their compatibility list.
-
-## Getting started (Duo Lite only)
-
-**Boot prerequisite:** A device-appropriate ABL setup is required before booting BananaOS Duo from external microSD. This document does not cover ABL installation or modification.
+## Setup and updates
 
 ### New installation
 
-1. Download the [full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) and [SHA-256 checksums](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt).
-2. Back up your files and check SHA-256. Extract the `.img` and write it to a spare microSD with a disk imaging tool. **Writing the image erases the selected card.**
-3. Boot on the appropriate device with a compatible external-SD boot environment. Allow first-boot initialization to finish. Do not overwrite internal Android storage or bootloaders.
-4. Both slots start on 0.8.0.50. Rolling back requires a different version in the other slot.
-5. Connect to Wi-Fi and power. Install **0.8.0.51** from **System Update**, then check the version after reboot.
+You need a **Duo Lite ABL setup** that supports booting from an external microSD card. The [first stable release](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) includes the full image, checksums and installation instructions.
+
+1. Back up your ROMs, BIOS files and saves. Prepare a spare microSD card. **Writing the image erases all data on the selected card.**
+2. Check the `.img.gz` file against the [SHA-256 list](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt) and extract it once. Confirm that your imaging tool targets the external microSD card, then write the `.img` file.
+3. Boot from SD and keep power connected until initialization finishes. Both A and B slots start on 0.8.0.50.
+4. Connect to Wi-Fi and power. Open **Settings → System → System Update** and install **0.8.0.51**. Check the version after reboot.
 
 ### Updating an existing installation
 
-- From **0.8.0.50** or **0.8.0.42 beta75–89**, back up your data, connect to power and select **0.8.0.51** in System Update. You can leave test releases disabled. No card rewrite is needed.
-- On beta74, use the [three local update files for 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) first, then update to 0.8.0.51. Earlier releases are outside the direct upgrade range.
-- For a [local update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51), put the intact `.update.tar` and its matching `.release-manifest.json` and `.release-manifest.sig` in `/data/banana/updates/`. Keep all three filenames unchanged.
-- The update passed signature checks, ARM64 simulations and A/B update and rollback tests on disposable disks. OTA installation and reboot on a physical device are still unverified for 0.8.0.51.
+Back up your data and connect to power before running System Update. Stable updates appear even with test releases disabled. You can keep your existing SD or internal installation. Rollback is available when the other slot contains an earlier version.
 
-## Development and source code
+<details>
+<summary>Manual updates and internal storage precautions</summary>
 
-The default `main` branch is a reviewed public **source preview**, not a complete reconstruction of the released firmware. Its 14 configured Libretro candidates are not a verified installation or compatibility list. Standalone emulator work is at varying stages. Consult each release and its accompanying documentation for the exact modified source, configuration and component notices.
+- Download three files from [stable 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51) — the `.update.tar` and the two matching files with `.release-manifest.json` and `.release-manifest.sig` appended to its name. [Verify the TAR checksum](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.51/SHA256SUMS-duolite-rgds.txt).
+- Keep the filenames unchanged and leave the archive intact. Put the files together in `/data/banana/updates/` and select the package in System Update. For beta74, use the three files from 0.8.0.50 first. Earlier versions cannot update directly.
+- Internal installation is optional and available in Settings after booting from SD. It changes internal partitions. **Reinstalling to internal storage can erase Android and internal BananaOS data.** Use System Update for upgrades.
 
-- [Duo Lite port architecture](docs/DUOLITE-PORTING.md)
-- [Duo family support plan](docs/DUO-FAMILY.md)
-- [Public source build scope and requirements](docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md)
-- [Component source pins and licenses](docs/PUBLIC-PREVIEW-COMPONENTS.md)
-- [Contributing](CONTRIBUTING.md)
+</details>
 
-The public source build profile remains incomplete and cannot independently produce a bootable image. Existing verification and build restrictions remain in place.
+## Emulators
 
-## Reporting issues
+Paths start at the root of the game SD card. When there are multiple choices, **bold** marks the factory default. Libretro cores run in BananaFront or RetroArch. Standalone (SA) emulators run as separate programs. **†** marks device-specific experimental launchers. The extensions are examples. Some systems need BIOS files you supply. Compatibility and performance vary by game.
 
-Use [Issues](https://github.com/dj5927/BananaLinux-Duo/issues) with your device, firmware version, emulator, reproduction steps and relevant logs. Remove personal information and credentials; do not attach private saves or game files to public reports.
+- **System defaults** are under Settings → Other systems → Emulators. For **per-game settings**, highlight a game and press **X**. Game-specific choices take priority on the next launch.
+- **PS2** starts with ARMSX2. To use 2wist, open **PlayStation 2 → Default emulator and PS2 settings** and select **2wist**. Memory cards and save states are separate for each emulator.
+- **DS** games must be compatible, uncompressed `.nds` files to use SuperDrastic. This list excludes DSi-exclusive games and NAND support.
+- **3DS** uses Peel 3DS. Press **X** on a game to manage CIA content and mods. Peel uses its OpenGL and Vulkan modules internally.
+
+### Nintendo
+
+| System | Game folder | Libretro core | Standalone (SA) | Formats |
+| --- | --- | --- | --- | --- |
+| Nintendo DS | `roms/nds` | — | **BananaDS** † · SuperDrastic † | `.nds` |
+| Nintendo 3DS | `roms/3ds` | — | Peel 3DS 0.3.5 | `.3ds` `.cci` `.cxi` |
+| Game Boy Advance | `roms/gba` | **gpSP** · mGBA | GBA DS † | `.gba` |
+| Game Boy | `roms/gb` | **Gambatte** · mGBA | — | `.gb` |
+| Game Boy Color | `roms/gbc` | **Gambatte** · mGBA | — | `.gbc` |
+| Nintendo 64 | `roms/n64` | Mupen64Plus-Next | — | `.z64` `.n64` `.v64` |
+| SNES / Super Famicom | `roms/snes` | Snes9x | — | `.sfc` `.smc` |
+| NES / Famicom | `roms/nes` | **BananaNES** · FCEUmm | — | `.nes` |
+| Game & Watch | `roms/gameandwatch` | — | MAME (Game & Watch) | `.zip` |
+
+### PlayStation · SEGA · Arcade
+
+| System | Game folder | Libretro core | Standalone (SA) | Formats |
+| --- | --- | --- | --- | --- |
+| PlayStation 2 | `roms/ps2` | — | **ARMSX2** † · 2wist | `.iso` `.chd` `.cso` |
+| PSP | `roms/psp` | — | PPSSPP 2.0.2 † | `.iso` `.cso` `.chd` `.pbp` |
+| PlayStation (PS1) | `roms/psx` | **PCSX ReARMed** · SwanStation | DuckStation † | `.chd` `.cue` `.pbp` `.m3u` |
+| Dreamcast | `roms/dreamcast` | — | Flycast † | `.chd` `.gdi` `.cdi` `.cue` |
+| Sega Saturn | `roms/saturn` | — | Yaba Sanshiro (Pirry) † | `.chd` `.cue` `.iso` `.m3u` |
+| Mega Drive / Genesis | `roms/megadrive` | **PicoDrive** · Genesis Plus GX | — | `.md` `.bin` `.smd` `.zip` |
+| Arcade (Neo Geo, CPS) | `roms/fbneo` | FinalBurn Neo (FBNeo) | — | `.zip` `.7z` |
+
+### Other consoles and handhelds
+
+| System | Game folder | Libretro core | Standalone (SA) | Formats |
+| --- | --- | --- | --- | --- |
+| PC Engine / TG-16 | `roms/pcengine` | Beetle PCE Fast | — | `.pce` |
+| PC Engine CD | `roms/pcenginecd` | Beetle PCE Fast | — | `.cue` `.chd` `.m3u` |
+| WonderSwan | `roms/wonderswan` | Beetle WonderSwan | — | `.ws` |
+| WonderSwan Color | `roms/wonderswancolor` | Beetle WonderSwan | — | `.wsc` |
+| Neo Geo Pocket | `roms/ngp` | Beetle NeoPop | — | `.ngp` |
+| Neo Geo Pocket Color | `roms/ngpc` | Beetle NeoPop | — | `.ngc` `.ngpc` |
+
+### Computers and fantasy consoles
+
+| System | Game folder | Libretro core | Standalone (SA) | Formats |
+| --- | --- | --- | --- | --- |
+| NEC PC-98 | `roms/pc98` | **Kairo98** | Kyuhachi X † | `.hdi` `.nhd` `.fdi` `.d88` |
+| MS-DOS | `roms/dos` | DOSBox Pure | — | `.dosz` `.zip` `.exe` `.conf` |
+| MSX | `roms/msx` | blueMSX | — | `.rom` `.dsk` `.cas` |
+| Commodore 64 | `roms/c64` | VICE x64sc | — | `.d64` `.tap` `.prg` |
+| ZX Spectrum | `roms/zxspectrum` | Fuse | — | `.tap` `.tzx` `.z80` |
+| PICO-8 | `roms/pico-8` | Fake-08 | — | `.p8` `.p8.png` |
+
+## RPG Maker and game engines
+
+Copy **one complete folder per RPG Maker game**. For example, a game at `roms/mkxp/Game Title/Game.ini` can be detected when the folder contains the full game data. Keep the graphics, audio and other data alongside the game.
+
+| Type | Game folder | Engine | What to copy |
+| --- | --- | --- | --- |
+| RPG Maker 2000 / 2003 | `roms/easyrpg` | EasyRPG Player | A folder containing `RPG_RT.ldb` and `RPG_RT.lmt` |
+| RPG Maker XP / VX / VX Ace | `roms/mkxp` | mkxp-z | A folder containing `Game.ini` or a project file |
+| RPG Maker MV / MZ | `roms/mkxp` | PMJS | Keep `index.html`, `data` and `js` in place. Preserve the `www` folder if present. |
+| Adventure games | `roms/scummvm` | ScummVM | Game data and a `.scummvm` launcher file |
+| Peanuts Native | `roms/peanuts` | Peanuts Native | The original `.nup` file for a supported game |
+| Ports | `roms/ports` | Ports / PortMaster | The `.sh` launch script and its game data folder |
+
+- **MKXP** lists games from XP through MZ together. The launcher selects the engine from the folder contents. Compatibility varies with game-specific scripts and plugins.
+- **Peanuts Native** requires a matching game profile. If the game needs conversion on first launch, the lower screen shows progress by stage. Connect to power and allow space for the original file, converted data and temporary files. Conversion keeps the original NUP.
+- **PortMaster** is a separately installed tool for managing ports. Some games require you to supply the original data.
+
+## Storage and logs
+
+| WinSCP / SFTP path | Contents |
+| --- | --- |
+| `/Internal` · `/SD` | Internal storage and the external SD card. When booted from SD, `/SD` points to the current card. |
+| `/roms2` · `/bios2` | ROMs and BIOS files on the game SD card |
+| `/saves2` · `/states2` | In-game saves and emulator save states on the game SD card |
+| `/data/banana/logs/` | Main logs, including `banana-ui.log` and `game.log` |
+| `/run/sd2/banana/logs/` | Logs on the game SD card when booted from internal storage |
+
+The existing `/data` and `/roms` paths still work. When booted internally without a card, `/SD` shows a notice. With a card mounted, 0.8.0.51 copies the latest 512 KiB of each main log to the card and recreates deleted copies.
+
+When [reporting an issue](https://github.com/dj5927/BananaLinux-Duo/issues), include your model, firmware version, boot method, game, emulator and steps to reproduce it. Remove personal and account details from relevant logs before attaching them. Keep ROMs, BIOS files and saves private.
+
+## Stable releases
+
+- **[0.8.0.51 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — Adds Peanuts conversion progress and battery voltage information, ramps up fan speed above 65°C to reach maximum at 80°C, tunes rumble to about 165 Hz and restores missing log copies on the game SD card.
+- **[0.8.0.50 · First stable release](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO lets you browse on the lower screen while video plays on the upper screen. It prefers Korean audio when available. This release improves 3DS shader preparation, optimizes the Korean version of Resonance in Peanuts Native and fixes launch checks for some Mega Drive games in Genesis Plus GX. Each core keeps separate saves.
+
+Version 0.8.0.51 passed package and signature checks, ARM64 simulations, and A/B update and rollback tests on temporary disks. Boot and extended gameplay after installing this version on hardware remain unverified.
+
+## Development
+
+The `main` branch is a public source preview. The current public build configuration cannot reproduce the entire release image. The lists above reflect the launchers and settings in the stable Duo Lite firmware. See each release and `/usr/share/licenses/` on the device for source changes and component notices.
+
+- [Duo Lite port architecture](docs/DUOLITE-PORTING.md) · [Device support plan](docs/DUO-FAMILY.md)
+- [Public build scope](docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md) · [Components and licenses](docs/PUBLIC-PREVIEW-COMPONENTS.md) · [Contributing](CONTRIBUTING.md)
 
 ## Credits and licenses
 
@@ -141,4 +147,4 @@ Use [Issues](https://github.com/dj5927/BananaLinux-Duo/issues) with your device,
 - [Armada](https://github.com/armada-os/armada) — reference project for SM7750 support research.
 - [Peel 3DS](https://github.com/ievy3/Peel) and other emulator projects — thanks to their original authors and contributors.
 
-BananaOS's own MIT-licensed code retains the original [MIT license](LICENSE). Linux, emulators, external libraries, fonts, artwork and other components retain their own copyrights, conditions and notices; see [THIRD_PARTY.md](THIRD_PARTY.md) and the corresponding component licenses. Some components carry non-commercial or other restrictions; MIT does not blanket-license all release contents. This project does not grant rights to game ROMs or BIOS files.
+BananaOS's own MIT-licensed code retains the original [MIT license](LICENSE). Linux, emulators, external libraries, fonts, artwork and other components retain their own copyrights, conditions and notices. See [THIRD_PARTY.md](THIRD_PARTY.md) and the corresponding component licenses. Some components carry non-commercial or other restrictions. The MIT license applies only to the components released under it. This project does not grant rights to game ROMs or BIOS files.

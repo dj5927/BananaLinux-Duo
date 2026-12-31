@@ -1,137 +1,143 @@
 # BananaOS Duo
 
-**한국어** · [English](README.en.md)
+**한국어** · [English](README.en.md) · [설치와 업데이트](#설치와-업데이트) · [에뮬레이터](#에뮬레이터) · [RPG Maker와 게임 엔진](#rpg-maker와-게임-엔진) · [저장소와 로그](#저장소와-로그) · [문제 제보](https://github.com/dj5927/BananaLinux-Duo/issues)
 
-[정식 업데이트 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51) · [설치용 전체 SD 이미지 0.8.0.50](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz) · [업데이트 SHA-256](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.51/SHA256SUMS-duolite-rgds.txt) · [문제 제보](https://github.com/dj5927/BananaLinux-Duo/issues)
+BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLinux)을 기반으로 만든 듀얼 화면 휴대용 게임기용 커뮤니티 리눅스 펌웨어입니다. 상단에서 게임을 실행하고 하단에서 게임별 설정과 메뉴를 조작할 수 있습니다. Retroid 공식 펌웨어가 아닙니다.
 
-BananaOS Duo는 **Retroid Pocket Duo 시리즈**를 위한 커뮤니티 리눅스 커스텀 펌웨어입니다. [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLinux)의 메뉴, 게임 라이브러리, 설정 및 실행기 구조를 바탕으로, Qualcomm 기반 듀얼 화면 기기에 맞춰 이식하고 있습니다. Retroid의 공식 펌웨어는 아닙니다.
+> [!IMPORTANT]
+> **현재 정식판은 Retroid Pocket Duo Lite (SM6125) 전용입니다.** Duo 기본형과 Duo Lite Plus (SM7750)는 개발 중입니다. 두 기종과 RG DS에는 이 파일을 설치하지 마세요.
 
-## 지원 기기
+| 현재 상태 | 필요한 작업 |
+| --- | --- |
+| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.0.51로 한 번 업데이트** |
+| 정식 0.8.0.50 또는 0.8.0.42 베타75~89 | **시스템 업데이트**에서 [정식 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51) 설치 |
+| 0.8.0.42 베타74 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.0.51로 업데이트 |
 
-| 기기 | 개발 상태 | 설치 및 업데이트 |
-| --- | --- | --- |
-| **Retroid Pocket Duo Lite** (SM6125) | 🟢 정식 0.8.0.51 | 0.8.0.50 전체 이미지로 설치 후 OTA 1회 |
-| **Retroid Pocket Duo** (SM7750) | 🟡 개발 중 | 공개 설치판 준비 중 |
-| **Retroid Pocket Duo Lite Plus** (SM7750, Plus) | 🟡 개발 중 | 공개 설치판 준비 중 |
+## 설치와 업데이트
 
-Duo Lite용 펌웨어를 Duo 또는 Plus에 설치하지 마세요. 기기마다 화면, 터치, 입력, 부트 및 전원 관리 설정이 다르므로 각 기종에 맞는 검증과 배포가 필요합니다. [기기별 개발 계획](docs/DUO-FAMILY.md)을 참고하세요.
+### 처음 설치하는 경우
 
-## 듀오 라이트 정식 업데이트 0.8.0.51
+외장 microSD 부팅을 지원하는 **듀오 라이트용 ABL**이 먼저 준비돼 있어야 합니다. [첫 정식판 설치 안내](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)에서 이미지와 검증값을 함께 받을 수 있습니다.
 
-**처음 설치한다면 [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)로 부팅한 뒤 시스템 업데이트를 한 번 실행하세요.** 이미 0.8.0.50을 사용 중이라면 바로 업데이트하세요.
+1. ROM, BIOS, 세이브를 백업하고 여분의 microSD를 준비하세요. **이미지를 기록하면 선택한 카드의 기존 데이터가 지워집니다.**
+2. `.img.gz` 파일을 [SHA-256 목록](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt)과 대조하고 한 번 압축을 푸세요. 이미지 기록 도구에서 대상이 외장 microSD인지 확인한 뒤 `.img`를 기록하세요.
+3. SD로 부팅하고 초기화가 끝날 때까지 전원을 유지하세요. 첫 설치 시 A와 B 슬롯 모두 0.8.0.50입니다.
+4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.0.51**을 설치하세요. 재부팅한 뒤 버전을 확인하세요.
 
-- 피넛 네이티브에서 NUP를 처음 준비할 때 하단 화면에 단계별 진행 상황과 온도, 충전 상태를 표시합니다. 전체 작업량을 알 수 없는 단계는 경과 시간을 표시합니다.
-- CPU 온도가 65°C를 넘으면 팬 속도를 점차 높여 80°C부터 최대로 구동합니다. 진동 파형은 약 165Hz로 조정했습니다.
-- 내장 부팅 시 게임용 SD에 `banana-ui.log`와 `game.log`의 최근 기록을 파일당 최대 512KiB까지 복사합니다. `/run/sd2/banana/logs/`에서 사본을 삭제해도 다시 생성됩니다. 로그를 공유하기 전에 게임 이름과 파일 경로를 확인하세요.
+### 이미 사용 중인 경우
 
-## 듀오 라이트 첫 정식판
+자료를 백업하고 전원을 연결한 뒤 시스템 업데이트를 실행하세요. 시험판 표시를 꺼도 정식판을 받을 수 있습니다. 업데이트에는 SD 재기록이나 내장 재설치가 필요 없습니다. 다른 슬롯에 이전 버전이 남아 있으면 그 버전으로 복원할 수 있습니다.
 
-**2027년 1월 1일 · Duo Lite 0.8.0.50**
+<details>
+<summary>수동 업데이트와 내장 설치 주의사항</summary>
 
-- **Tube-AIO**에서 하단 화면으로 목록을 탐색하고 상단 화면으로 영상을 재생할 수 있습니다. 한국어 음성이 제공되면 우선 선택합니다.
-- **3DS**에서 반복되는 그래픽 명령 처리와 셰이더 준비를 개선했습니다. Peanuts Native에는 레조넌스 한국어판 최적화가 포함됩니다.
-- **Mega Drive**에서 Genesis Plus GX를 선택했을 때 일부 BIN·SMD·압축 ROM의 실행을 막던 검사를 고쳤습니다. 코어별 세이브 분리는 유지합니다.
-- **WinSCP·SFTP**에서 `/Internal`과 `/SD`로 저장소를 구분합니다. `/roms2`, `/bios2`, `/saves2`, `/states2`는 SD의 해당 폴더로 연결됩니다.
+- [정식 0.8.0.51](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.51/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
+- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타74는 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
+- 내장 설치는 SD 부팅 후 설정에서 선택할 수 있습니다. 내장 파티션이 변경되며 **내장 재설치는 Android와 내장 BananaOS 데이터를 지울 수 있습니다.** 업데이트할 때는 시스템 업데이트를 사용하세요.
 
-SD에서 부팅하면 `/SD`가 현재 카드로 연결됩니다. 내장 부팅 상태에서 외장 SD가 없으면 `/SD`에 안내만 표시됩니다. 기존 `/data`와 `/roms`의 동작은 유지됩니다.
+</details>
 
-## 지원 게임기와 에뮬레이터
+## 에뮬레이터
 
-듀오 라이트에서 사용하는 ROM 폴더와 실행기 안내입니다. 기종과 게임에 따라 지원 범위와 성능이 달라질 수 있습니다.
+게임용 SD의 루트를 기준으로 한 경로입니다. 선택지가 여러 개면 **굵은 글씨**가 초기 기본값입니다. Libretro 코어는 BananaFront 또는 RetroArch에서 실행하며, 독립 실행형(SA)은 별도 프로그램으로 열립니다. **†** 표시는 라이트 전용 시험 실행기입니다. 확장자는 대표 예시입니다. 일부 기종은 별도 BIOS가 필요하며 호환성과 성능은 게임마다 다릅니다.
 
-**코어**는 BananaFront 또는 RetroArch에서 사용하는 Libretro 모듈이며, **SA**는 별도로 실행되는 에뮬레이터나 게임 엔진입니다. **†**는 기기 전용 시험 실행 경로입니다. 표의 포함 여부는 실기에서 모든 게임이 정상 구동된다는 보증이 아닙니다.
+- **기종별 기본값**은 설정 → 기타 게임기 → 에뮬레이터에서 변경하세요. **게임별 설정**을 열려면 목록에서 게임을 선택하고 **X**를 누르세요. 게임별 값이 우선하며 다음 실행부터 적용됩니다.
+- **PS2**는 ARMSX2로 시작합니다. 2wist를 쓰려면 **PlayStation 2 → 기본 에뮬레이터 및 구동 설정**에서 **2wist**를 선택하세요. 두 실행기는 메모리 카드와 상태 저장을 따로 관리합니다.
+- **DS**에서 SuperDrastic을 선택하려면 호환되는 일반 DS 게임을 압축 해제한 `.nds` 파일로 넣으세요. DSi 전용 게임과 NAND는 이 목록의 지원 범위에 포함되지 않습니다.
+- **3DS**는 Peel 3DS로 실행합니다. 목록에서 **X**를 눌러 CIA 콘텐츠와 모드를 관리할 수 있습니다. OpenGL과 Vulkan 모듈은 Peel 내부에서 사용합니다.
 
 ### Nintendo
 
-| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
+| 기종 | 게임 폴더 | Libretro 코어 | 독립 실행형 (SA) | 확장자 예시 |
+| --- | --- | --- | --- | --- |
+| Nintendo DS | `roms/nds` | — | **BananaDS** † · SuperDrastic † | `.nds` |
+| Nintendo 3DS | `roms/3ds` | — | Peel 3DS 0.3.5 | `.3ds` `.cci` `.cxi` |
+| Game Boy Advance | `roms/gba` | **gpSP** · mGBA | GBA DS † | `.gba` |
+| Game Boy | `roms/gb` | **Gambatte** · mGBA | — | `.gb` |
+| Game Boy Color | `roms/gbc` | **Gambatte** · mGBA | — | `.gbc` |
+| Nintendo 64 | `roms/n64` | Mupen64Plus-Next | — | `.z64` `.n64` `.v64` |
+| SNES / Super Famicom | `roms/snes` | Snes9x | — | `.sfc` `.smc` |
+| NES / Famicom | `roms/nes` | **BananaNES** · FCEUmm | — | `.nes` |
+| Game & Watch | `roms/gameandwatch` | — | MAME (Game & Watch) | `.zip` |
+
+### PlayStation · SEGA · 아케이드
+
+| 기종 | 게임 폴더 | Libretro 코어 | 독립 실행형 (SA) | 확장자 예시 |
+| --- | --- | --- | --- | --- |
+| PlayStation 2 | `roms/ps2` | — | **ARMSX2** † · 2wist | `.iso` `.chd` `.cso` |
+| PSP | `roms/psp` | — | PPSSPP 2.0.2 † | `.iso` `.cso` `.chd` `.pbp` |
+| PlayStation (PS1) | `roms/psx` | **PCSX ReARMed** · SwanStation | DuckStation † | `.chd` `.cue` `.pbp` `.m3u` |
+| Dreamcast | `roms/dreamcast` | — | Flycast † | `.chd` `.gdi` `.cdi` `.cue` |
+| Sega Saturn | `roms/saturn` | — | Yaba Sanshiro (Pirry) † | `.chd` `.cue` `.iso` `.m3u` |
+| Mega Drive / Genesis | `roms/megadrive` | **PicoDrive** · Genesis Plus GX | — | `.md` `.bin` `.smd` `.zip` |
+| Arcade (Neo Geo, CPS) | `roms/fbneo` | FinalBurn Neo (FBNeo) | — | `.zip` `.7z` |
+
+### 기타 콘솔 · 휴대용 게임기
+
+| 기종 | 게임 폴더 | Libretro 코어 | 독립 실행형 (SA) | 확장자 예시 |
+| --- | --- | --- | --- | --- |
+| PC Engine / TG-16 | `roms/pcengine` | Beetle PCE Fast | — | `.pce` |
+| PC Engine CD | `roms/pcenginecd` | Beetle PCE Fast | — | `.cue` `.chd` `.m3u` |
+| WonderSwan | `roms/wonderswan` | Beetle WonderSwan | — | `.ws` |
+| WonderSwan Color | `roms/wonderswancolor` | Beetle WonderSwan | — | `.wsc` |
+| Neo Geo Pocket | `roms/ngp` | Beetle NeoPop | — | `.ngp` |
+| Neo Geo Pocket Color | `roms/ngpc` | Beetle NeoPop | — | `.ngc` `.ngpc` |
+
+### 컴퓨터 · 판타지 콘솔
+
+| 기종 | 게임 폴더 | Libretro 코어 | 독립 실행형 (SA) | 확장자 예시 |
+| --- | --- | --- | --- | --- |
+| NEC PC-98 | `roms/pc98` | **Kairo98** | Kyuhachi X † | `.hdi` `.nhd` `.fdi` `.d88` |
+| MS-DOS | `roms/dos` | DOSBox Pure | — | `.dosz` `.zip` `.exe` `.conf` |
+| MSX | `roms/msx` | blueMSX | — | `.rom` `.dsk` `.cas` |
+| Commodore 64 | `roms/c64` | VICE x64sc | — | `.d64` `.tap` `.prg` |
+| ZX Spectrum | `roms/zxspectrum` | Fuse | — | `.tap` `.tzx` `.z80` |
+| PICO-8 | `roms/pico-8` | Fake-08 | — | `.p8` `.p8.png` |
+
+## RPG Maker와 게임 엔진
+
+RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 들어 `roms/mkxp/게임 이름/Game.ini`처럼 넣으면 목록에서 게임을 찾을 수 있습니다. 실행 파일만 옮기면 그래픽과 음원 등 필요한 자료를 읽을 수 없습니다.
+
+| 종류 | 게임 폴더 | 실행기 | 넣는 방법 |
 | --- | --- | --- | --- |
-| **Nintendo DS** | `roms/nds` | – | BananaDS † · SuperDrastic † |
-| **Nintendo 3DS** | `roms/3ds` | – | Peel 3DS |
-| **Nintendo 64** | `roms/n64` | Mupen64Plus-Next | – |
-| **Super Nintendo / Super Famicom** | `roms/snes` | Snes9x | – |
-| **NES / Famicom** | `roms/nes` | BananaNES · FCEUmm | – |
-| **Game Boy / Game Boy Color** | `roms/gb` · `roms/gbc` | Gambatte · mGBA | – |
-| **Game Boy Advance** | `roms/gba` | gpSP · mGBA | GBA DS † |
-| **Game & Watch** | `roms/gameandwatch` | – | MAME (Game & Watch) |
+| RPG Maker 2000 / 2003 | `roms/easyrpg` | EasyRPG Player | `RPG_RT.ldb`와 `RPG_RT.lmt`가 있는 폴더 |
+| RPG Maker XP / VX / VX Ace | `roms/mkxp` | mkxp-z | `Game.ini` 또는 프로젝트 파일이 있는 폴더 |
+| RPG Maker MV / MZ | `roms/mkxp` | PMJS | `index.html`, `data`, `js`를 원래 위치에 유지합니다. `www` 폴더가 있으면 그대로 복사하세요. |
+| 어드벤처 게임 | `roms/scummvm` | ScummVM | 게임 데이터와 `.scummvm` 실행 항목 |
+| Peanuts Native | `roms/peanuts` | Peanuts Native | 지원되는 게임의 `.nup` 원본 |
+| 포트 게임 | `roms/ports` | Ports / PortMaster | `.sh` 실행 스크립트와 해당 게임의 데이터 폴더 |
 
-### PlayStation · Sega
+- **MKXP 목록**에서 XP부터 MZ까지 한 번에 찾을 수 있습니다. 엔진은 폴더 내용을 보고 자동으로 선택합니다. 게임별 스크립트와 플러그인에 따라 호환성이 달라집니다.
+- **Peanuts Native**는 게임별 프로필이 필요합니다. 첫 실행에서 변환이 필요하면 하단에 단계별 진행 상황이 표시됩니다. 전원을 연결하고 원본 외에 변환 결과와 임시 파일을 저장할 공간을 확보하세요. 원본 NUP는 자동으로 삭제되지 않습니다.
+- **PortMaster**는 별도로 설치해 사용하는 포트 관리 도구입니다. 일부 게임은 사용자가 직접 준비한 데이터가 필요합니다.
 
-| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
-| --- | --- | --- | --- |
-| **PlayStation (PS1)** | `roms/psx` | PCSX ReARMed · SwanStation | DuckStation † |
-| **PlayStation Portable (PSP)** | `roms/psp` | – | PPSSPP 2.0.2 † |
-| **PlayStation 2 (PS2)** | `roms/ps2` | – | ARMSX2 † |
-| **Mega Drive / Genesis** | `roms/megadrive` | PicoDrive · Genesis Plus GX | – |
-| **Sega Saturn** | `roms/saturn` | – | Yaba Sanshiro (Pirry) † |
-| **Dreamcast** | `roms/dreamcast` | – | Flycast † |
+## 저장소와 로그
 
-### 아케이드 · 기타 콘솔
+| WinSCP / SFTP 경로 | 용도 |
+| --- | --- |
+| `/Internal` · `/SD` | 내장 저장소 · 외장 SD. SD 부팅 시 `/SD`는 현재 카드입니다. |
+| `/roms2` · `/bios2` | 게임용 SD의 ROM · BIOS 폴더 |
+| `/saves2` · `/states2` | 게임용 SD의 게임 내 세이브 · 에뮬레이터 상태 저장 |
+| `/data/banana/logs/` | 기본 로그 `banana-ui.log`, `game.log` |
+| `/run/sd2/banana/logs/` | 내장 부팅 시 연결된 게임용 SD의 로그 폴더 |
 
-| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
-| --- | --- | --- | --- |
-| **PC Engine / PC Engine CD** | `roms/pcengine` · `roms/pcenginecd` | Beetle PCE Fast | – |
-| **WonderSwan / WonderSwan Color** | `roms/wonderswan` · `roms/wonderswancolor` | Beetle WonderSwan | – |
-| **Neo Geo Pocket / Neo Geo Pocket Color** | `roms/ngp` · `roms/ngpc` | Beetle NeoPop | – |
-| **아케이드 (Neo Geo·CPS 포함)** | `roms/fbneo` | FinalBurn Neo (FBNeo) | – |
+기존 `/data`와 `/roms` 경로는 유지됩니다. 내장 부팅 중 SD가 없으면 `/SD`에 안내만 표시됩니다. 0.8.0.51부터는 내장 부팅 중 SD를 연결하면 두 로그의 최근 기록을 파일당 최대 512 KiB까지 SD에 복사합니다. SD 사본을 지워도 다시 생성됩니다.
 
-### 컴퓨터 · 게임 엔진
+[오류를 제보할 때](https://github.com/dj5927/BananaLinux-Duo/issues)는 기기명, 버전, 부팅 방식, 게임과 실행기 이름, 재현 순서를 알려주세요. 관련 로그에서 개인정보와 계정 정보를 가린 뒤 첨부하세요. 게임 원본, BIOS, 세이브 파일은 공개하지 마세요.
 
-| 기종 | ROM 폴더 | 코어 (Libretro) | 독립 실행 (SA) |
-| --- | --- | --- | --- |
-| **MS-DOS** | `roms/dos` | DOSBox Pure | – |
-| **NEC PC-98** | `roms/pc98` | Kairo98 | Kyuhachi X † |
-| **MSX** | `roms/msx` | blueMSX | – |
-| **Commodore 64** | `roms/c64` | VICE x64sc | – |
-| **ZX Spectrum** | `roms/zxspectrum` | Fuse | – |
-| **PICO-8** | `roms/pico-8` | Fake-08 | – |
-| **RPG Maker 2000 / 2003** | `roms/easyrpg` | – | EasyRPG Player |
-| **RPG Maker XP / VX / VX Ace** | `roms/mkxp` | – | mkxp-z |
-| **ScummVM 어드벤처** | `roms/scummvm` | – | ScummVM |
-| **Peanuts Native** | `roms/peanuts` | – | Peanuts Native |
+## 정식판 변경 사항
 
-**사용 팁**
+- **[0.8.0.51 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — 피넛 변환 진행률과 배터리 전압 안내, 65°C 초과 시 팬 가속과 80°C부터 최대 속도, 약 165 Hz 진동, 게임용 SD의 기본 로그 사본 복구를 추가했습니다.
+- **[0.8.0.50 · 첫 정식판](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO에서 하단 목록 탐색과 상단 영상 재생을 지원합니다. 한국어 음성이 있으면 우선 선택합니다. 3DS 셰이더 준비와 피넛 레조넌스 한국어판을 최적화하고, Genesis Plus GX에서 일부 Mega Drive 게임의 실행을 막던 검사를 수정했습니다. 코어별 세이브는 따로 관리합니다.
 
-- 에뮬레이터가 여러 개면 **설정 → 기타 게임기 → 에뮬레이터** 또는 게임 목록의 **X** 메뉴에서 해당 기종에 제공되는 옵션을 선택할 수 있습니다.
-- **DS:** 현재 표는 일반 DS 게임의 실행 경로 기준입니다. DSi 전용 게임·NAND 및 NanoDS는 지원 목록에 포함하지 않습니다.
-- **3DS**는 Peel로 실행합니다. Peel의 OpenGL·Vulkan 모듈은 내부용입니다.
-- **PSP:** PPSSPP는 SA 전용입니다. **PC-98:** Kairo98 코어와 Kyuhachi X SA가 포함되며 NP2kai는 기본 포함 목록에 없습니다.
-- 일부 시스템은 사용자가 준비한 BIOS 등이 필요합니다. **Ports** (`roms/ports`)의 PortMaster는 별도 설치·실행 환경이며, 모든 포트의 구동을 보장하지 않습니다.
-- Duo/Plus는 개발 중이므로 이 목록을 해당 기기의 지원 목록으로 사용하지 마세요.
+0.8.0.51은 배포 파일과 서명 검사, ARM64 모의 시험, 임시 디스크의 A/B 업데이트와 복원 시험을 통과했습니다. 해당 버전을 실기에 설치한 뒤의 부팅과 장시간 플레이는 아직 검증하지 못했습니다.
 
-## 시작하기 (Duo Lite 전용)
+## 개발 자료
 
-**부팅 전제 조건:** 외장 microSD로 BananaOS Duo를 부팅하려면 기종에 맞는 ABL 작업이 사전에 완료되어 있어야 합니다. 이 문서에서는 ABL 작업 방법은 다루지 않습니다.
+`main`은 공개 소스 미리보기입니다. 현재 공개 빌드 설정만으로는 배포 이미지 전체를 재현할 수 없습니다. 위 목록은 듀오 라이트 정식판에 포함된 실행기와 설정을 기준으로 합니다. 변경 소스와 구성 요소별 고지는 각 릴리스 및 펌웨어의 `/usr/share/licenses/`에서 확인하세요.
 
-### 신규 설치
-
-1. [전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)와 [SHA-256 목록](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt)을 받으세요.
-2. 자료를 백업하고 SHA-256을 확인하세요. 압축을 풀어 `.img`를 여분의 microSD에 이미지 기록 도구로 기록하세요. **선택한 카드의 기존 데이터가 지워집니다.**
-3. 정확한 기종의 외장 SD 부팅 환경에서 부팅하고 최초 초기화가 끝날 때까지 기다리세요. 내부 Android 저장소나 부트로더를 덮어쓰지 마세요.
-4. 첫 설치 시 A와 B 모두 0.8.0.50입니다. 이전 버전으로 복원하려면 서로 다른 버전의 슬롯이 필요합니다.
-5. Wi-Fi와 전원을 연결하고 **시스템 업데이트**에서 **0.8.0.51**을 설치하세요. 재부팅한 뒤 버전이 0.8.0.51인지 확인하세요.
-
-### 기존 설치 업데이트
-
-- **0.8.0.50** 또는 **0.8.0.42 베타75~89** 사용자는 자료를 백업하고 전원을 연결한 뒤 시스템 업데이트에서 **0.8.0.51**을 선택하세요. 시험판 표시를 꺼도 됩니다. 카드를 다시 기록할 필요가 없습니다.
-- 베타74에서는 [0.8.0.50 업데이트 파일 3개](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)로 먼저 수동 업데이트한 뒤 0.8.0.51로 올리세요. 더 오래된 버전은 직접 업데이트 대상에서 제외됩니다.
-- [서명된 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)를 수동으로 준비할 때는 `.update.tar`와 이름이 같은 `.release-manifest.json` 및 `.release-manifest.sig`를 함께 `/data/banana/updates/`에 두세요. TAR는 압축을 풀지 마세요.
-- 0.8.0.51은 서명 검사, ARM64 모의 시험, 임시 디스크의 A/B 업데이트 및 복원 시험을 통과했습니다. 이 버전의 실기 OTA와 재부팅은 아직 확인하지 못했습니다.
-
-## 개발·소스 코드
-
-기본 브랜치 `main`은 검토된 공개 **소스 미리보기**로, 릴리즈 태그의 배포 시스템과 동일한 완성 이미지가 아닙니다. 이 브랜치에는 14개 Libretro 코어 후보가 설정돼 있지만 실제 배포·구동 여부를 보장하는 목록은 아닙니다. 독립 실행 에뮬레이터 또한 작업 상태가 서로 다릅니다. 배포판의 정확한 변경 소스, 구성과 라이선스는 해당 릴리즈 및 첨부 안내를 확인하세요.
-
-- [Duo Lite 이식 설계](docs/DUOLITE-PORTING.md)
-- [Duo 시리즈 개발 계획](docs/DUO-FAMILY.md)
-- [공개 소스 빌드 범위 및 조건](docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md)
-- [구성 요소별 원본·버전·라이선스](docs/PUBLIC-PREVIEW-COMPONENTS.md)
-- [기여 방법](CONTRIBUTING.md)
-
-현재 공개 소스 빌드 프로필은 불완전하며 그 자체로 부팅 가능 이미지를 만들 수 없습니다. 기존 검증 절차와 빌드 제한을 유지합니다.
-
-## 문의 및 버그 제보
-
-[Issues](https://github.com/dj5927/BananaLinux-Duo/issues)에 기기명, 펌웨어 버전, 에뮬레이터, 재현 순서와 필요한 로그를 남겨주세요. 개인 정보, 계정 정보, 저장 파일 및 게임 원본은 공개 이슈에 첨부하지 마세요.
+- [Duo Lite 이식 설계](docs/DUOLITE-PORTING.md) · [기종별 개발 계획](docs/DUO-FAMILY.md)
+- [공개 빌드 범위](docs/DUOLITE-PUBLIC-SOURCE-CANDIDATE.md) · [구성 요소와 라이선스](docs/PUBLIC-PREVIEW-COMPONENTS.md) · [기여 방법](CONTRIBUTING.md)
 
 ## 출처 및 라이선스
 

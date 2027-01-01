@@ -9,9 +9,9 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 
 | 현재 상태 | 필요한 작업 |
 | --- | --- |
-| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.1로 한 번 업데이트** |
-| 정식 0.8.0.50·0.8.0.51·0.8.0.52·0.8.0.53 또는 0.8.0.42 베타78~89 | **시스템 업데이트**에서 [정식 0.8.3.1](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.1) 설치 |
-| 0.8.0.42 베타74~77 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.1로 업데이트 |
+| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.2로 한 번 업데이트** |
+| 정식 0.8.0.50·0.8.0.51·0.8.0.52·0.8.0.53·0.8.3.1 또는 0.8.0.42 베타79~89 | **시스템 업데이트**에서 [정식 0.8.3.2](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.2) 설치 |
+| 0.8.0.42 베타74~78 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.2로 업데이트 |
 
 ## 설치와 업데이트
 
@@ -22,7 +22,7 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 1. ROM, BIOS, 세이브를 백업하고 여분의 microSD를 준비하세요. **이미지를 기록하면 선택한 카드의 기존 데이터가 지워집니다.**
 2. `.img.gz` 파일을 [SHA-256 목록](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt)과 대조하고 한 번 압축을 푸세요. 이미지 기록 도구에서 대상이 외장 microSD인지 확인한 뒤 `.img`를 기록하세요.
 3. SD로 부팅하고 초기화가 끝날 때까지 전원을 유지하세요. 첫 설치 시 A와 B 슬롯 모두 0.8.0.50입니다.
-4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.1**을 설치하세요. 재부팅한 뒤 버전을 확인하세요.
+4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.2**를 설치하세요. 재부팅한 뒤 버전을 확인하세요.
 
 ### 이미 사용 중인 경우
 
@@ -31,8 +31,8 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 <details>
 <summary>수동 업데이트와 내장 설치 주의사항</summary>
 
-- [정식 0.8.3.1](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.1)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.1/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
-- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타74~77은 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
+- [정식 0.8.3.2](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.2)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.2/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
+- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타74~78은 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
 - 내장 설치는 SD 부팅 후 설정에서 선택할 수 있습니다. 내장 파티션이 변경되며 **내장 재설치는 Android와 내장 BananaOS 데이터를 지울 수 있습니다.** 업데이트할 때는 시스템 업데이트를 사용하세요.
 
 </details>
@@ -45,12 +45,13 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 - **PS2**는 ARMSX2로 시작합니다. 2wist를 쓰려면 **PlayStation 2 → 기본 에뮬레이터 및 구동 설정**에서 **2wist**를 선택하세요. 두 실행기는 메모리 카드와 상태 저장을 따로 관리합니다.
 - **DS**에서 SuperDrastic을 선택하려면 호환되는 일반 DS 게임을 압축 해제한 `.nds` 파일로 넣으세요. DSi 전용 게임과 NAND는 이 목록의 지원 범위에 포함되지 않습니다.
 - **3DS**는 Peel 3DS로 실행합니다. 목록에서 **X**를 눌러 CIA 콘텐츠와 모드를 관리할 수 있습니다. OpenGL과 Vulkan 모듈은 Peel 내부에서 사용합니다.
+- **Vulkan 드라이버**는 기종 또는 게임에서 **X**를 눌러 선택합니다. 시스템 기본과 Gamma 610 개발판 두 가지(26.3·27)를 비교할 수 있습니다. 다음 실행부터 Peel 3DS·ARMSX2·PPSSPP·DuckStation·피넛 네이티브의 Vulkan 모드와 Vulkan 또는 Zink를 쓰는 포트에 적용됩니다. 2wist는 OpenGL을 유지합니다.
 
 ### Nintendo
 
 | 기종 | 게임 폴더 | Libretro 코어 | 독립 실행형 (SA) | 확장자 예시 |
 | --- | --- | --- | --- | --- |
-| Nintendo DS | `roms/nds` | — | **BananaDS** † · SuperDrastic † | `.nds` |
+| Nintendo DS | `roms/nds` | — | **BananaDS 0.6.0** † · SuperDrastic † | `.nds` |
 | Nintendo 3DS | `roms/3ds` | — | Peel 3DS 0.3.5 | `.3ds` `.cci` `.cxi` |
 | Game Boy Advance | `roms/gba` | **gpSP** · mGBA | GBA DS † | `.gba` |
 | Game Boy | `roms/gb` | **Gambatte** · mGBA | — | `.gb` |
@@ -127,13 +128,14 @@ RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 �
 
 ## 정식판 변경 사항
 
+- **[0.8.3.2 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.2)** — BananaDS를 0.6.0으로 올리고 게임별 Vulkan 드라이버 선택을 추가했습니다. 화면이 어두워져도 로컬 메뉴 음향을 준비해 두며 배터리 잔량 앞의 물결표를 없앴습니다.
 - **[0.8.3.1 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.1)** — 게임 시작 시 메뉴 메모리를 더 돌려주고, 하단 화면을 깨운 터치가 게임 메뉴를 누르는 문제를 수정했습니다. 3DS·드림캐스트 표지 검색, ZIP 읽기, 다운로드 이어받기, 블루투스 재연결과 SD 업데이트 검증을 개선했습니다.
 - **[0.8.0.53 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.53)** — 3DS용 드래곤 퀘스트 XI 던전에서 이동할 때 하단 화면에 나타나던 세로줄을 수정했습니다. 젤다의 전설 신들의 트라이포스 2 한국어판은 대장간 대화와 풍향계 구간에서 끊김을 줄였습니다.
 - **[0.8.0.52 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.52)** — 포트 게임에서 F키를 놓은 뒤 볼륨 버튼이 밝기를 바꾸던 문제와 피넛 네이티브에서 레조넌스의 Vulkan 셰이더 변환이 중단되던 문제를 수정했습니다. 같은 버전 오류가 났다면 기존 NUP와 변환 폴더를 유지한 채 업데이트 후 다시 실행하세요.
 - **[0.8.0.51 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — 피넛 변환 진행률과 배터리 전압 안내, 65°C 초과 시 팬 가속과 80°C부터 최대 속도, 약 165 Hz 진동, 게임용 SD의 기본 로그 사본 복구를 추가했습니다.
 - **[0.8.0.50 · 첫 정식판](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO에서 하단 목록 탐색과 상단 영상 재생을 지원합니다. 한국어 음성이 있으면 우선 선택합니다. 3DS 셰이더 준비와 피넛 레조넌스 한국어판을 최적화하고, Genesis Plus GX에서 일부 Mega Drive 게임의 실행을 막던 검사를 수정했습니다. 코어별 세이브는 따로 관리합니다.
 
-0.8.3.1은 PC에서 서명 검증과 A/B 업데이트·롤백을 시험했습니다. 듀오 라이트 실기에 설치한 뒤의 부팅은 아직 확인하지 않았습니다.
+0.8.3.2는 PC에서 서명 검증과 A/B 업데이트·롤백을 시험했습니다. 상세한 검증 범위는 릴리스 안내에 있습니다. 듀오 라이트 실기에 설치한 뒤의 부팅은 아직 확인하지 않았습니다.
 
 ## 개발 자료
 

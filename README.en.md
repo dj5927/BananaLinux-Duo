@@ -9,9 +9,9 @@ BananaOS Duo is community-built Linux firmware for dual-screen handhelds, based 
 
 | Starting point | What to do |
 | --- | --- |
-| New installation | Boot the [0.8.0.50 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz), then **update once to 0.8.3.4** |
-| Stable 0.8.0.50, 0.8.0.51, 0.8.0.52, 0.8.0.53, 0.8.3.1, 0.8.3.2, 0.8.3.3 or 0.8.0.42 beta81–89 | Install [stable 0.8.3.4](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.4) from **System Update** |
-| 0.8.0.42 beta74–80 | [Install 0.8.0.50 manually](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50), then update to 0.8.3.4 |
+| New installation | Boot the [0.8.0.50 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz), then **update once to 0.8.3.5** |
+| Stable 0.8.0.50, 0.8.0.51, 0.8.0.52, 0.8.0.53, 0.8.3.1, 0.8.3.2, 0.8.3.3, 0.8.3.4 or 0.8.0.42 beta82–89 | Install [stable 0.8.3.5](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.5) from **System Update** |
+| 0.8.0.42 beta74–81 | [Install 0.8.0.50 manually](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50), then update to 0.8.3.5 |
 
 ## Setup and updates
 
@@ -22,7 +22,7 @@ You need a **Duo Lite ABL setup** that supports booting from an external microSD
 1. Back up your ROMs, BIOS files and saves. Prepare a spare microSD card. **Writing the image erases all data on the selected card.**
 2. Check the `.img.gz` file against the [SHA-256 list](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt) and extract it once. Confirm that your imaging tool targets the external microSD card, then write the `.img` file.
 3. Boot from SD and keep power connected until initialization finishes. Both A and B slots start on 0.8.0.50.
-4. Connect to Wi-Fi and power. Open **Settings → System → System Update** and install **0.8.3.4**. Check the version after reboot.
+4. Connect to Wi-Fi and power. Open **Settings → System → System Update** and install **0.8.3.5**. Check the version after reboot.
 
 ### Updating an existing installation
 
@@ -31,8 +31,8 @@ Back up your data and connect to power before running System Update. Stable upda
 <details>
 <summary>Manual updates and internal storage precautions</summary>
 
-- Download three files from [stable 0.8.3.4](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.4) — the `.update.tar` and the two matching files with `.release-manifest.json` and `.release-manifest.sig` appended to its name. [Verify the TAR checksum](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.4/SHA256SUMS-duolite-rgds.txt).
-- Keep the filenames unchanged and leave the archive intact. Put the files together in `/data/banana/updates/` and select the package in System Update. For beta74–80, use the three files from 0.8.0.50 first. Earlier versions cannot update directly.
+- Download three files from [stable 0.8.3.5](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.5) — the `.update.tar` and the two matching files with `.release-manifest.json` and `.release-manifest.sig` appended to its name. [Verify the TAR checksum](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.5/SHA256SUMS-duolite-rgds.txt).
+- Keep the filenames unchanged and leave the archive intact. Put the files together in `/data/banana/updates/` and select the package in System Update. For beta74–81, use the three files from 0.8.0.50 first. Earlier versions cannot update directly.
 - Internal installation is optional and available in Settings after booting from SD. It changes internal partitions. **Reinstalling to internal storage can erase Android and internal BananaOS data.** Use System Update for upgrades.
 
 </details>
@@ -44,7 +44,7 @@ Paths start at the root of the game SD card. When there are multiple choices, **
 - **System defaults** are under Settings → Other systems → Emulators. For **per-game settings**, highlight a game and press **X**. Game-specific choices take priority on the next launch.
 - **PS2** starts with ARMSX2. To use 2wist, open **PlayStation 2 → Default emulator and PS2 settings** and select **2wist**. Memory cards and save states are separate for each emulator.
 - **DS** games must be compatible, uncompressed `.nds` files to use SuperDrastic. This list excludes DSi-exclusive games and NAND support.
-- **3DS** uses Peel 3DS. Press **X** on a game to manage CIA content and mods. Peel uses its OpenGL and Vulkan modules internally. A per-game OpenGL ES or Vulkan choice overrides the system setting.
+- **3DS** uses Peel 3DS. Press **X** on a game to manage CIA content and mods. Peel uses its OpenGL and Vulkan modules internally. A per-game OpenGL ES or Vulkan choice overrides the system setting. A saved game setting takes priority over the 3DS default. Clear the override to use the default again.
 - **Vulkan drivers** are available with **X** on a system or a game. Compare System and Gamma 610 (26.3 or 27) in Vulkan mode on Peel 3DS, ARMSX2, PPSSPP, DuckStation and Peanuts Native. A game override takes priority on the next launch.
 - **Ports** place **Vulkan driver** under **X → Screen**. For OpenGL games, also choose **OpenGL driver → Zink (Turnip)**. PortMaster itself stays on Freedreno.
 - **2wist** keeps Freedreno (OpenGL) by default. Under **Screen → 2wist · Vulkan driver**, choose a Zink option for System, Gamma 610 (26.3 or 27) or axfl3-012. ARMSX2 has its own driver setting. The first launch with each Zink driver may rebuild some shaders. You can leave existing caches in place.
@@ -130,6 +130,7 @@ When [reporting an issue](https://github.com/dj5927/BananaLinux-Duo/issues), inc
 
 ## Stable releases
 
+- **[0.8.3.5 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.5)** — Removes automatic 3DS settings tied to game IDs and filenames. You can now change CPU speed, shader options, frame skipping and other settings for each game.
 - **[0.8.3.4 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.4)** — Fixes an exit after loading a PS2 game in 2wist with Zink. Each Vulkan driver now uses its own graphics cache.
 - **[0.8.3.3 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.3)** — Places driver controls together for ports, adds optional Zink drivers to 2wist, respects your 3DS graphics selection and records battery diagnostics locally.
 - **[0.8.3.2 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.2)** — Updates BananaDS to 0.6.0, adds per-game Vulkan driver selection, keeps local menu audio ready while the screen is dim and removes the tilde before the battery percentage.
@@ -139,7 +140,7 @@ When [reporting an issue](https://github.com/dj5927/BananaLinux-Duo/issues), inc
 - **[0.8.0.51 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — Adds Peanuts conversion progress and battery voltage information, ramps up fan speed above 65°C to reach maximum at 80°C, tunes rumble to about 165 Hz and restores missing log copies on the game SD card.
 - **[0.8.0.50 · First stable release](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO lets you browse on the lower screen while video plays on the upper screen. It prefers Korean audio when available. This release improves 3DS shader preparation, optimizes the Korean version of Resonance in Peanuts Native and fixes launch checks for some Mega Drive games in Genesis Plus GX. Each core keeps separate saves.
 
-The updated 2wist launcher was tested on a Duo Lite with Initial D Special Stage at 2×. The test covered loading and the opening sequence. Signature checks, A/B updates and rollback were tested on a PC. Installation and boot of the full 0.8.3.4 update on hardware remain unverified.
+We tested the 0.8.3.5 menus, core loading, signature checks and A/B rollback on a PC. Installation, boot and game performance on a physical Duo Lite remain unverified.
 
 ## Development
 

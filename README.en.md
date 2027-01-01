@@ -9,9 +9,9 @@ BananaOS Duo is community-built Linux firmware for dual-screen handhelds, based 
 
 | Starting point | What to do |
 | --- | --- |
-| New installation | Boot the [0.8.0.50 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz), then **update once to 0.8.0.52** |
-| Stable 0.8.0.50, 0.8.0.51 or 0.8.0.42 beta76–89 | Install [stable 0.8.0.52](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.52) from **System Update** |
-| 0.8.0.42 beta74–75 | [Install 0.8.0.50 manually](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50), then update to 0.8.0.52 |
+| New installation | Boot the [0.8.0.50 full SD image](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz), then **update once to 0.8.0.53** |
+| Stable 0.8.0.50, 0.8.0.51, 0.8.0.52 or 0.8.0.42 beta77–89 | Install [stable 0.8.0.53](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.53) from **System Update** |
+| 0.8.0.42 beta74–76 | [Install 0.8.0.50 manually](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50), then update to 0.8.0.53 |
 
 ## Setup and updates
 
@@ -22,7 +22,7 @@ You need a **Duo Lite ABL setup** that supports booting from an external microSD
 1. Back up your ROMs, BIOS files and saves. Prepare a spare microSD card. **Writing the image erases all data on the selected card.**
 2. Check the `.img.gz` file against the [SHA-256 list](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt) and extract it once. Confirm that your imaging tool targets the external microSD card, then write the `.img` file.
 3. Boot from SD and keep power connected until initialization finishes. Both A and B slots start on 0.8.0.50.
-4. Connect to Wi-Fi and power. Open **Settings → System → System Update** and install **0.8.0.52**. Check the version after reboot.
+4. Connect to Wi-Fi and power. Open **Settings → System → System Update** and install **0.8.0.53**. Check the version after reboot.
 
 ### Updating an existing installation
 
@@ -31,8 +31,8 @@ Back up your data and connect to power before running System Update. Stable upda
 <details>
 <summary>Manual updates and internal storage precautions</summary>
 
-- Download three files from [stable 0.8.0.52](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.52) — the `.update.tar` and the two matching files with `.release-manifest.json` and `.release-manifest.sig` appended to its name. [Verify the TAR checksum](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.52/SHA256SUMS-duolite-rgds.txt).
-- Keep the filenames unchanged and leave the archive intact. Put the files together in `/data/banana/updates/` and select the package in System Update. For beta74–75, use the three files from 0.8.0.50 first. Earlier versions cannot update directly.
+- Download three files from [stable 0.8.0.53](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.53) — the `.update.tar` and the two matching files with `.release-manifest.json` and `.release-manifest.sig` appended to its name. [Verify the TAR checksum](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.53/SHA256SUMS-duolite-rgds.txt).
+- Keep the filenames unchanged and leave the archive intact. Put the files together in `/data/banana/updates/` and select the package in System Update. For beta74–76, use the three files from 0.8.0.50 first. Earlier versions cannot update directly.
 - Internal installation is optional and available in Settings after booting from SD. It changes internal partitions. **Reinstalling to internal storage can erase Android and internal BananaOS data.** Use System Update for upgrades.
 
 </details>
@@ -127,11 +127,12 @@ When [reporting an issue](https://github.com/dj5927/BananaLinux-Duo/issues), inc
 
 ## Stable releases
 
+- **[0.8.0.53 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.53)** — Fixed vertical lines on the lower screen while moving in Dragon Quest XI dungeons on 3DS. Reduced stutter during the blacksmith dialogue and the weather vane sequence in the Korean release of The Legend of Zelda – A Link Between Worlds.
 - **[0.8.0.52 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.52)** — Fixed volume buttons changing brightness after releasing F in ports and a Vulkan shader version mismatch during first launch of Resonance in Peanuts Native. If you saw this error, keep the NUP and conversion folder and try again after updating.
 - **[0.8.0.51 · Update](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — Adds Peanuts conversion progress and battery voltage information, ramps up fan speed above 65°C to reach maximum at 80°C, tunes rumble to about 165 Hz and restores missing log copies on the game SD card.
 - **[0.8.0.50 · First stable release](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO lets you browse on the lower screen while video plays on the upper screen. It prefers Korean audio when available. This release improves 3DS shader preparation, optimizes the Korean version of Resonance in Peanuts Native and fixes launch checks for some Mega Drive games in Genesis Plus GX. Each core keeps separate saves.
 
-Version 0.8.0.52 passed package and signature checks, ARM64 simulations, and A/B update and rollback tests on temporary disks. Boot and extended gameplay after installing this version on hardware remain unverified.
+Both 3DS games were tested with temporary cores on a Duo Lite. Signature checks, A/B update and rollback tests ran on a PC. Booting an installed 0.8.0.53 update on hardware remains unverified.
 
 ## Development
 

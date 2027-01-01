@@ -9,9 +9,9 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 
 | 현재 상태 | 필요한 작업 |
 | --- | --- |
-| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.5로 한 번 업데이트** |
-| 정식 0.8.0.50·0.8.0.51·0.8.0.52·0.8.0.53·0.8.3.1·0.8.3.2·0.8.3.3·0.8.3.4 또는 0.8.0.42 베타82~89 | **시스템 업데이트**에서 [정식 0.8.3.5](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.5) 설치 |
-| 0.8.0.42 베타74~81 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.5로 업데이트 |
+| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.6로 한 번 업데이트** |
+| 정식 0.8.0.50·0.8.0.51·0.8.0.52·0.8.0.53·0.8.3.1·0.8.3.2·0.8.3.3·0.8.3.4·0.8.3.5 또는 0.8.0.42 베타83~89 | **시스템 업데이트**에서 [정식 0.8.3.6](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.6) 설치 |
+| 0.8.0.42 베타74~82 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.6로 업데이트 |
 
 ## 설치와 업데이트
 
@@ -22,7 +22,7 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 1. ROM, BIOS, 세이브를 백업하고 여분의 microSD를 준비하세요. **이미지를 기록하면 선택한 카드의 기존 데이터가 지워집니다.**
 2. `.img.gz` 파일을 [SHA-256 목록](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt)과 대조하고 한 번 압축을 푸세요. 이미지 기록 도구에서 대상이 외장 microSD인지 확인한 뒤 `.img`를 기록하세요.
 3. SD로 부팅하고 초기화가 끝날 때까지 전원을 유지하세요. 첫 설치 시 A와 B 슬롯 모두 0.8.0.50입니다.
-4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.5**를 설치하세요. 재부팅한 뒤 버전을 확인하세요.
+4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.6**를 설치하세요. 재부팅한 뒤 버전을 확인하세요.
 
 ### 이미 사용 중인 경우
 
@@ -31,8 +31,8 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 <details>
 <summary>수동 업데이트와 내장 설치 주의사항</summary>
 
-- [정식 0.8.3.5](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.5)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.5/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
-- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타74~81은 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
+- [정식 0.8.3.6](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.6)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.6/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
+- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타74~82은 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
 - 내장 설치는 SD 부팅 후 설정에서 선택할 수 있습니다. 내장 파티션이 변경되며 **내장 재설치는 Android와 내장 BananaOS 데이터를 지울 수 있습니다.** 업데이트할 때는 시스템 업데이트를 사용하세요.
 
 </details>
@@ -42,9 +42,10 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 게임용 SD의 루트를 기준으로 한 경로입니다. 선택지가 여러 개면 **굵은 글씨**가 초기 기본값입니다. Libretro 코어는 BananaFront 또는 RetroArch에서 실행하며, 독립 실행형(SA)은 별도 프로그램으로 열립니다. **†** 표시는 라이트 전용 시험 실행기입니다. 확장자는 대표 예시입니다. 일부 기종은 별도 BIOS가 필요하며 호환성과 성능은 게임마다 다릅니다.
 
 - **기종별 기본값**은 설정 → 기타 게임기 → 에뮬레이터에서 변경하세요. **게임별 설정**을 열려면 목록에서 게임을 선택하고 **X**를 누르세요. 게임별 값이 우선하며 다음 실행부터 적용됩니다.
-- **PS2**는 ARMSX2로 시작합니다. 2wist를 쓰려면 **PlayStation 2 → 기본 에뮬레이터 및 구동 설정**에서 **2wist**를 선택하세요. 두 실행기는 메모리 카드와 상태 저장을 따로 관리합니다.
+- **PS1**은 PlayStation에서 **X → 구동 → 에뮬레이터**를 열어 **DuckStation SA**를 기본으로 선택할 수 있습니다. 게임별 선택이 우선합니다. 이 버전의 DuckStation SA는 CHD, CUE, PBP를 지원합니다. M3U에는 다른 코어를 선택하세요.
+- **PS2**는 ARMSX2로 시작합니다. 2wist를 쓰려면 **PlayStation 2 → 기본 에뮬레이터 및 구동 설정**에서 **2wist**를 선택하세요. 두 실행기는 메모리 카드와 상태 저장을 따로 관리합니다. **화면 → ARMSX2 · FPS 표시**는 2wist와 별도로 설정합니다.
 - **DS**에서 SuperDrastic을 선택하려면 호환되는 일반 DS 게임을 압축 해제한 `.nds` 파일로 넣으세요. DSi 전용 게임과 NAND는 이 목록의 지원 범위에 포함되지 않습니다.
-- **3DS**는 Peel 3DS로 실행합니다. 목록에서 **X**를 눌러 CIA 콘텐츠와 모드를 관리할 수 있습니다. OpenGL과 Vulkan 모듈은 Peel 내부에서 사용합니다. 게임별 OpenGL ES 또는 Vulkan 선택이 전역 설정보다 우선합니다. 다른 항목도 게임별로 저장한 값이 우선하며, 개별 설정을 해제하면 3DS 전역 설정을 따릅니다.
+- **3DS**는 Peel 3DS로 실행합니다. 목록에서 **X**를 눌러 CIA 콘텐츠와 모드를 관리할 수 있습니다. 그래픽 기본값은 **Vulkan과 Gamma 27**입니다. 게임별 선택이 전역 설정보다 우선하며 저장한 값은 유지됩니다. 게임 중 **F → 그래픽 → 고급 설정**에서 좌우 버튼, A 또는 터치로 값을 바꾸고 게임을 다시 시작하세요. Y로 선택한 항목의 개별 설정을 해제할 수 있습니다. OpenGL ES 드라이버는 Vulkan 드라이버와 별개입니다.
 - **Vulkan 드라이버**는 기종 또는 게임에서 **X**를 눌러 고릅니다. Peel 3DS, ARMSX2, PPSSPP, DuckStation, 피넛 네이티브의 Vulkan 모드에서 시스템 기본과 Gamma 610 두 버전(26.3·27)을 비교할 수 있습니다. 게임별 설정이 우선하며 다음 실행부터 적용됩니다.
 - **포트**는 **X → 화면 → Vulkan 드라이버**에서 고릅니다. OpenGL 게임은 아래의 **OpenGL 드라이버 → Zink (Turnip)**도 선택하세요. PortMaster 자체는 Freedreno로 실행합니다.
 - **2wist**는 **화면 → 2wist · Vulkan 드라이버**에서 기존 Freedreno(OpenGL)를 유지하거나 Zink를 통해 시스템 기본, Gamma 610 26.3·27, axfl3-012를 사용할 수 있습니다. ARMSX2와 드라이버 설정이 분리됩니다. Zink 드라이버별 첫 실행에서 일부 셰이더를 다시 만들 수 있습니다. 기존 캐시는 지우지 않아도 됩니다.
@@ -130,6 +131,7 @@ RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 �
 
 ## 정식판 변경 사항
 
+- **[0.8.3.6 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.6)** — PS1 전역 설정에서 DuckStation SA를 선택하고 3DS 게임 중에 고급 설정을 바꿀 수 있습니다. 3DS 기본값을 Vulkan과 Gamma 27로 변경하고 ARMSX2에 FPS 표시를 추가했습니다. 내장 진동 세기를 약 30% 낮췄습니다.
 - **[0.8.3.5 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.5)** — 3DS에서 게임 ID와 파일명에 따라 설정을 강제하던 동작을 제거했습니다. CPU 클럭, 셰이더, 프레임 건너뛰기 등을 게임마다 직접 선택할 수 있습니다.
 - **[0.8.3.4 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.4)** — 2wist에서 Zink 드라이버를 선택하면 게임을 불러온 뒤 종료되던 문제를 수정했습니다. 그래픽 캐시도 드라이버별로 분리했습니다.
 - **[0.8.3.3 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.3)** — 포트와 2wist에서 Vulkan 드라이버를 고를 수 있습니다. 3DS는 선택한 그래픽 API를 따릅니다. 배터리 종료 원인을 확인할 수 있도록 기기에 진단 기록을 남깁니다.
@@ -140,7 +142,7 @@ RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 �
 - **[0.8.0.51 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — 피넛 변환 진행률과 배터리 전압 안내, 65°C 초과 시 팬 가속과 80°C부터 최대 속도, 약 165 Hz 진동, 게임용 SD의 기본 로그 사본 복구를 추가했습니다.
 - **[0.8.0.50 · 첫 정식판](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO에서 하단 목록 탐색과 상단 영상 재생을 지원합니다. 한국어 음성이 있으면 우선 선택합니다. 3DS 셰이더 준비와 피넛 레조넌스 한국어판을 최적화하고, Genesis Plus GX에서 일부 Mega Drive 게임의 실행을 막던 검사를 수정했습니다. 코어별 세이브는 따로 관리합니다.
 
-0.8.3.5의 메뉴, 코어 로딩, 서명 검증과 A/B 업데이트·롤백을 PC에서 시험했습니다. 듀오 라이트 실기에서 이번 업데이트 설치와 부팅, 게임 성능은 아직 확인하지 않았습니다.
+0.8.3.6의 메뉴, 코어 로딩, 서명 검증과 A/B 업데이트·롤백을 PC에서 시험했습니다. 듀오 라이트 실기에서 이번 업데이트 설치와 부팅, 게임 성능은 아직 확인하지 않았습니다.
 
 ## 개발 자료
 

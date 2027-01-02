@@ -9,9 +9,9 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 
 | 현재 상태 | 필요한 작업 |
 | --- | --- |
-| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.7로 한 번 업데이트** |
-| 정식 0.8.0.50·0.8.0.51·0.8.0.52·0.8.0.53·0.8.3.1·0.8.3.2·0.8.3.3·0.8.3.4·0.8.3.5·0.8.3.6 또는 0.8.0.42 베타84~89 | **시스템 업데이트**에서 [정식 0.8.3.7](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.7) 설치 |
-| 0.8.0.42 베타74~83 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.7로 업데이트 |
+| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.8로 한 번 업데이트** |
+| 정식 0.8.0.50·0.8.0.51·0.8.0.52·0.8.0.53·0.8.3.1·0.8.3.2·0.8.3.3·0.8.3.4·0.8.3.5·0.8.3.6·0.8.3.7 또는 0.8.0.42 베타85~89 | **시스템 업데이트**에서 [정식 0.8.3.8](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.8) 설치 |
+| 0.8.0.42 베타74~84 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.8로 업데이트 |
 
 ## 설치와 업데이트
 
@@ -22,7 +22,7 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 1. ROM, BIOS, 세이브를 백업하고 여분의 microSD를 준비하세요. **이미지를 기록하면 선택한 카드의 기존 데이터가 지워집니다.**
 2. `.img.gz` 파일을 [SHA-256 목록](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt)과 대조하고 한 번 압축을 푸세요. 이미지 기록 도구에서 대상이 외장 microSD인지 확인한 뒤 `.img`를 기록하세요.
 3. SD로 부팅하고 초기화가 끝날 때까지 전원을 유지하세요. 첫 설치 시 A와 B 슬롯 모두 0.8.0.50입니다.
-4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.7**을 설치하세요. 재부팅한 뒤 버전을 확인하세요.
+4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.8**을 설치하세요. 재부팅한 뒤 버전을 확인하세요.
 
 ### 이미 사용 중인 경우
 
@@ -31,8 +31,8 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 <details>
 <summary>수동 업데이트와 내장 설치 주의사항</summary>
 
-- [정식 0.8.3.7](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.7)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.7/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
-- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타74~83은 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
+- [정식 0.8.3.8](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.8)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.8/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
+- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타74~84은 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
 - 내장 설치는 SD 부팅 후 설정에서 선택할 수 있습니다. 내장 파티션이 변경되며 **내장 재설치는 Android와 내장 BananaOS 데이터를 지울 수 있습니다.** 업데이트할 때는 시스템 업데이트를 사용하세요.
 
 </details>
@@ -46,9 +46,10 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 - **PS2**는 ARMSX2로 시작합니다. 2wist를 쓰려면 **PlayStation 2 → 기본 에뮬레이터 및 구동 설정**에서 **2wist**를 선택하세요. 두 실행기는 메모리 카드와 상태 저장을 따로 관리합니다. **화면 → ARMSX2 · FPS 표시**는 2wist와 별도로 설정합니다.
 - **DS**에서 SuperDrastic을 선택하려면 호환되는 일반 DS 게임을 압축 해제한 `.nds` 파일로 넣으세요. DSi 전용 게임과 NAND는 이 목록의 지원 범위에 포함되지 않습니다.
 - **3DS**는 Peel 3DS로 실행합니다. 목록에서 **X**를 눌러 CIA 콘텐츠와 모드를 관리할 수 있습니다. 그래픽 기본값은 **Vulkan과 Gamma 27**입니다. 게임별 선택이 전역 설정보다 우선하며 저장한 값은 유지됩니다. 게임 중 **F → 그래픽 → 고급 설정**에서 좌우 버튼, A 또는 터치로 값을 바꾸고 게임을 다시 시작하세요. Y로 선택한 항목의 개별 설정을 해제할 수 있습니다. OpenGL ES 드라이버는 Vulkan 드라이버와 별개입니다.
-- **Vulkan 드라이버**는 기종 또는 게임에서 **X**를 눌러 고릅니다. Peel 3DS, ARMSX2, PPSSPP, DuckStation, 피넛 네이티브의 Vulkan 모드에서 시스템 기본과 Gamma 610 두 버전(26.3·27)을 비교할 수 있습니다. 게임별 설정이 우선하며 다음 실행부터 적용됩니다.
-- **포트**는 **X → 화면 → Vulkan 드라이버**에서 고릅니다. OpenGL 게임은 아래의 **OpenGL 드라이버 → Zink (Turnip)**도 선택하세요. PortMaster 자체는 Freedreno로 실행합니다.
-- **2wist 0.1.9**의 기본값은 네이티브 Vulkan과 Gamma 610 · 27입니다. **화면 → 2wist · Vulkan 드라이버**에서 선택하고 게임을 다시 실행하세요. 저장된 게임별 설정이 전역 설정보다 우선합니다. Vulkan과 Zink에서 각각 시스템 기본, Gamma 610 26.3·27, axfl3-012를 선택할 수 있습니다. 그래픽 문제가 있으면 Freedreno (OpenGL)도 시도해 보세요. 드라이버를 바꾼 뒤 처음에는 셰이더를 컴파일하면서 잠시 끊길 수 있습니다.
+- **그래픽 설정**은 기종 또는 게임에서 **X**를 눌러 엽니다. 백엔드를 고르면 아래에 호환되는 드라이버만 표시됩니다. 게임별 설정이 우선하며 다음 실행부터 적용됩니다. ARMSX2와 피넛 네이티브는 Vulkan 고정으로 드라이버만 바꿀 수 있습니다.
+- **포트**는 **X → 화면**에서 게임이 사용하는 API에 맞춰 드라이버를 고르세요. OpenGL 게임을 Vulkan으로 실행하려면 **OpenGL (Zink)**를 선택하세요. PortMaster 자체는 Freedreno를 사용합니다.
+- **2wist 0.1.9**는 네이티브 Vulkan과 Gamma 610 · 27이 기본입니다. Freedreno는 **화면 → 2wist · 그래픽 백엔드 → OpenGL**에서 선택하세요. 기존 Zink 설정도 유지됩니다. 드라이버를 바꾼 뒤 처음에는 셰이더를 컴파일하면서 잠시 끊길 수 있습니다.
+- **FBNeo**는 게임 제목 17,484개를 내장합니다. **직접 지정한 이름 → gamelist.xml의 게임 제목 → 내장 DB → 파일명** 순으로 표시합니다. 롬 파일명은 그대로 두세요.
 
 ### Nintendo
 
@@ -131,6 +132,7 @@ RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 �
 
 ## 정식판 변경 사항
 
+- **[0.8.3.8 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.8)** — 그래픽 백엔드와 드라이버 선택을 분리하고 FBNeo에 게임 제목 17,484개를 추가했습니다.
 - **[0.8.3.7 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.7)** — 2wist 0.1.9에 네이티브 Vulkan을 추가하고 Gamma 27을 기본값으로 설정했습니다. ARMSX2 렌더링과 대기 처리를 개선하고 Peel 3DS에 Vulkan 4:3 Vert+와 스테이트 불러오기 수정을 반영했습니다.
 - **[0.8.3.6 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.6)** — PS1 전역 설정에서 DuckStation SA를 선택하고 3DS 게임 중에 고급 설정을 바꿀 수 있습니다. 3DS 기본값을 Vulkan과 Gamma 27로 변경하고 ARMSX2에 FPS 표시를 추가했습니다. 내장 진동 세기를 약 30% 낮췄습니다.
 - **[0.8.3.5 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.5)** — 3DS에서 게임 ID와 파일명에 따라 설정을 강제하던 동작을 제거했습니다. CPU 클럭, 셰이더, 프레임 건너뛰기 등을 게임마다 직접 선택할 수 있습니다.
@@ -143,7 +145,7 @@ RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 �
 - **[0.8.0.51 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — 피넛 변환 진행률과 배터리 전압 안내, 65°C 초과 시 팬 가속과 80°C부터 최대 속도, 약 165 Hz 진동, 게임용 SD의 기본 로그 사본 복구를 추가했습니다.
 - **[0.8.0.50 · 첫 정식판](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO에서 하단 목록 탐색과 상단 영상 재생을 지원합니다. 한국어 음성이 있으면 우선 선택합니다. 3DS 셰이더 준비와 피넛 레조넌스 한국어판을 최적화하고, Genesis Plus GX에서 일부 Mega Drive 게임의 실행을 막던 검사를 수정했습니다. 코어별 세이브는 따로 관리합니다.
 
-듀오 라이트 실기에서 2wist 시험 코어로 이니셜 D를 실행해 네이티브 Vulkan 드라이버 4종의 화면 출력 기록과 메뉴 복귀를 확인했습니다. 0.8.3.7의 메뉴, 코어 로딩, 서명 검사, A/B 설치와 복귀는 PC에서 검증했습니다. 이번 정식 패키지의 실기 설치와 부팅은 아직 확인하지 않았습니다.
+PC에서 ARM64 메뉴, 아케이드 제목 전체, 패키지 서명, 가상 SD와 eMMC의 A/B 업데이트와 복귀를 검증했습니다. 0.8.3.8의 실기 설치와 부팅은 아직 확인하지 않았습니다.
 
 ## 개발 자료
 

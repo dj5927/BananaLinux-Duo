@@ -9,9 +9,9 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 
 | 현재 상태 | 필요한 작업 |
 | --- | --- |
-| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.11로 한 번 업데이트** |
-| 정식 0.8.0.50~0.8.0.53, 0.8.3.1~0.8.3.10 또는 0.8.0.42 베타 88~89 | **시스템 업데이트**에서 [정식 0.8.3.11](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.11) 설치 |
-| 0.8.0.42 베타 74~87 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.11로 업데이트 |
+| 처음 설치 | [0.8.0.50 전체 SD 이미지](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/banana-duolite-rgds-0.8.0.50.img.gz)로 부팅한 뒤 **0.8.3.12로 한 번 업데이트** |
+| 정식 0.8.0.50~0.8.0.53, 0.8.3.1~0.8.3.11 또는 0.8.0.42 베타 89 | **시스템 업데이트**에서 [정식 0.8.3.12](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.12) 설치 |
+| 0.8.0.42 베타 74~88 | [0.8.0.50 수동 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50) 후 0.8.3.12로 업데이트 |
 
 ## 설치와 업데이트
 
@@ -22,7 +22,7 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 1. ROM, BIOS, 세이브를 백업하고 여분의 microSD를 준비하세요. **이미지를 기록하면 선택한 카드의 기존 데이터가 지워집니다.**
 2. `.img.gz` 파일을 [SHA-256 목록](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.0.50/SHA256SUMS.txt)과 대조하고 한 번 압축을 푸세요. 이미지 기록 도구에서 대상이 외장 microSD인지 확인한 뒤 `.img`를 기록하세요.
 3. SD로 부팅하고 초기화가 끝날 때까지 전원을 유지하세요. 첫 설치 시 A와 B 슬롯 모두 0.8.0.50입니다.
-4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.11**을 설치하세요. 재부팅한 뒤 버전을 확인하세요.
+4. Wi-Fi와 전원을 연결하고 **설정 → 시스템 → 시스템 업데이트**에서 **0.8.3.12**을 설치하세요. 재부팅한 뒤 버전을 확인하세요.
 
 ### 이미 사용 중인 경우
 
@@ -31,8 +31,8 @@ BananaOS Duo는 [BananaOS RG DS 한국어판](https://github.com/dj5927/BananaLi
 <details>
 <summary>수동 업데이트와 내장 설치 주의사항</summary>
 
-- [정식 0.8.3.11](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.11)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.11/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
-- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타 74~87에서는 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
+- [정식 0.8.3.12](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.12)에서 `.update.tar`와 같은 이름 뒤에 `.release-manifest.json`, `.release-manifest.sig`가 붙은 파일까지 세 개를 받으세요. [TAR 검증값](https://github.com/dj5927/BananaLinux-Duo/releases/download/v0.8.3.12/SHA256SUMS-duolite-rgds.txt)을 확인하세요.
+- 세 파일을 이름과 압축 상태 그대로 `/data/banana/updates/`에 넣고 시스템 업데이트에서 선택하세요. 베타 74~88에서는 먼저 0.8.0.50의 세 파일을 사용하세요. 그보다 오래된 버전은 직접 업데이트할 수 없습니다.
 - 내장 설치는 SD 부팅 후 설정에서 선택할 수 있습니다. 내장 파티션이 변경되며 **내장 재설치는 Android와 내장 BananaOS 데이터를 지울 수 있습니다.** 업데이트할 때는 시스템 업데이트를 사용하세요.
 
 </details>
@@ -133,6 +133,7 @@ RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 �
 
 ## 정식판 변경 사항
 
+- **[0.8.3.12 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.12)** — 슈퍼드라스틱에서 드래곤 퀘스트 IV의 모험의 서를 기록할 때 쓰는 저장 장치를 64KiB EEPROM으로 수정했습니다. 기존 파일 크기가 맞지 않으면 원본은 보존하고 별도 폴더를 사용합니다.
 - **[0.8.3.11 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.11)** — BananaDS의 버튼 입력 지연을 줄이고 3배와 4배에서 두 화면을 더 빠르게 표시하도록 개선했습니다.
 - **[0.8.3.10 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.10)** — BananaDS가 롬을 읽고 첫 화면을 표시하기 전에 종료되던 문제를 수정했습니다. 기존 배율과 세이브는 유지됩니다.
 - **[0.8.3.9 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.3.9)** — OpenGL 및 OpenGL ES용 Freedreno Gamma 27을 추가했습니다. 전역과 게임별로 선택할 수 있습니다.
@@ -149,7 +150,7 @@ RPG Maker 게임은 **게임별 폴더를 통째로** 복사하세요. 예를 �
 - **[0.8.0.51 · 업데이트](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.51)** — 피넛 변환 진행률과 배터리 전압 안내, 65°C 초과 시 팬 가속과 80°C부터 최대 속도, 약 165 Hz 진동, 게임용 SD의 기본 로그 사본 복구를 추가했습니다.
 - **[0.8.0.50 · 첫 정식판](https://github.com/dj5927/BananaLinux-Duo/releases/tag/v0.8.0.50)** — Tube-AIO에서 하단 목록 탐색과 상단 영상 재생을 지원합니다. 한국어 음성이 있으면 우선 선택합니다. 3DS 셰이더 준비와 피넛 레조넌스 한국어판을 최적화하고, Genesis Plus GX에서 일부 Mega Drive 게임의 실행을 막던 검사를 수정했습니다. 코어별 세이브는 따로 관리합니다.
 
-듀오 라이트에서 새 BananaDS 실행 파일로 드래곤 퀘스트 IV·IX 한국어판의 2배 실행과 두 화면 출력을 확인했습니다. 업데이트와 복귀는 PC에서 가상 SD·내장 저장소로 검증했습니다. 이번 OTA를 실제 기기에 설치한 뒤 부팅하는 시험은 진행하지 않았습니다.
+PC에서 이 업데이트에 포함된 DraStic 실행 파일로 시험용 DS 프로그램의 기록과 재실행 후 읽기를 확인했습니다. SD와 내장 저장소의 업데이트 및 복귀는 가상 환경에서 검증했습니다. 이번 변경은 실기와 한국어판 게임에서 확인하지 않았습니다.
 
 ## 개발 자료
 
